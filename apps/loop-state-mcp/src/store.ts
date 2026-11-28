@@ -630,6 +630,12 @@ export const MIGRATIONS = [
   `
   ALTER TABLE owner_threads ADD COLUMN last_turn_at INTEGER;
   `,
+  // argus#101: release by projection. Whether the rung was released because the week projects under the reserve line
+  // (read back as hysteresis), and the projected end-of-week use shown beside it.
+  `
+  ALTER TABLE loop_status ADD COLUMN budget_released INTEGER;
+  ALTER TABLE loop_status ADD COLUMN projected_week_end REAL;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -680,6 +686,18 @@ const BUDGET_LADDER = 2
 /** How much of the week must be gone before pace sets a rung (argus#62); before it only the spent allowance gates. */
 const PACE_READABLE_AFTER_MS = DAY_MS
 
+/**
+ * Release by projection (argus#101). Pace is cumulative and engages a rung; the projection is forward-looking and
+ * only releases one. A rung at `no_opus` or `no_new_slots` releases to `normal` while the week is projected
+ * (used + burn per day × days left) to end at least RELEASE_MARGIN points under the 100 - reserve line, and the
+ * release holds until the projection climbs to within RELEASE_MARGIN - RELEASE_HYSTERESIS of it. `gate_only` stays
+ * pace-only. The burn is the trailing-24h figure, so it can only release, never engage: a busy day cannot gate work.
+ */
+const RELEASE_MARGIN = 5
+const RELEASE_HYSTERESIS = 3
+/** The rungs a projection may release; `gate_only` is pace-only. */
+const RELEASABLE_RUNGS: readonly BudgetRung[] = ['no_opus', 'no_new_slots']
+
 /** What the ladder's rung is: `normal` or a pressure level that limits starts. */
 export type BudgetRung = 'normal' | (typeof BUDGET_EDGES)[number]['rung']
 
@@ -700,6 +718,10 @@ export interface Weekly {
   rung: BudgetRung
   /** The rung is held by hysteresis: the pace alone would give a lower one. */
   held: boolean
+  /** Projected end-of-week use: used + burn × days left. Null when the burn or the days left are unknown (argus#101). */
+  projectedEnd: number | null
+  /** The pace gave no_opus or no_new_slots and the projection released it to normal (argus#101). */
+  released: boolean
   reservePercent: number
 }
 
@@ -715,6 +737,18 @@ export function weeklyPace(used: number, resetsAt: number, at: number): number |
   const elapsedMs = Math.min(WEEK_MS, at - (resetsAt - WEEK_MS))
   if (elapsedMs < FIRST_HOUR_MS) return null
   return used / ((elapsedMs / WEEK_MS) * 100)
+}
+
+/** The week's projected end use: used + burn per day × days left. Null with no burn or no days left. */
+export function projectedWeekEnd(used: number, burnPerDay: number | null, daysLeft: number): number | null {
+  if (burnPerDay === null || daysLeft <= 0) return null
+  return used + burnPerDay * daysLeft
+}
+
+/** Whether a projected week end is far enough under the 100 - reserve line to release a rung; `wasReleased` widens it by the hysteresis. */
+export function releasedByProjection(projected: number | null, reservePercent: number, wasReleased: boolean): boolean {
+  if (projected === null) return false
+  return projected <= 100 - reservePercent - RELEASE_MARGIN + (wasReleased ? RELEASE_HYSTERESIS : 0)
 }
 
 /** The rung a weekly pace gives, given the rung held before it. Engages above an edge, releases below the edge - HYSTERESIS. */
@@ -968,9 +1002,10 @@ export function openStore(options: StoreOptions) {
    * (% of the week used per day) is the rise since the latest reading at least 24h old, per day of
    * the span between them; with no such reading there is no burn and no ratio (argus#1091). Burn,
    * allowance and ratio are information only. The allowance spent (100 - reserve used) still
-   * gates whatever the pace.
+   * gates whatever the pace. The burn also projects the week's end (argus#101), which releases a no_opus or
+   * no_new_slots rung when it ends well under the reserve line.
    */
-  function budgetOf(used: number, resetsAt: number, at: number, reservePercent: number, pace: number | null, prior: BudgetRung): Omit<Weekly, 'used' | 'resetsAt' | 'pace' | 'reservePercent'> {
+  function budgetOf(used: number, resetsAt: number, at: number, reservePercent: number, pace: number | null, prior: BudgetRung, wasReleased: boolean): Omit<Weekly, 'used' | 'resetsAt' | 'pace' | 'reservePercent'> {
     const daysLeft = (resetsAt - at) / DAY_MS
     const weekStart = resetsAt - WEEK_MS
     const allowancePerDay = daysLeft > 0 ? Math.max(0, (100 - used - reservePercent) / daysLeft) : null
@@ -980,17 +1015,20 @@ export function openStore(options: StoreOptions) {
       if (baseline) burnPerDay = Math.max(0, used - Number(baseline.used)) / ((at - Number(baseline.at)) / DAY_MS)
     }
     const ratio = burnPerDay === null || allowancePerDay === null || allowancePerDay <= 0 ? null : burnPerDay / allowancePerDay
-    const { rung, held } = budgetRungFor(pace, prior)
+    const projectedEnd = projectedWeekEnd(used, burnPerDay, daysLeft)
+    const byPace = budgetRungFor(pace, prior)
+    const released = RELEASABLE_RUNGS.includes(byPace.rung) && releasedByProjection(projectedEnd, reservePercent, wasReleased)
+    const { rung, held } = released ? { rung: 'normal' as const, held: false } : byPace
     const spent = allowancePerDay === 0
-    return { burnPerDay, allowancePerDay, ratio, rung: spent ? 'gate_only' : rung, held: spent ? false : held }
+    return { burnPerDay, allowancePerDay, ratio, rung: spent ? 'gate_only' : rung, held: spent ? false : held, projectedEnd, released: spent ? false : released }
   }
 
-  const deriveWeekly = (weekly: { used: number; resetsAt: number }, reservePercent: number, prior: BudgetRung): Weekly => {
+  const deriveWeekly = (weekly: { used: number; resetsAt: number }, reservePercent: number, prior: BudgetRung, wasReleased: boolean): Weekly => {
     const at = now()
     const pace = weeklyPace(weekly.used, weekly.resetsAt, at)
     // argus#62: a few points in the first day swing pace far past every edge, so pace drives no rung until a day is gone.
     const rungPace = at - (weekly.resetsAt - WEEK_MS) >= PACE_READABLE_AFTER_MS ? pace : null
-    return { ...weekly, pace, reservePercent, ...budgetOf(weekly.used, weekly.resetsAt, at, reservePercent, rungPace, prior) }
+    return { ...weekly, pace, reservePercent, ...budgetOf(weekly.used, weekly.resetsAt, at, reservePercent, rungPace, prior, wasReleased) }
   }
 
   /**
@@ -1130,8 +1168,17 @@ export function openStore(options: StoreOptions) {
           ratio: row.budget_ratio === null || row.budget_ratio === undefined ? null : Number(row.budget_ratio),
           rung: isBudgetRung(row.budget_rung) ? row.budget_rung : 'normal',
           held: Number(row.budget_held ?? 0) === 1,
+          projectedEnd: row.projected_week_end === null || row.projected_week_end === undefined ? null : Number(row.projected_week_end),
+          released: Number(row.budget_released ?? 0) === 1,
           reservePercent: row.reserve_percent === null || row.reserve_percent === undefined ? DEFAULT_RESERVE_PERCENT : Number(row.reserve_percent),
         }
+
+  /** Whether a row's rung was last released by the projection (argus#101): under the same ladder and week as `heldRungOf`. */
+  const wasReleasedOf = (row: Row | undefined): boolean => {
+    if (row === undefined || Number(row.budget_ladder ?? 0) !== BUDGET_LADDER) return false
+    const weekly = weeklyOf(row)
+    return weekly !== null && weekly.resetsAt > now() && weekly.released
+  }
 
   /**
    * The rung a row last held, unless its week is over (a new week starts with no rung to hold) or another ladder
@@ -1197,10 +1244,11 @@ export function openStore(options: StoreOptions) {
 
     const resolvedWindow = window ?? (previous ? { level: pressureOf(previous).windowLevel, percent: pressureOf(previous).percent } : { level: 'unknown' as const, percent: null })
     const prior = heldRungOf(held)
+    const wasReleased = wasReleasedOf(held)
     const weekly = given
-      ? deriveWeekly(given, reserve ?? DEFAULT_RESERVE_PERCENT, prior)
+      ? deriveWeekly(given, reserve ?? DEFAULT_RESERVE_PERCENT, prior, wasReleased)
       : carriedLive
-        ? deriveWeekly(carriedLive, reserve ?? carriedLive.reservePercent, prior)
+        ? deriveWeekly(carriedLive, reserve ?? carriedLive.reservePercent, prior, wasReleased)
         : null
     return {
       level: weekly ? stricter(resolvedWindow.level, weeklyLevelOf(weekly)) : resolvedWindow.level,
@@ -1215,8 +1263,8 @@ export function openStore(options: StoreOptions) {
                              slot_cap, errors, pressure, window_used_percent,
                              window_level, weekly_used_percent, weekly_resets_at, weekly_pace,
                              host_caps, reserve_percent, budget_rung, budget_held, burn_per_day, allowance_per_day, budget_ratio,
-                             budget_exempt_repos, budget_ladder)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             budget_exempt_repos, budget_ladder, budget_released, projected_week_end)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (role) DO UPDATE SET
       thread_id = excluded.thread_id, last_tick_at = excluded.last_tick_at, event_cursor = excluded.event_cursor,
       directives_version = excluded.directives_version, needs_owner = excluded.needs_owner,
@@ -1226,7 +1274,8 @@ export function openStore(options: StoreOptions) {
       weekly_pace = excluded.weekly_pace, host_caps = excluded.host_caps, reserve_percent = excluded.reserve_percent,
       budget_rung = excluded.budget_rung, budget_held = excluded.budget_held, burn_per_day = excluded.burn_per_day,
       allowance_per_day = excluded.allowance_per_day, budget_ratio = excluded.budget_ratio,
-      budget_exempt_repos = excluded.budget_exempt_repos, budget_ladder = excluded.budget_ladder`)
+      budget_exempt_repos = excluded.budget_exempt_repos, budget_ladder = excluded.budget_ladder,
+      budget_released = excluded.budget_released, projected_week_end = excluded.projected_week_end`)
 
   interface TickValues {
     slotCap: number | null
@@ -1268,6 +1317,8 @@ export function openStore(options: StoreOptions) {
       values.pressure.weekly?.ratio ?? null,
       values.exemptRepos === null ? null : JSON.stringify(values.exemptRepos),
       values.pressure.weekly ? BUDGET_LADDER : null,
+      values.pressure.weekly ? (values.pressure.weekly.released ? 1 : 0) : null,
+      values.pressure.weekly?.projectedEnd ?? null,
     )
     // Only a figure the caller gave is a reading; one carried forward is not new information.
     if (input.weekly_used_percent !== undefined && input.weekly_resets_at !== undefined) {
@@ -2505,6 +2556,8 @@ export function openStore(options: StoreOptions) {
             budget_ratio: null,
             budget_rung: null,
             budget_rung_held: false,
+            budget_rung_released: false,
+            projected_week_end_percent: null,
             reserve_percent: null,
             effective_slot_cap: null,
             ...slotCapShown(null, null),
@@ -2546,6 +2599,8 @@ export function openStore(options: StoreOptions) {
           budget_ratio: weekly?.ratio ?? null,
           budget_rung: weekly?.rung ?? null,
           budget_rung_held: weekly?.held ?? false,
+          budget_rung_released: weekly?.released ?? false,
+          projected_week_end_percent: weekly?.projectedEnd ?? null,
           reserve_percent: weekly?.reservePercent ?? null,
           effective_slot_cap: effectiveCapOf(cap, weekly),
           ...slotCapShown(cap, weekly),
