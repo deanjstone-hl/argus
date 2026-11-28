@@ -17,11 +17,11 @@ export const LADDER_RESERVE = 5
  * tick sends `pace` × 50 % used, so the weekly pace (used ÷ elapsed share) is exactly `pace` and
  * every edge of the ladder (argus#62) is written as a plain number.
  */
-export async function ladderWorld(options: Parameters<typeof world>[0] = {}) {
+export async function ladderWorld(options: Parameters<typeof world>[0] = {}, baselineUsed = BASELINE_USED) {
   const w = world(options)
   const afk = await w.as('afk')
   const resets = new Date(w.clock.now() + DAY + 3.5 * DAY).toISOString()
-  await afk.ok('status_tick', { ...base, weekly_used_percent: BASELINE_USED, weekly_resets_at: resets, reserve_percent: LADDER_RESERVE })
+  await afk.ok('status_tick', { ...base, weekly_used_percent: baselineUsed, weekly_resets_at: resets, reserve_percent: LADDER_RESERVE })
   // A tick with no weekly figure leaves the baseline reading as the only weekly history.
   await afk.ok('status_tick', base)
   w.clock.advance(DAY)

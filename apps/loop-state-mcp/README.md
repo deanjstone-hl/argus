@@ -279,6 +279,21 @@ reserve forward when the caller leaves them out, recomputing the ladder against 
 whose week has reset since stops counting. `status_tick` records what it is given and nothing
 else.
 
+**Release by projection** ([argus#101](https://github.com/deanjstone-hl/argus/issues/101), owner, 29 Nov 2026:
+"File a design issue: release by projection"). Pace is cumulative, so a week ahead of even pace holds its rung until
+the time gone catches up, even when the current burn would leave points unused at the reset. A rung at `no_opus` or
+`no_new_slots` therefore also releases, to `normal`, while the week is projected to end under the reserve line:
+
+- `projected_week_end_percent = used + burn_per_day × days left` (null with no burn yet or no days left).
+- It releases when the projection is at most `100 − reserve − 5`, and holds that release until the projection
+  climbs above `100 − reserve − 2`, so a projection hovering at the margin does not flip the level each tick.
+  `budget_rung_released` is true while the pace alone would give `no_opus` or `no_new_slots` and the projection
+  has released it. The 5 and 3 points are `RELEASE_MARGIN` and `RELEASE_HYSTERESIS` in `src/store.ts`.
+- `gate_only` and the spent allowance stay pace-only: a projection never releases them.
+- It only releases, never engages. A busy day cannot gate work, and a quiet one releases only a rung that pace
+  already set, which re-engages once the burn rises and the projection climbs back over the line.
+- A new week starts with nothing released, and a row from before the release columns holds no release.
+
 **Ignoring the weekly ladder** ([argus-config#1573](https://github.com/deanjstone/argus-config/issues/1573)).
 The directives' `overrides` accept `{key: ignore_weekly_budget, value: true, until, reason}`
 (`true` only; `until` is exclusive, as for the other overrides). While one is live the server
@@ -377,7 +392,8 @@ because `takeable` does not say which issues carry the label and a guess would w
 `no_new_slots`. A new schema version adds `slots.budget_exempt INTEGER NOT NULL DEFAULT 0`.
 
 `status_read` `pressure` returns `weekly_used_percent`, `weekly_resets_at`, `burn_per_day`,
-`allowance_per_day`, `budget_ratio`, `budget_rung`, `budget_rung_held`, `reserve_percent` and
+`allowance_per_day`, `budget_ratio`, `budget_rung`, `budget_rung_held`, `budget_rung_released`,
+`projected_week_end_percent`, `reserve_percent` and
 `effective_slot_cap`, with `weekly_pace`, which sets the rung; `slots.hosts` returns `used` and
 `cap` per host.
 
@@ -389,6 +405,8 @@ existing rows keep their level as the window side. Rolling back the code leaves 
 columns and table unused, which an older build ignores.
 
 A later migration adds `budget_ladder` to `loop_status`: the ladder that wrote a row's rung (2 is the pace ladder). Rows from before it hold null.
+
+A later migration adds `budget_released` and `projected_week_end` to `loop_status` (argus#101). Rolling back the code leaves them unused.
 
 `tick_gate` is the first call of every tick. It takes the same input as `status_tick` and
 compares it with the caller's last recorded tick:

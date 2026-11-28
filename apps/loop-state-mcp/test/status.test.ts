@@ -12,6 +12,8 @@ const noWeekly = {
   budget_ratio: null,
   budget_rung: null,
   budget_rung_held: false,
+  budget_rung_released: false,
+  projected_week_end_percent: null,
   reserve_percent: null,
   budget_exempt_repos: [],
   budget_exempt_issues: [],
