@@ -6,7 +6,7 @@ import { createLinks } from "@/lib/links-core"
 export const VENDORED_BY = "link-check:vendored"
 
 export const REGISTRY = {
-  "revision": 4,
+  "revision": 5,
   "domain": "myargus.cc",
   "cookieDomain": ".myargus.cc",
   "tailnetHost": "homelab.tail00500e.ts.net",
@@ -207,6 +207,23 @@ export const REGISTRY = {
       "probe": {
         "status": 302
       }
+    },
+    {
+      "id": "jobs-origin",
+      "name": "Jobs origin",
+      "description": "Tunnel in front of the homelab roles server, called by the jobs-api Worker",
+      "bucket": "external",
+      "status": "live",
+      "host": "jobs-origin.myargus.cc",
+      "path": "/",
+      "hosting": "tunnel",
+      "access": true,
+      "switcher": false,
+      "routes": [],
+      "probe": {
+        "status": 302
+      },
+      "note": "An origin the Worker calls, not an app to open: myargus workers/jobs-api JOBS_ORIGIN_HOST, apsjobs-roles-api behind Access."
     },
     {
       "id": "atto1",
