@@ -539,6 +539,13 @@ and `/wake/check` are all per role, and the thread is the same id in each. Pinne
 - A standby fails over and reclaims one role at a time (`lease_failover`, `lease_reclaim`, with
   the `afk` token for `afk` and the `direction` token for either). Between the two calls the
   standby holds one role and the primary the other.
+- A stalled holder is still not failed over while its tick run has just started
+  ([argus#114](https://github.com/deanjstone-hl/argus/issues/114); on 30 Nov 2026 the standby took both
+  leases from a live primary 3 minutes after LGN5 booted). When a wake was sent to the holder after the
+  stall began (`last seen + 5 min grace + 2 cadences`) and has been unanswered for under the 10 min ack
+  window, `lease_failover` is refused with the wake's reason and time, and a standby's `/wake/check`
+  answers quiet `primary_starting` instead of `failover`. Once that wake has gone unanswered for 10 min
+  (a dead thread behind a live poller), or when no wake followed the stall, failover is allowed as before.
 - `lease_move` takes an optional `host` (`wsl2` | `homelab`), the host of the thread taking the lease,
   and records it as the lease's `primary_host` (null when omitted); `lease_read` shows it
   ([#1046](https://github.com/deanjstone/argus/issues/1046)). `lease_reclaim` takes the same optional
@@ -585,7 +592,8 @@ never wakes either gate.
 | `wsl2`, neither | | false | `not_holder` |
 | `homelab`, the lease's primary | it holds the lease | as the `wsl2` holder rows (`changed:*`, `free_slot`, `pending_approvals`, `heartbeat`, `unanswered`, `outage_*`) | — |
 | `homelab` standby | the holder is alive or late, no running `host: homelab` slot | false, nothing recorded | `primary_alive` |
-| `homelab` standby | the holder is stalled | true | `failover` |
+| `homelab` standby | the holder is stalled and no wake was sent to it after the stall began, or the last one has been unanswered for 10 min | true | `failover` |
+| `homelab` standby | the holder is stalled but was woken after the stall began, under 10 min ago ([#114](https://github.com/deanjstone-hl/argus/issues/114)) | false, nothing recorded | `primary_starting` |
 | `homelab` standby | it holds the lease | true at most once per cadence | `standby_cadence` / `standby_waiting` |
 | `homelab` standby (afk) | the primary holds the lease, a `running` `host: homelab` slot is open (parked and ready slots do not count), and the holder's last tick has an `errors` entry starting `drain-left:` (any case) that names that slot's issue, e.g. `drain-left: deanjstone/argus#9 homelab not reachable` (it could not drain the slot itself; no other error text counts) | true at most once per cadence | `drain` |
 | `homelab` standby (afk) | the holder is alive and its last tick has no `drain-left:` entry: it drains homelab slots itself, so a wake would be an empty turn ([#57](https://github.com/deanjstone/argus/issues/57)) | false | `primary_alive` |

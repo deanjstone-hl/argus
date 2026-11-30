@@ -1444,6 +1444,25 @@ export function openStore(options: StoreOptions) {
 
   /** Failover needs 2+ missed ticks (about an hour); an unanswered wake alone is only late (argus#1038). */
   const holderStalled = (of: TickingRole, lease: Row) => holderMissed(of, lease).missed >= 2
+
+  /**
+   * argus#114: a wake sent to the lease's holder after its stall began, still inside its ack window. The holder's
+   * poller is back and its tick run has started, so the holder is booting, not dead (30 Nov 2026: the standby took
+   * both leases 3 minutes after LGN5 booted). Null when there is no such wake: none, one from before the stall
+   * (nothing answered it, the primary went quiet after), or one past WAKE_ACK_MS (a dead thread behind a live poller).
+   * Only the holder's own wake counts, and a model tick ends the stall outright (it is a tick).
+   */
+  function holderTickStarted(of: TickingRole, lease: Row): { since: number; reason: string } | null {
+    const row = selectWake.get(of, String(lease.thread_id)) as Row | undefined
+    if (!row || row.pending_since == null) return null
+    const since = Number(row.pending_since)
+    const stallBegan = holderSeen(of, lease) + graceMs + 2 * cadenceMs
+    if (since < stallBegan || now() - since >= WAKE_ACK_MS) return null
+    return { since, reason: String(row.last_reason) }
+  }
+
+  /** What a standby may fail over: stalled, and not starting a tick run (argus#114). */
+  const holderFailable = (of: TickingRole, lease: Row) => holderStalled(of, lease) && holderTickStarted(of, lease) === null
   /**
    * A running homelab slot the lease holder's last tick says it could not drain: an `errors` entry that starts with
    * `drain-left:` (any case) and names the slot's issue, e.g. `drain-left: deanjstone/argus#9 homelab not reachable`
@@ -2310,7 +2329,8 @@ export function openStore(options: StoreOptions) {
         if (input.host === 'homelab' && input.thread_id !== optionalText(lease.primary_thread_id)) {
           // A standby: its ticks matter only while the primary is down, or while its own workers drain.
           if (holder === input.thread_id) return sinceLastWake() >= cadenceMs ? wake('standby_cadence') : quiet('standby_waiting')
-          if (holderStalled(of, lease)) return wake('failover')
+          if (holderFailable(of, lease)) return wake('failover')
+          if (holderStalled(of, lease)) return quiet('primary_starting')
           // Only a running worker has a report to settle; a parked slot waits on the owner, a ready one on the lease holder.
           // And only when the holder could not drain it itself: a live WSL2 holder drains homelab slots directly (charter,
           // Cross-env control), so waking the standby for them is an empty model turn (argus#57).
@@ -2432,6 +2452,13 @@ export function openStore(options: StoreOptions) {
         if (missed < 2) {
           throw new Refused(
             `${String(row.thread_id)} is not stalled (${missed} missed tick(s), last seen ${iso(lastSeen)}${unanswered ? ', wake unanswered but that alone is only late' : ''}): a failover needs 2 missed ticks`,
+          )
+        }
+        const started = holderTickStarted(of, row)
+        if (started !== null) {
+          throw new Refused(
+            `${String(row.thread_id)} is stalled (${missed} missed tick(s), last seen ${iso(lastSeen)}) but its tick run started ${Math.floor((now() - started.since) / 60_000)} min ago ` +
+              `(wake "${started.reason}" sent at ${iso(started.since)}, after the stall began): a failover waits until that wake has gone unanswered for ${WAKE_ACK_MS / 60_000} min`,
           )
         }
         const primary = optionalText(row.primary_thread_id) ?? String(row.thread_id)
