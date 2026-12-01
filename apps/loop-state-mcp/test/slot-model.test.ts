@@ -366,6 +366,36 @@ describe('slot lifecycle model', () => {
     expect(explain(play([act('start', 'wsl2-a'), act('park', 'wsl2-a'), act('start', 'wsl2-b')]))).toBe('none')
   })
 
+  it('replays argus-config#1688 interrupt-then-park on the store: no pending approval after the interrupt holds no place', () => {
+    const store = boot()
+    try {
+      const wsl2A = issueNamed('wsl2-a').issue
+      perform(store, act('start', 'wsl2-a'))
+      store.statusTick('afk', { ...TICK, pending_approvals: { [wsl2A]: 1 } })
+      // The interrupt stops the prompt, so the next tick reports 0 for the slot before the park.
+      store.statusTick('afk', { ...TICK, pending_approvals: { [wsl2A]: 0 } })
+      const parked = store.slotPark('afk', wsl2A, 'interrupted, no prompt', AFK).slot
+      expect(parked).toMatchObject({ state: 'parked', holds_place: false })
+      expect(store.statusRead('afk').slots).toMatchObject({ used: 0, holding: 0 })
+      expect(accepted(() => perform(store, act('start', 'wsl2-b')))).toBe(true)
+    } finally {
+      store.close()
+    }
+
+    const withPrompt = boot()
+    try {
+      const wsl2A = issueNamed('wsl2-a').issue
+      perform(withPrompt, act('start', 'wsl2-a'))
+      withPrompt.statusTick('afk', { ...TICK, pending_approvals: { [wsl2A]: 1 } })
+      const parked = withPrompt.slotPark('afk', wsl2A, 'approval waiting', AFK).slot
+      expect(parked).toMatchObject({ state: 'parked', holds_place: true })
+      expect(withPrompt.statusRead('afk').slots).toMatchObject({ used: 1, holding: 1 })
+      expect(accepted(() => perform(withPrompt, act('start', 'wsl2-b')))).toBe(false)
+    } finally {
+      withPrompt.close()
+    }
+  })
+
   it(`holds every property in every slot state within ${DEPTH} operations of an empty db`, () => {
     const { violation, states } = search(DEPTH)
     expect(explain(violation)).toBe('none')
