@@ -141,6 +141,10 @@ map [argus-config#1048](https://github.com/deanjstone/argus-config/issues/1048))
 the directives file's front matter without `version`: the server numbers it. Every version is
 kept; nothing edits or deletes one.
 
+`w1_cap` is an optional record key: a positive whole number capping the wave `w1` slots, and absent
+means no cap. Only the record accepts it (no `host_gates` or override form). `tick-prep` in
+argus-config reads it ([argus-config#1398](https://github.com/deanjstone-hl/argus-config/issues/1398)).
+
 - `directives_read` returns the current version with the record, who set it, when and why. Pass
   `version` for an older one, `history` for the summary of every version, newest first.
   `directives` is null until one is set or imported.
