@@ -112,7 +112,6 @@ export function planRebuild(current: (SlotView & { issue: string })[], world: Wo
     }
   }
 
-  // A slot whose issue is closed, or no longer assigned to the loop.
   for (const slot of current) {
     if (!seen.has(slot.issue)) {
       plan.changes.push({ issue: slot.issue, action: 'remove', from: { state: slot.state, thread_id: slot.thread_id }, to: null })

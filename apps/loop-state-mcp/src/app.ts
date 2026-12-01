@@ -129,7 +129,6 @@ export function createApp(options: AppOptions) {
     await next()
   })
 
-  // Streamable HTTP, stateless: a fresh server and transport per request.
   app.all('/mcp', async (c) => {
     const server = createMcpServer(options.store, c.get('role'), c.req.header(THREAD_HEADER)?.trim() || undefined)
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
