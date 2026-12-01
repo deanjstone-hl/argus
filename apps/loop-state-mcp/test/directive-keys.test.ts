@@ -20,6 +20,7 @@ const SAMPLES: Record<DirectiveKey, Partial<Record<KeyPlace, unknown>>> = {
   quiet_window: { host_gate: '04:00-05:00' },
   reserve_percent: { record: 10 },
   awaiting_ci_cap: { record: 3 },
+  w1_cap: { record: 20 },
   host_caps: { record: { wsl2: 1 }, override: { wsl2: 1 } },
   host_gates: { record: { wsl2: { max_load: 4 } } },
   trunk_repos: { record: ['o/r'] },
@@ -67,6 +68,20 @@ describe('every directive key is accepted exactly where the registry places it',
       (Object.keys(byPlace) as KeyPlace[]).filter((place) => !places[key].includes(place)).map((place) => `${key}@${place}`),
     )
     expect(stray).toEqual([])
+  })
+})
+
+describe('w1_cap is a record key: a positive whole number, absent means no cap', () => {
+  it.each([1, 20])('accepts %s', (value) => {
+    expect(directivesProblems({ ...MINIMAL, w1_cap: value })).toEqual([])
+  })
+
+  it('accepts absence', () => {
+    expect(directivesProblems({ ...MINIMAL })).toEqual([])
+  })
+
+  it.each([0, -1, 2.5, '20', null, true])('refuses %s', (value) => {
+    expect(directivesProblems({ ...MINIMAL, w1_cap: value })).toEqual([expect.stringMatching(/w1_cap must be a positive integer/)])
   })
 })
 

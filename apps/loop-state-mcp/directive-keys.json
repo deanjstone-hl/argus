@@ -45,6 +45,9 @@
   "awaiting_ci_cap": [
     "record"
   ],
+  "w1_cap": [
+    "record"
+  ],
   "host_caps": [
     "record",
     "override"

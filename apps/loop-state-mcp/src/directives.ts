@@ -190,6 +190,7 @@ const KEY_RULES = {
     record: (value, key) => unless(typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < 100, `${key} must be a percentage from 0 to below 100`),
   },
   awaiting_ci_cap: { record: (value, key) => unless(isInteger(value) && value >= 0, `${key} must be a non-negative integer`) },
+  w1_cap: { record: positiveInteger },
   host_caps: { record: hostCaps, override: hostCaps },
   host_gates: { record: hostGates },
   trunk_repos: { record: listOf(REPO_NAME, 'owner/repo') },
