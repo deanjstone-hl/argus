@@ -112,6 +112,20 @@ describe('runner queue adapter', () => {
     expect(jobCalls('38901686038')).toBe(2)
   })
 
+  it('keeps the other repos’ lists when one repo 404s, and records that repo’s error', async () => {
+    const queue = createGithubQueueAdapter(serve().api, ['deanjstone/argus', 'deanjstone/gone'], () => NOW)
+    const result = await runCheck(queue)
+    expect(result.status).toBe('degraded')
+    expect(result.detail).toMatchObject({
+      waiting: 8,
+      repos: [
+        { repo: 'deanjstone/argus', waiting: 8, jobs: 27, error: null },
+        { repo: 'deanjstone/gone', waiting: 0, jobs: 0, error: 'GitHub API /repos/deanjstone/gone/actions/runs?per_page=20 returned 404' },
+      ],
+    })
+    expect((result.detail as { waitingJobs: unknown[] }).waitingJobs).toHaveLength(8)
+  })
+
   it('skips runs untouched for longer than the window', async () => {
     const { api, calls } = serve()
     await runCheck(adapter(api, Date.parse('2026-10-17T12:00:00Z')))
