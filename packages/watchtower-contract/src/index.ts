@@ -332,6 +332,8 @@ export type GithubQueueRepoDetail = {
   medianWaitSeconds: number | null
   p90WaitSeconds: number | null
   maxWaitSeconds: number | null
+  // Why this repo's lists are missing (a 404, a refused token), null or absent when it was read.
+  error?: string | null
 }
 
 // One job that is waiting for a runner or running on one, on any runner:

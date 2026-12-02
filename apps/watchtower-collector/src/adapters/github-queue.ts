@@ -93,12 +93,25 @@ async function checkRepo(api: GithubApi, repo: string, now: number): Promise<{ d
       medianWaitSeconds: percentile(waits, 0.5),
       p90WaitSeconds: percentile(waits, 0.9),
       maxWaitSeconds: waits.length === 0 ? null : (waits[waits.length - 1] as number),
+      error: null,
     },
   }
 }
 
+// One repo's failure (a 404 after a rename, a refused token, a timeout) is
+// recorded on that repo's row and does not blank the other repos' lists.
+async function checkRepoOrRecordError(api: GithubApi, repo: string, now: number): ReturnType<typeof checkRepo> {
+  try {
+    return await checkRepo(api, repo, now)
+  } catch (caught) {
+    const error = caught instanceof Error ? caught.message : String(caught)
+    const detail: GithubQueueRepoDetail = { repo, waiting: 0, oldestWaiting: null, jobs: 0, medianWaitSeconds: null, p90WaitSeconds: null, maxWaitSeconds: null, error }
+    return { detail, waiting: [], waitingJobs: [], inProgressJobs: [] }
+  }
+}
+
 async function checkQueue(api: GithubApi, repos: string[], now: number): Promise<HealthResult> {
-  const results = await Promise.all(repos.map((repo) => checkRepo(api, repo, now)))
+  const results = await Promise.all(repos.map((repo) => checkRepoOrRecordError(api, repo, now)))
   const waiting = results.flatMap((result) => result.waiting).sort((a, b) => Date.parse(a.since) - Date.parse(b.since))
   const oldestWaiting = waiting[0] ?? null
   const detail: GithubQueueDetail = {
@@ -112,7 +125,8 @@ async function checkQueue(api: GithubApi, repos: string[], now: number): Promise
   const waitedMs = oldestWaiting === null ? 0 : now - Date.parse(oldestWaiting.since)
   if (waitedMs >= WAITING_DOWN_MS) return { status: 'down', detail }
   const slow = detail.repos.some((repo) => repo.p90WaitSeconds !== null && repo.p90WaitSeconds >= P90_DEGRADED_SECONDS)
-  return { status: waitedMs >= WAITING_DEGRADED_MS || slow ? 'degraded' : 'healthy', detail }
+  const failed = detail.repos.some((repo) => repo.error !== null)
+  return { status: waitedMs >= WAITING_DEGRADED_MS || slow || failed ? 'degraded' : 'healthy', detail }
 }
 
 export function createGithubQueueAdapter(api: GithubApi, repos: string[], now: () => number = Date.now): Adapter {
