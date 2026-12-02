@@ -145,7 +145,7 @@ if (supabaseMgmtToken) {
 
 // Homelab's self-hosted Actions runners, read from GitHub (argus#682). Inert
 // until a token with Administration: read on the runners' repos exists.
-const githubOwner = process.env.GITHUB_OWNER ?? 'deanjstone'
+const githubOwner = process.env.GITHUB_OWNER ?? 'deanjstone-hl'
 const githubRunnersToken = process.env.GITHUB_RUNNERS_TOKEN
 const githubRunners = parseRunnerList(process.env.GITHUB_RUNNERS)
 if (githubRunnersToken && githubRunners.length > 0) {

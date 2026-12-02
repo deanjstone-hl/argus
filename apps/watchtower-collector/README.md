@@ -197,6 +197,10 @@ runners' repos — the runners API is behind that permission. `deploy.sh` reads 
 secret `watchtower-github-runners-token`; while that is missing the runner cards are not
 registered.
 
+`GITHUB_OWNER` is the owner of every repo in `GITHUB_RUNNERS` and `CI_REPOS`. `deploy.sh` writes
+`GITHUB_OWNER=deanjstone-hl` (the repos moved there), and the collector's default is the same. A
+change takes effect on the next deploy, which re-renders the env file.
+
 ## Homelab load and memory
 
 `src/adapters/homelab-resources.ts` reads `/proc` on the collector's own host.
@@ -241,8 +245,12 @@ token: it reads the same runs and jobs the card already fetched.
 
 | State | When |
 |---|---|
-| `degraded` | a job has been queued 30 min, or a repo's p90 wait is 30 min or more |
+| `degraded` | a job has been queued 30 min, a repo's p90 wait is 30 min or more, or a repo could not be read |
 | `down` | a job has been queued 2 hours |
+
+A repo that could not be read (a 404 after a rename, a refused token, a timeout) keeps its row with
+an `error` message and no lists. The other repos still report theirs, so one repo cannot blank the
+whole queue. The repos come from `GITHUB_RUNNERS` under `GITHUB_OWNER`.
 
 On 2026-10-16, repos whose runner was free started jobs in 3–48 s (median), and argus's two busy
 runners left jobs queued for a median 18 min and a p90 of 57 min. A job runs for 5–12 min, so a

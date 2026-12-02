@@ -104,7 +104,10 @@ secret_ok NOTICE_BOARD_TOKEN         "notice-board-token-homelab"
 # User units bare, system units as system:<unit>. A timer reports its last
 # trigger and how the run it triggered ended (argus#682).
 SYSTEMD_UNITS="${SYSTEMD_UNITS:-agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service}"
-# Self-hosted Actions runners on homelab, as repo/runner (owner deanjstone).
+# The GitHub owner of the repos below (the repos moved to deanjstone-hl); the runner
+# and CI cards read every repo under it.
+GITHUB_OWNER="${GITHUB_OWNER:-deanjstone-hl}"
+# Self-hosted Actions runners on homelab, as repo/runner (under GITHUB_OWNER).
 GITHUB_RUNNERS="${GITHUB_RUNNERS:-argus/homelab,argus/homelab-2,argus-config/homelab-argus-config,atto1/homelab-atto1,budget/homelab-budget,context/homelab-context,homelab/homelab-homelab,myargus/homelab-myargus,neocortex/homelab-neocortex,pocketfm_downloader/homelab-pocketfm_downloader,scriptable-private/homelab-scriptable-private,slate-reader/homelab-slate-reader,sys-admin/homelab-sys-admin}"
 # Repos whose main CI gets a card: the backlog repos, as argus-config's
 # backlog-labels.py lists them when it can run here, else this snapshot of
@@ -207,6 +210,7 @@ chmod 600 "$ENV_FILE"
   echo "VAULT_DIRS=${VAULT_DIRS}"
   echo "NOTICE_BOARD_URL=${NOTICE_BOARD_URL}"
   [[ -n "$NOTICE_BOARD_TOKEN" ]] && echo "NOTICE_BOARD_TOKEN=${NOTICE_BOARD_TOKEN}"
+  echo "GITHUB_OWNER=${GITHUB_OWNER}"
   echo "GITHUB_RUNNERS=${GITHUB_RUNNERS}"
   [[ -n "$GITHUB_RUNNERS_TOKEN" ]] && echo "GITHUB_RUNNERS_TOKEN=${GITHUB_RUNNERS_TOKEN}"
   [[ -n "$GITHUB_ACTIONS_TOKEN" ]] && echo "GITHUB_ACTIONS_TOKEN=${GITHUB_ACTIONS_TOKEN}"
