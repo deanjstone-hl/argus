@@ -12,6 +12,7 @@ import {
   type PaceSlotBonus,
 } from './directives.js'
 import { planRebuild, type RebuildPlan, type World } from './rebuild.js'
+import { issueKey, otherIssueName, repoKey } from './repo-names.js'
 import type { Role } from './roles.js'
 
 /**
@@ -973,6 +974,12 @@ export function openStore(options: StoreOptions) {
   const countSlots = db.prepare('SELECT state, COUNT(*) AS n FROM slots GROUP BY state')
   const countHolding = db.prepare("SELECT COUNT(*) AS n FROM slots WHERE holds_place = 1 AND state != 'running'")
 
+  /** The name a slot is stored under: the config repo answers to two while it is renamed (argus-config#1966). */
+  function slotName(issue: string): string {
+    const other = otherIssueName(issue)
+    return other !== null && selectSlot.get(issue) === undefined && selectSlot.get(other) !== undefined ? other : issue
+  }
+
   function slotOrRefuse(issue: string): Row {
     const row = selectSlot.get(requireIssue(issue)) as Row | undefined
     if (!row) throw new Refused(`no slot for ${issue}`)
@@ -1050,8 +1057,8 @@ export function openStore(options: StoreOptions) {
     return row === undefined ? [] : budgetExemptIssues(JSON.parse(String(row.record)))
   }
 
-  /** The same, lower-cased for comparing: GitHub names are case-insensitive. */
-  const listedExemptIssues = () => exemptIssuesOfDirectives().map((issue) => issue.toLowerCase())
+  /** The same, as keys for comparing: GitHub names are case-insensitive. */
+  const listedExemptIssues = () => exemptIssuesOfDirectives().map(issueKey)
 
   /**
    * argus#73: the time-live `lift_budget_rung` override, read from the current record as `awaitingCiCap` is. Where
@@ -1653,8 +1660,8 @@ export function openStore(options: StoreOptions) {
 
   function standingOf(issue: string, flagged: boolean, exemptions: Exemptions): Standing {
     const repo = repoOf(issue)
-    const exemptRepo = exemptions.repos.includes(repo)
-    const listed = exemptions.issues.includes(issue.toLowerCase())
+    const exemptRepo = exemptions.repos.some((exempt) => repoKey(exempt) === repoKey(repo))
+    const listed = exemptions.issues.includes(issueKey(issue))
     return { repo, exemptRepo, flagged, listed, capped: !(exemptRepo || flagged || listed), budgetExempt: flagged || listed }
   }
 
@@ -1773,7 +1780,7 @@ export function openStore(options: StoreOptions) {
       return other === undefined ? null : `${other.issue} already runs a budget-exempt slot: only one runs at a time`
     }
     if (standing.exemptRepo) {
-      const sameRepo = running.find((slot) => slot.standing.repo === standing.repo)
+      const sameRepo = running.find((slot) => repoKey(slot.standing.repo) === repoKey(standing.repo))
       return sameRepo ? `${standing.repo} already runs a slot (${sameRepo.issue}): a budget-exempt repo keeps one running slot` : null
     }
     const capped = running.filter((slot) => slot.standing.capped)
@@ -1919,12 +1926,13 @@ export function openStore(options: StoreOptions) {
   }
 
   return {
-    slotStart(role: Role, issue: string, threadId: string, host: Host = 'wsl2', callerThreadId?: string, budgetExempt = false, model?: string): SlotWrite {
+    slotStart(role: Role, named: string, threadId: string, host: Host = 'wsl2', callerThreadId?: string, budgetExempt = false, model?: string): SlotWrite {
       permit(role, 'slot_start')
-      requireIssue(issue)
+      requireIssue(named)
       requireText(threadId, 'thread_id')
       requireHost(host)
       return write(() => {
+        const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_start', { caller_thread_id: callerThreadId }, issue, null)
         const existing = selectSlot.get(issue) as Row | undefined
         const at = now()
@@ -1958,10 +1966,11 @@ export function openStore(options: StoreOptions) {
      * giving its place to another start put more workers on the host than its cap. The server knows from the
      * `pending_approvals` a tick reported for the slot; `pendingApprovals` is the count the parking tick read itself.
      */
-    slotPark(role: Role, issue: string, note?: string, caller: SlotCaller = {}, pendingApprovals = 0): SlotWrite {
+    slotPark(role: Role, named: string, note?: string, caller: SlotCaller = {}, pendingApprovals = 0): SlotWrite {
       permit(role, 'slot_park')
       if (!Number.isInteger(pendingApprovals) || pendingApprovals < 0) throw new Refused('pending_approvals must be a whole number, 0 or more')
       return write(() => {
+        const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_park', caller, issue, slotHostOf(issue))
         const row = slotOrRefuse(issue)
         requireState(row, 'running', 'park')
@@ -1977,9 +1986,10 @@ export function openStore(options: StoreOptions) {
       })
     },
 
-    slotUnpark(role: Role, issue: string, note?: string): Slot {
+    slotUnpark(role: Role, named: string, note?: string): Slot {
       permit(role, 'slot_unpark')
       return write(() => {
+        const issue = slotName(named)
         const row = slotOrRefuse(issue)
         requireState(row, 'parked', 'un-park')
         db.prepare("UPDATE slots SET state = 'ready', note = ?, updated_at = ? WHERE issue = ?").run(note ?? null, now(), issue)
@@ -1991,10 +2001,11 @@ export function openStore(options: StoreOptions) {
 
     slotReport(
       role: Role,
-      input: { issue: string; thread_id: string; outcome: ReportOutcome; note?: string; pr?: string },
+      given: { issue: string; thread_id: string; outcome: ReportOutcome; note?: string; pr?: string },
     ): Slot {
       permit(role, 'slot_report')
       return write(() => {
+        const input = { ...given, issue: slotName(given.issue) }
         const row = slotOrRefuse(input.issue)
         requireState(row, 'running', 'report on')
         if (row.thread_id !== input.thread_id) {
@@ -2013,12 +2024,13 @@ export function openStore(options: StoreOptions) {
      * slot's place under the caps and ends its turn. Refused past the awaiting cap: the worker
      * then keeps its running slot and waits as it did before.
      */
-    slotAwaitCi(role: Role, input: { issue: string; thread_id: string; ref: string; note?: string }): Slot {
+    slotAwaitCi(role: Role, given: { issue: string; thread_id: string; ref: string; note?: string }): Slot {
       permit(role, 'slot_await_ci')
-      if (!CI_REF_PATTERN.test(input.ref)) throw new Refused(
+      if (!CI_REF_PATTERN.test(given.ref)) throw new Refused(
         'ref must be the PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo',
       )
       return write(() => {
+        const input = { ...given, issue: slotName(given.issue) }
         const row = slotOrRefuse(input.issue)
         requireState(row, 'running', 'await CI on')
         if (row.thread_id !== input.thread_id) {
@@ -2048,12 +2060,13 @@ export function openStore(options: StoreOptions) {
      * to running. Only a note that says "checks green" may ask for it; a red resume does real
      * work and stays capped.
      */
-    slotResumeCi(role: Role, issue: string, note?: string, reportOnly = false): { slot: Slot; resumed: boolean; reason?: string } {
+    slotResumeCi(role: Role, named: string, note?: string, reportOnly = false): { slot: Slot; resumed: boolean; reason?: string } {
       permit(role, 'slot_resume_ci')
       if (reportOnly && !GREEN_NOTE_PATTERN.test(note ?? '')) {
         throw new Refused('report_only skips the slot caps, so it needs note to say "checks green"; a red resume stays capped')
       }
       return write(() => {
+        const issue = slotName(named)
         const row = slotOrRefuse(issue)
         requireState(row, 'awaiting_ci', 'resume')
         const status = selectStatus.get('afk') as Row | undefined
@@ -2074,10 +2087,11 @@ export function openStore(options: StoreOptions) {
       })
     },
 
-    slotClose(role: Role, issue: string, verified: string, caller: SlotCaller = {}): { slot: ClosedSlot; warning?: string } {
+    slotClose(role: Role, named: string, verified: string, caller: SlotCaller = {}): { slot: ClosedSlot; warning?: string } {
       permit(role, 'slot_close')
       if (!verified.startsWith('Verified:')) throw new Refused('verified must be the closeout\'s "Verified:" line, with its evidence')
       return write(() => {
+        const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_close', caller, issue, slotHostOf(issue))
         const row = slotOrRefuse(issue)
         if (row.state !== 'running' && row.state !== 'ready') {
@@ -2091,10 +2105,11 @@ export function openStore(options: StoreOptions) {
       })
     },
 
-    slotFree(role: Role, issue: string, reason: string, caller: SlotCaller = {}): { slot: FreedSlot; warning?: string } {
+    slotFree(role: Role, named: string, reason: string, caller: SlotCaller = {}): { slot: FreedSlot; warning?: string } {
       permit(role, 'slot_free')
       requireText(reason, 'reason')
       return write(() => {
+        const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_free', caller, issue, slotHostOf(issue))
         const row = slotOrRefuse(issue)
         deleteSlot.run(issue)
@@ -2132,13 +2147,17 @@ export function openStore(options: StoreOptions) {
       }
       const planFor = () => {
         const rows = selectSlots.all() as Row[]
+        const observed: World = {
+          issues: world.issues.map((issue) => ({ ...issue, issue: slotName(issue.issue) })),
+          threads: world.threads.map((thread) => (thread.issue === undefined ? thread : { ...thread, issue: slotName(thread.issue) })),
+        }
         // A host sees only its own T3 threads, so it reconciles only its own slots: the other
         // host's slots and their issues stay out of the plan entirely.
         const foreign = new Set(host === undefined ? [] : rows.filter((row) => row.host !== host).map((row) => String(row.issue)))
         const current = rows
           .filter((row) => !foreign.has(String(row.issue)))
           .map((row) => ({ issue: String(row.issue), state: row.state as SlotState, thread_id: String(row.thread_id) }))
-        return planRebuild(current, { ...world, issues: world.issues.filter((issue) => !foreign.has(issue.issue)) })
+        return planRebuild(current, { ...observed, issues: observed.issues.filter((issue) => !foreign.has(issue.issue)) })
       }
       if (!apply) {
         const plan = planFor()
@@ -2206,7 +2225,7 @@ export function openStore(options: StoreOptions) {
         if (!lease.holds_lease) return { recorded: false, ...lease }
         writeTick(ticking, input, { slotCap, hostCaps, exemptRepos, errors: input.errors ?? [], pressure })
         // A slot freed or parked since the tick read its worker has nothing left to count: skipped, not an error.
-        for (const [issue, count] of approvals) setApprovals.run(count, issue)
+        for (const [issue, count] of approvals) setApprovals.run(count, slotName(issue))
         return { recorded: true, ...lease }
       })
     },
