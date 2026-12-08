@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = fileURLToPath(new URL('./', import.meta.url))
 
-// registry.json item names at the pinned tag (v3.18.0, components.json).
+// registry.json item names at the pinned tag (v3.24.0, components.json).
 const REGISTRY_ITEMS = new Set([
   'theme', 'utils', 'button', 'card', 'label', 'input', 'dialog', 'tabs', 'table', 'badge', 'alert-dialog', 'avatar', 'checkbox', 'collapsible', 'drawer', 'dropdown-menu', 'popover', 'progress', 'scroll-area', 'select', 'separator', 'sheet', 'skeleton', 'slider', 'sonner', 'switch', 'textarea', 'message', 'bubble', 'marker', 'attachment', 'message-scroller', 'tooltip', 'use-mobile', 'item', 'empty', 'sidebar', 'spinner', 'field', 'input-group', 'toggle', 'toggle-group', 'button-group', 'link-pill', 'app-shell', 'app-switcher', 'page-header', 'empty-page', 'settings-page', 'login', 'nav-link', 'use-theme-preference',
 ])
