@@ -24,7 +24,7 @@ const rounds = Number(process.argv[2] ?? 40)
 const mb = (bytes: number) => (bytes / 1024 / 1024).toFixed(1)
 
 const UNITS =
-  'agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service'
+  'agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,atto1-collector-push.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service'
 
 const homelabTimers = JSON.parse(fixture('timers-homelab.json')) as Record<string, { unit: Record<string, string>; triggers?: Record<string, string> }>
 const toProperties = (properties: Record<string, string>) => Object.entries(properties).map(([key, value]) => `${key}=${value}`).join('\n')
