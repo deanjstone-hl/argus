@@ -26,6 +26,7 @@ const noWeekly = {
   pace_slot_bonus_active: false,
   pace_slot_bonus_suspended: false,
   slot_cap_reason: expect.any(String),
+  providers: {},
 }
 
 const base = { thread_id: AFK_THREAD, directives_version: 'a1b2c3', needs_owner: [] as string[] }

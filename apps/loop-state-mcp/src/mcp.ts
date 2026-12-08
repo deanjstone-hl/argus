@@ -53,6 +53,16 @@ const drainHost = hostField
     "Your own host. A thread that does not hold the lease may still wind down slots on its own host (the homelab standby's drain): it passes its host and the slot's host must match. Never for slot_start.",
   )
 
+const providerReadingSchema = z
+  .object({
+    used_percent: z.number().optional().describe('The provider week used, 0-100. Give together with resets_at.'),
+    resets_at: z.string().optional().describe('When the provider week resets, ISO 8601 UTC. Give together with used_percent.'),
+    recorded_at: z.string().optional().describe('When the reading was taken, ISO 8601 UTC. Defaults to now.'),
+    out_until: z.string().nullable().optional().describe('Retry time (ISO 8601 UTC): provider is out of routing until this time. Pass null to clear.'),
+    reserve_percent: z.number().min(0).lt(100).optional().describe('Optional share of the week held back, 0 up to 100; default 10.'),
+  })
+  .strict()
+
 const tickInput = {
   thread_id: z.string().describe('Your own T3 thread id.'),
   directives_version: z.string().describe('The version of the directives file this tick read.'),
@@ -95,6 +105,10 @@ const tickInput = {
     .string()
     .optional()
     .describe('When the week resets, ISO 8601 UTC (the usage endpoint\'s seven_day.resets_at). The week started 7 days before it.'),
+  provider_readings: z
+    .record(z.string(), providerReadingSchema)
+    .optional()
+    .describe('Per-provider weekly readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25, under 10% left, or until out_until; budget rung follows the worst provider still in routing; Claude full stop (gate_only) stops everything.'),
 }
 
 const pendingApprovals = z
@@ -213,10 +227,14 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
             .string()
             .optional()
             .describe('The model the worker runs on (e.g. claude-sonnet-5-5). While a lift_budget_rung override is what lifts the budget rung, a start naming a model outside the override\'s models is refused; leaving it out is accepted.'),
+          provider: z
+            .string()
+            .optional()
+            .describe('The provider running the worker (e.g. claude, codex, antigravity). Refused if that provider is out of routing (pace > 1.25, under 10% left, or out_until active), if Claude is at full stop, or if a non-Claude provider needs a probe and already runs one probe slot.'),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
-      guarded((args) => store.slotStart(role, args.issue, args.thread_id, args.host, args.caller_thread_id, args.budget_exempt === true, args.model)),
+      guarded((args) => store.slotStart(role, args.issue, args.thread_id, args.host, args.caller_thread_id, args.budget_exempt === true, args.model, args.provider)),
     )
   }
 

@@ -1,0 +1,454 @@
+import { DatabaseSync } from 'node:sqlite'
+
+import { describe, expect, it } from 'vitest'
+
+import { MIGRATIONS } from '../src/store.js'
+import { AFK_THREAD, MIGRATION_TEST_TIMEOUT_MS, MINUTE, TOKENS, tempDbPath, world } from './helpers.js'
+import { DAY, HOUR, WEEK, base } from './ladder-world.js'
+
+/**
+ * Per-provider weekly readings, provider on slot_start, drop-out, return after reset (probe once),
+ * budget rung following the worst provider still in routing, and Claude's full stop (argus#229).
+ */
+
+/** Build a provider reading whose weekly pace at `now` is `pace`, 3.5 days into the week (half elapsed). */
+function readingAtPace(nowMs: number, pace: number, extra: Record<string, unknown> = {}) {
+  return {
+    used_percent: Number((pace * 50).toFixed(6)),
+    resets_at: new Date(nowMs + 3.5 * DAY).toISOString(),
+    ...extra,
+  }
+}
+
+describe('per-provider readings: storage, age and validation', () => {
+  it('stores readings per provider, persists omitted providers across ticks, and reports age_seconds', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    const codexReset = new Date(clock.now() + 3.5 * DAY).toISOString()
+    const claudeReset = new Date(clock.now() + 4 * DAY).toISOString()
+
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: { used_percent: 30, resets_at: claudeReset },
+        codex: { used_percent: 25, resets_at: codexReset },
+      },
+    })
+    const recordedAt = clock.iso()
+
+    clock.advance(15 * MINUTE)
+    // Next tick updates claude only; codex reading holds until its reset with updated age.
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: { used_percent: 32, resets_at: claudeReset },
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.codex).toMatchObject({
+      provider: 'codex',
+      used_percent: 25,
+      resets_at: codexReset,
+      recorded_at: recordedAt,
+      age_seconds: 15 * 60,
+      out_until: null,
+      in_routing: true,
+      out_reason: null,
+      needs_probe: false,
+    })
+    expect(pressure.providers.claude).toMatchObject({
+      provider: 'claude',
+      used_percent: 32,
+      resets_at: claudeReset,
+      age_seconds: 0,
+      in_routing: true,
+      out_reason: null,
+      needs_probe: false,
+    })
+  })
+
+  it('accepts provider on slot_start and shows it on the slot', async () => {
+    const { as } = world()
+    const afk = await as('afk')
+    const started = await afk.ok('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    expect(started.slot.provider).toBe('codex')
+    expect((await afk.ok('slot_list')).slots[0].provider).toBe('codex')
+  })
+
+  it('refuses malformed provider readings and blank/invalid provider names', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    const resets = new Date(clock.now() + 3.5 * DAY).toISOString()
+
+    for (const bad of [
+      { codex: { used_percent: 40 } },
+      { codex: { resets_at: resets } },
+      { codex: { used_percent: 101, resets_at: resets } },
+      { codex: { used_percent: -1, resets_at: resets } },
+      { codex: { used_percent: 40, resets_at: 'not-a-date' } },
+      { codex: { out_until: 'not-a-date' } },
+      { codex: {} },
+      { 'Bad Provider': { used_percent: 40, resets_at: resets } },
+    ]) {
+      const res = await afk.call('status_tick', { ...base, provider_readings: bad })
+      expect(res.isError, JSON.stringify(bad)).toBe(true)
+    }
+
+    const badSlot = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'Not Valid!' })
+    expect(badSlot.isError).toBe(true)
+  })
+})
+
+describe('provider drop-out rules (Decision 11)', () => {
+  it('drops a provider out at pace above 1.25 and refuses slot_start for it while allowing others', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.6),
+        codex: readingAtPace(clock.now(), 1.3),
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.codex).toMatchObject({ in_routing: false, out_reason: 'pace' })
+    expect(pressure.providers.claude).toMatchObject({ in_routing: true, out_reason: null })
+
+    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]?.text).toMatch(/codex.*out/i)
+
+    const allowed = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })
+    expect(allowed.isError).toBeFalsy()
+  })
+
+  it('drops a provider out when under 10% left, even when pace is under 1.25', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    // 2h before reset: 91% used is pace ~0.92 (calm), but only 9% left (< 10%).
+    const nearReset = new Date(clock.now() + 2 * HOUR).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.5),
+        codex: { used_percent: 91, resets_at: nearReset },
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.codex).toMatchObject({ in_routing: false, out_reason: 'low_remaining' })
+
+    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]?.text).toMatch(/codex.*out|10%/i)
+  })
+
+  it('drops a provider out until its retry time (out_until) and returns it once that time passes', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    const retryAt = new Date(clock.now() + 30 * MINUTE).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.5),
+        codex: readingAtPace(clock.now(), 0.5, { out_until: retryAt }),
+      },
+    })
+
+    expect((await afk.ok('status_read')).pressure.providers.codex).toMatchObject({
+      in_routing: false,
+      out_reason: 'retry_after',
+      out_until: retryAt,
+    })
+    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    expect(refused.isError).toBe(true)
+
+    clock.advance(30 * MINUTE)
+    expect((await afk.ok('status_read')).pressure.providers.codex).toMatchObject({
+      in_routing: true,
+      out_reason: null,
+    })
+    const allowed = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    expect(allowed.isError).toBeFalsy()
+  })
+})
+
+describe('return after reset and probe-once (Decision 13)', () => {
+  it('returns a dropped-out non-Claude provider after its reset with needs_probe, allowing one probe job until a fresh reading arrives', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    const codexReset = new Date(clock.now() + 2 * HOUR).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 3,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.5),
+        codex: { used_percent: 92, resets_at: codexReset },
+      },
+    })
+    expect((await afk.ok('status_read')).pressure.providers.codex).toMatchObject({
+      in_routing: false,
+      out_reason: 'low_remaining',
+      needs_probe: false,
+    })
+
+    // Advance past codex's reset: it returns to routing, needing a single probe job.
+    clock.advance(2 * HOUR)
+    expect((await afk.ok('status_read')).pressure.providers.codex).toMatchObject({
+      in_routing: true,
+      out_reason: null,
+      needs_probe: true,
+      rung: 'normal',
+    })
+
+    // First probe job succeeds; second concurrent job on codex is refused until a fresh reading arrives.
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
+    const second = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })
+    expect(second.isError).toBe(true)
+    expect(second.content[0]?.text).toMatch(/probe|fresh reading/i)
+
+    // Once a fresh reading is recorded, needs_probe clears and a second codex slot is allowed.
+    const nextReset = new Date(clock.now() + WEEK - HOUR).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 3,
+      provider_readings: {
+        codex: { used_percent: 5, resets_at: nextReset },
+      },
+    })
+    expect((await afk.ok('status_read')).pressure.providers.codex.needs_probe).toBe(false)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })).isError).toBeFalsy()
+  })
+
+  it('probes once for a non-Claude provider with no reading yet, while Claude keeps today behaviour', async () => {
+    const { as } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', { ...base, slot_cap: 3 })
+
+    // No reading for antigravity: 1 probe slot allowed, second refused.
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'antigravity' })).isError).toBeFalsy()
+    const secondAg = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'antigravity' })
+    expect(secondAg.isError).toBe(true)
+    expect(secondAg.content[0]?.text).toMatch(/probe|fresh reading/i)
+
+    // Claude with no reading keeps today's behaviour: multiple claude slots allowed up to cap.
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#3', thread_id: 'w3', provider: 'claude' })).isError).toBeFalsy()
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#4', thread_id: 'w4', provider: 'claude' })).isError).toBeFalsy()
+  })
+})
+
+describe('budget rung follows the worst provider still in routing (Decision 11)', () => {
+  it('sets budget rung to no_opus when one in-routing provider is at no_opus and another is normal', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.5),
+        codex: readingAtPace(clock.now(), 1.15),
+        antigravity: readingAtPace(clock.now(), 1.4), // out — ignored for rung
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.budget_rung).toBe('no_opus')
+    expect(pressure.level).toBe('no_opus')
+    expect(pressure.effective_slot_cap).toBe(2)
+  })
+
+  it('ignores a dropped-out provider when choosing the rung: hot Claude leaves calm Codex at normal', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 1.3), // hot (no_new_slots), NOT full stop -> drops out
+        codex: readingAtPace(clock.now(), 0.5), // calm -> still in
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.claude).toMatchObject({ in_routing: false, out_reason: 'pace' })
+    expect(pressure.providers.codex).toMatchObject({ in_routing: true, rung: 'normal' })
+    expect(pressure.budget_rung).toBe('normal')
+    expect(pressure.level).toBe('normal')
+    expect(pressure.effective_slot_cap).toBe(2)
+
+    // Codex keeps taking workers while Claude is refused.
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })).isError).toBe(true)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
+  })
+
+  it('sets budget rung to no_new_slots when every provider is out (and Claude is not at full stop)', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 1.3),
+        codex: readingAtPace(clock.now(), 1.35),
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.budget_rung).toBe('no_new_slots')
+    expect(pressure.level).toBe('no_new_slots')
+    expect(pressure.effective_slot_cap).toBe(0)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBe(true)
+  })
+})
+
+describe('Claude full stop stops everything (Decision 11)', () => {
+  it('stops all providers when Claude weekly pace exceeds 1.5 (gate_only), even if Codex is calm', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 1.6),
+        codex: readingAtPace(clock.now(), 0.3),
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.claude).toMatchObject({ in_routing: false, out_reason: 'full_stop' })
+    expect(pressure.budget_rung).toBe('gate_only')
+    expect(pressure.level).toBe('gate_only')
+    expect(pressure.effective_slot_cap).toBe(0)
+
+    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]?.text).toMatch(/gate_only/)
+  })
+
+  it('stops all providers when Claude weekly allowance is spent (90% used with default 10% reserve)', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    const nearReset = new Date(clock.now() + 2 * HOUR).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: { used_percent: 90, resets_at: nearReset },
+        codex: readingAtPace(clock.now(), 0.3),
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.budget_rung).toBe('gate_only')
+    expect(pressure.level).toBe('gate_only')
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBe(true)
+  })
+
+  it('stops all providers when Claude 5-hour window hits gate_only (>= 95%), while window no_new_slots (86%) still allows Codex', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    // Window 86% (hot, not full stop): Claude drops out, Codex keeps taking workers.
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      window_used_percent: 86,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.5),
+        codex: readingAtPace(clock.now(), 0.4),
+      },
+    })
+    expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'normal', budget_rung: 'normal' })
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })).isError).toBe(true)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
+
+    // Window 95% (full stop): stops everything, including Codex.
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      window_used_percent: 95,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 0.5),
+        codex: readingAtPace(clock.now(), 0.4),
+      },
+    })
+    expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'gate_only', budget_rung: 'gate_only' })
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })).isError).toBe(true)
+  })
+})
+
+describe('POST /wake/check and schema migration with provider readings', { timeout: MIGRATION_TEST_TIMEOUT_MS }, () => {
+  it('wakes for free_slot when Claude is hot (not full stop) and Codex is in routing, and stays quiet on Claude full stop', async () => {
+    const { as, clock, post } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 1.3),
+        codex: readingAtPace(clock.now(), 0.5),
+      },
+    })
+
+    const wakeable = await post(
+      '/wake/check',
+      {
+        role: 'afk',
+        host: 'wsl2',
+        thread_id: AFK_THREAD,
+        directives_version: 'v1',
+        needs_owner: [],
+        window_used_percent: 20,
+        takeable: 2,
+      },
+      TOKENS.afk,
+    )
+    expect(wakeable.status).toBe(200)
+    expect(wakeable.body).toMatchObject({ wake: true, reason: 'free_slot' })
+
+    // Claude full stop -> quiet, no free_slot wake.
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: readingAtPace(clock.now(), 1.6),
+        codex: readingAtPace(clock.now(), 0.5),
+      },
+    })
+    const stopped = await post(
+      '/wake/check',
+      {
+        role: 'afk',
+        host: 'wsl2',
+        thread_id: AFK_THREAD,
+        directives_version: 'v1',
+        needs_owner: [],
+        window_used_percent: 20,
+        takeable: 2,
+      },
+      TOKENS.afk,
+    )
+    expect(stopped.status).toBe(200)
+    expect(stopped.body).toEqual({ wake: false, reason: 'quiet', recorded: true })
+  })
+
+  it('upgrades a db from the previous schema version, adding provider_readings and slots.provider', async () => {
+    const path = tempDbPath()
+    const previous = new DatabaseSync(path)
+    for (const step of MIGRATIONS.slice(0, MIGRATIONS.length - 1)) previous.exec(step as string)
+    previous.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+    previous.prepare("INSERT INTO slots (issue, thread_id, state, host, started_at, updated_at) VALUES ('deanjstone/argus#1', 'w1', 'running', 'wsl2', 1, 1)").run()
+    previous.close()
+
+    const { as } = world({ path })
+    const afk = await as('afk')
+    expect((await afk.ok('slot_list')).slots[0]).toMatchObject({ issue: 'deanjstone/argus#1', provider: null })
+    expect((await afk.ok('status_read')).pressure.providers).toEqual({})
+  })
+})

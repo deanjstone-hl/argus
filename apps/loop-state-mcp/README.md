@@ -397,9 +397,15 @@ because `takeable` does not say which issues carry the label and a guess would w
 
 `status_read` `pressure` returns `weekly_used_percent`, `weekly_resets_at`, `burn_per_day`,
 `allowance_per_day`, `budget_ratio`, `budget_rung`, `budget_rung_held`, `budget_rung_released`,
-`projected_week_end_percent`, `reserve_percent` and
-`effective_slot_cap`, with `weekly_pace`, which sets the rung; `slots.hosts` returns `used` and
+`projected_week_end_percent`, `reserve_percent`, `effective_slot_cap` and `providers`, with `weekly_pace`, which sets the rung; `slots.hosts` returns `used` and
 `cap` per host.
+
+**Per-provider readings and routing** ([argus#229](https://github.com/deanjstone-hl/argus/issues/229), Decisions 11 and 13). `status_tick`, `tick_gate` and `POST /wake/check` accept an optional `provider_readings` map keyed by lowercase provider name (`claude`, `codex`, `antigravity`, …), each entry taking `used_percent` + `resets_at` (given together), optional `recorded_at`, optional `out_until` (ISO UTC retry time, or `null` to clear), and optional `reserve_percent` (default 10). Omitted providers keep their last stored reading until its reset; `status_read` `pressure.providers` shows each provider with `age_seconds`, `pace`, `rung`, `in_routing`, `out_reason` and `needs_probe`.
+
+- **Drop-out:** a provider leaves routing (`in_routing: false`) when its weekly pace exceeds 1.25 (after the first day of its week), when under 10% remains (`100 - used_percent < 10`), or while `out_until` is in the future. For Claude, a 5-hour window at `no_new_slots` also drops Claude out while other providers keep taking workers.
+- **Budget rung:** when non-Claude providers are tracked, `budget_rung` follows the worst provider still in routing (`normal` or `no_opus`; `no_new_slots` when none remain). **Claude's full stop** (`gate_only` from Claude's weekly ladder or 5-hour window ≥ 95%) stops everything (`gate_only`, cap 0) regardless of other providers' headroom.
+- **Return after reset and probe-once:** once `out_until` passes or a provider's week resets (`resets_at <= now`), it returns to routing. For non-Claude providers with no live reading (none yet or past reset), `needs_probe: true` allows at most one running slot (`slot_start` with `provider`) to take a fresh reading before more work is routed to it. Claude keeps today's behaviour.
+- **`slot_start` `provider`:** optional lowercase provider name, stored on the slot (`slots.provider`) and returned by `slot_list`. Refused when that provider is out of routing, when Claude is at full stop, or when a non-Claude provider needing a probe already runs one probe slot.
 
 Schema version 7 added `window_level`, `weekly_used_percent`, `weekly_resets_at` and
 `weekly_pace` to `loop_status`. Schema version 8 adds the `weekly_readings` table and
@@ -411,6 +417,8 @@ columns and table unused, which an older build ignores.
 A later migration adds `budget_ladder` to `loop_status`: the ladder that wrote a row's rung (2 is the pace ladder). Rows from before it hold null.
 
 A later migration adds `budget_released` and `projected_week_end` to `loop_status` (argus#101). Rolling back the code leaves them unused.
+
+A later migration adds the `provider_readings` table and `slots.provider` (argus#229). Rolling back the code leaves them unused.
 
 `tick_gate` is the first call of every tick. It takes the same input as `status_tick` and
 compares it with the caller's last recorded tick:
