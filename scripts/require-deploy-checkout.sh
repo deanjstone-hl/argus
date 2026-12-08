@@ -92,7 +92,9 @@ acquire_deploy_lock() {
   mkdir -p "$(dirname "$lock_file")"
 
   local owner_pid=""
-  [[ -r "$lock_owner_file" ]] && owner_pid="$(sed -n 1p "$lock_owner_file")"
+  # The holder deletes the owner file when its deploy ends, which can land between the -r
+  # test and this read. A missing file is no owner, not a failed guard (set -e would end it).
+  owner_pid="$(sed -n 1p "$lock_owner_file" 2> /dev/null || true)"
   if [[ -n "$owner_pid" ]] && lock_is_held && is_self_or_ancestor "$owner_pid"; then
     return 0
   fi

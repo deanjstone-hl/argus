@@ -175,4 +175,22 @@ describe("the per-host deploy lock in scripts/require-deploy-checkout.sh", () =>
     expect(result.status).toBe(1);
     expect(result.output).toContain("needs flock");
   });
+
+  it("treats an owner file that vanishes after the readable test as no owner, not a failed deploy", () => {
+    const racesed = join(work, "racesed");
+    mkdirSync(racesed);
+    writeFileSync(`${lockFile}.owner`, "999999\n0\nstale holder\n");
+    const realSed = spawnSync("bash", ["-c", "command -v sed"], { encoding: "utf8" }).stdout.trim();
+    writeFileSync(
+      join(racesed, "sed"),
+      '#!/usr/bin/env bash\nrm -f "$ARGUS_DEPLOY_LOCK_FILE.owner"\nexec "$REAL_SED" "$@"\n',
+      { mode: 0o755 },
+    );
+    const result = runGuard({
+      REAL_SED: realSed,
+      PATH: `${racesed}:${process.env.PATH ?? ""}`,
+    });
+    expect(result.status).toBe(0);
+    expect(result.output).not.toContain("can't read");
+  });
 });
