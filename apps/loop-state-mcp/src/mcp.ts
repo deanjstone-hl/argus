@@ -57,9 +57,23 @@ const providerReadingSchema = z
   .object({
     used_percent: z.number().optional().describe('The provider week used, 0-100. Give together with resets_at.'),
     resets_at: z.string().optional().describe('When the provider week resets, ISO 8601 UTC. Give together with used_percent.'),
+    window_used_percent: z.number().optional().describe('The provider short/5-hour window used, 0-100.'),
+    window_resets_at: z.string().optional().describe('When the provider short/5-hour window resets, ISO 8601 UTC. Give with window_used_percent.'),
     recorded_at: z.string().optional().describe('When the reading was taken, ISO 8601 UTC. Defaults to now.'),
     out_until: z.string().nullable().optional().describe('Retry time (ISO 8601 UTC): provider is out of routing until this time. Pass null to clear.'),
     reserve_percent: z.number().min(0).lt(100).optional().describe('Optional share of the week held back, 0 up to 100; default 10.'),
+  })
+  .strict()
+
+const statusCardSchema = z
+  .object({
+    figures: z
+      .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()]))
+      .optional()
+      .describe('Named card figures written by Ops Manager for the hub (numbers, strings, booleans or null). Chat context size keys are refused (context size stays in the chat line).'),
+    summary: z.string().optional().describe('Optional one-line summary for the status card.'),
+    source_host: hostField.optional().describe('The host that produced these figures (wsl2 or homelab), so the hub can show an away banner over the last figures during an outage.'),
+    recorded_at: z.string().optional().describe('When the card figures were collected, ISO 8601 UTC. Defaults to now.'),
   })
   .strict()
 
@@ -108,7 +122,10 @@ const tickInput = {
   provider_readings: z
     .record(z.string(), providerReadingSchema)
     .optional()
-    .describe('Per-provider weekly readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25, under 10% left, or until out_until; budget rung follows the worst provider still in routing; Claude full stop (gate_only) stops everything.'),
+    .describe('Per-provider weekly and short-window readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25, under 10% left, or until out_until; budget rung follows the worst provider still in routing; Claude full stop (gate_only) stops everything.'),
+  status_card: statusCardSchema
+    .optional()
+    .describe('Status card figures written by Ops Manager for the hub (argus#230). Omitted, the last stored card carries forward so the hub can show the last figures during an outage. Chat context size is never stored here.'),
 }
 
 const pendingApprovals = z
@@ -456,7 +473,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
     {
       title: 'Read loop status',
       description:
-        "A role's loop status from its last tick: thread, directives version, slots used and free, errors, pressure (the effective level, the weekly figures, burn and allowance per day, the weekly pace that sets the budget rung, the rung with whether hysteresis holds it and whether the projected week end released it, that projection, the burn ratio as information, and the effective slot cap), per-host slots used and cap, and liveness (last tick against the cadence; 2 missed ticks is stalled).",
+        "A role's loop status from its last tick: thread, directives version, slots used and free, errors, pressure (the effective level, the weekly figures, burn and allowance per day, the weekly pace that sets the budget rung, the rung with whether hysteresis holds it and whether the projected week end released it, that projection, the burn ratio as information, the effective slot cap, and per-provider usage in providers), per-host slots used and cap, status_card (the last card figures written by Ops Manager for the hub, or null), and liveness (last tick against the cadence; 2 missed ticks is stalled).",
       inputSchema: { role: z.enum(['afk', 'direction']).optional().describe('Whose status. Defaults to afk.') },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },

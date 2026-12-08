@@ -248,6 +248,8 @@ export type WakeRequestResult = WakeBudget &
 export interface ProviderReadingInput {
   used_percent?: number
   resets_at?: string
+  window_used_percent?: number
+  window_resets_at?: string
   recorded_at?: string
   out_until?: string | null
   reserve_percent?: number
@@ -261,6 +263,8 @@ export interface ProviderStatus {
   provider: string
   used_percent: number | null
   resets_at: string | null
+  window_used_percent: number | null
+  window_resets_at: string | null
   recorded_at: string
   age_seconds: number
   out_until: string | null
@@ -269,6 +273,26 @@ export interface ProviderStatus {
   in_routing: boolean
   out_reason: ProviderDropReason | null
   needs_probe: boolean
+}
+
+/** argus#230: scalar value stored in a status card figure. */
+export type StatusCardFigureValue = string | number | boolean | null
+
+/** argus#230: card figures written by Ops Manager on a tick. Chat context size is never stored here. */
+export interface StatusCardInput {
+  figures?: Record<string, StatusCardFigureValue>
+  summary?: string
+  source_host?: Host
+  recorded_at?: string
+}
+
+/** argus#230: the stored status card snapshot returned by status_read. */
+export interface StatusCard {
+  figures: Record<string, StatusCardFigureValue>
+  summary: string | null
+  source_host: Host | null
+  recorded_at: string
+  age_seconds: number
 }
 
 export interface TickInput {
@@ -292,6 +316,8 @@ export interface TickInput {
   reserve_percent?: number
   /** argus#229: per-provider readings (used, reset, out_until). Omitted providers keep their stored reading until reset. */
   provider_readings?: Record<string, ProviderReadingInput>
+  /** argus#230: status card figures written by Ops Manager for the hub. Chat context size is refused. */
+  status_card?: StatusCardInput
 }
 
 /** status_tick only: the count per running slot, keyed by issue. An issue left out keeps its count; 0 clears it. */
@@ -327,6 +353,7 @@ export interface WakeCheckInput {
   weekly_resets_at?: string
   reserve_percent?: number
   provider_readings?: Record<string, ProviderReadingInput>
+  status_card?: StatusCardInput
   /** afk only: how many issues the loop could take now. */
   takeable?: number
   /** argus#1171: how many of the takeable issues carry efficiency:orchestrator. Needed to wake at no_new_slots. */
@@ -681,6 +708,13 @@ export const MIGRATIONS = [
   );
   ALTER TABLE slots ADD COLUMN provider TEXT;
   `,
+  // argus#230: status card figures written by Ops Manager on loop_status, and per-provider short-window usage.
+  `
+  ALTER TABLE loop_status ADD COLUMN status_card TEXT;
+  ALTER TABLE loop_status ADD COLUMN status_card_recorded_at INTEGER;
+  ALTER TABLE provider_readings ADD COLUMN window_used_percent REAL;
+  ALTER TABLE provider_readings ADD COLUMN window_resets_at INTEGER;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -694,6 +728,9 @@ const CI_REF_PATTERN =
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const ISSUE_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/
 const PROVIDER_PATTERN = /^[a-z0-9][a-z0-9_-]*$/
+const STATUS_CARD_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/
+/** argus#230: chat context size stays in the chat line and is never stored on loop_status. */
+const CONTEXT_KEY_PATTERN = /(?:^|_)context(?:$|_)/i
 const CLAUDE_PROVIDER = 'claude'
 /** argus#229 (Decision 11): a provider leaves routing at pace above 1.25 or under 10% left. */
 const PROVIDER_DROP_OUT_PACE = 1.25
@@ -1053,6 +1090,8 @@ export function openStore(options: StoreOptions) {
     provider: string
     used?: number
     resetsAt?: number
+    windowUsed?: number
+    windowResetsAt?: number
     recordedAt?: number
     outUntil?: number | null
     reservePercent?: number
@@ -1062,6 +1101,8 @@ export function openStore(options: StoreOptions) {
     provider: string
     used: number | null
     resetsAt: number | null
+    windowUsed: number | null
+    windowResetsAt: number | null
     recordedAt: number
     outUntil: number | null
     reservePercent: number
@@ -1072,12 +1113,23 @@ export function openStore(options: StoreOptions) {
     const parsed: ParsedProviderReading[] = []
     for (const [rawProvider, entry] of Object.entries(readings)) {
       const provider = requireProvider(rawProvider)
-      const { used_percent: used, resets_at: resets, recorded_at: recorded, out_until: outUntil, reserve_percent: reserve } = entry
+      const {
+        used_percent: used,
+        resets_at: resets,
+        window_used_percent: windowUsed,
+        window_resets_at: windowResets,
+        recorded_at: recorded,
+        out_until: outUntil,
+        reserve_percent: reserve,
+      } = entry
       if ((used === undefined) !== (resets === undefined)) {
         throw new Refused(`provider_readings.${provider}: used_percent and resets_at must be given together`)
       }
-      if (used === undefined && outUntil === undefined) {
-        throw new Refused(`provider_readings.${provider}: give used_percent with resets_at, or out_until`)
+      if (windowResets !== undefined && windowUsed === undefined) {
+        throw new Refused(`provider_readings.${provider}: window_resets_at requires window_used_percent`)
+      }
+      if (used === undefined && outUntil === undefined && windowUsed === undefined) {
+        throw new Refused(`provider_readings.${provider}: give used_percent with resets_at, window_used_percent, or out_until`)
       }
       let resetsAt: number | undefined
       if (used !== undefined && resets !== undefined) {
@@ -1087,6 +1139,18 @@ export function openStore(options: StoreOptions) {
         resetsAt = Date.parse(resets)
         if (!Number.isFinite(resetsAt)) {
           throw new Refused(`provider_readings.${provider}.resets_at must be an ISO 8601 time, got "${resets}"`)
+        }
+      }
+      let windowResetsAt: number | undefined
+      if (windowUsed !== undefined) {
+        if (!Number.isFinite(windowUsed) || windowUsed < 0 || windowUsed > 100) {
+          throw new Refused(`provider_readings.${provider}.window_used_percent must be between 0 and 100`)
+        }
+        if (windowResets !== undefined) {
+          windowResetsAt = Date.parse(windowResets)
+          if (!Number.isFinite(windowResetsAt)) {
+            throw new Refused(`provider_readings.${provider}.window_resets_at must be an ISO 8601 time, got "${windowResets}"`)
+          }
         }
       }
       let recordedAt: number | undefined
@@ -1115,12 +1179,81 @@ export function openStore(options: StoreOptions) {
       parsed.push({
         provider,
         ...(used !== undefined && resetsAt !== undefined ? { used, resetsAt } : {}),
+        ...(windowUsed !== undefined ? { windowUsed } : {}),
+        ...(windowResetsAt !== undefined ? { windowResetsAt } : {}),
         ...(recordedAt !== undefined ? { recordedAt } : {}),
         ...(parsedOutUntil !== undefined ? { outUntil: parsedOutUntil } : {}),
         ...(reservePercent !== undefined ? { reservePercent } : {}),
       })
     }
     return parsed
+  }
+
+  interface StoredStatusCard {
+    payload: string
+    recordedAt: number
+  }
+
+  function parseStatusCard(card: StatusCardInput | undefined): StoredStatusCard | null {
+    if (card === undefined) return null
+    const figures: Record<string, StatusCardFigureValue> = {}
+    if (card.figures !== undefined) {
+      for (const [key, value] of Object.entries(card.figures)) {
+        if (!STATUS_CARD_KEY_PATTERN.test(key)) {
+          throw new Refused(`status_card.figures key must be lowercase letters, digits, _, - or ., got "${key}"`)
+        }
+        if (CONTEXT_KEY_PATTERN.test(key)) {
+          throw new Refused(`status_card.figures.${key} is not stored: chat context size stays in the chat line`)
+        }
+        if (typeof value === 'number' && !Number.isFinite(value)) {
+          throw new Refused(`status_card.figures.${key} must be a finite number`)
+        }
+        if (value !== null && typeof value !== 'string' && typeof value !== 'number' && typeof value !== 'boolean') {
+          throw new Refused(`status_card.figures.${key} must be a string, number, boolean or null`)
+        }
+        figures[key] = value
+      }
+    }
+    const summary = card.summary === undefined ? null : requireText(card.summary, 'status_card.summary')
+    if (card.source_host !== undefined) requireHost(card.source_host)
+    if (Object.keys(figures).length === 0 && summary === null) {
+      throw new Refused('status_card must include at least one figure or a summary')
+    }
+    let recordedAt = now()
+    if (card.recorded_at !== undefined) {
+      recordedAt = Date.parse(card.recorded_at)
+      if (!Number.isFinite(recordedAt)) {
+        throw new Refused(`status_card.recorded_at must be an ISO 8601 time, got "${card.recorded_at}"`)
+      }
+    }
+    return {
+      payload: JSON.stringify({ figures, summary, source_host: card.source_host ?? null }),
+      recordedAt,
+    }
+  }
+
+  function carriedStatusCard(row: Row | undefined): StoredStatusCard | null {
+    if (row?.status_card === null || row?.status_card === undefined || row?.status_card_recorded_at === null || row?.status_card_recorded_at === undefined) {
+      return null
+    }
+    return { payload: String(row.status_card), recordedAt: Number(row.status_card_recorded_at) }
+  }
+
+  function statusCardOf(row: Row | undefined): StatusCard | null {
+    const stored = carriedStatusCard(row)
+    if (!stored) return null
+    const parsed = JSON.parse(stored.payload) as {
+      figures: Record<string, StatusCardFigureValue>
+      summary: string | null
+      source_host: Host | null
+    }
+    return {
+      figures: parsed.figures,
+      summary: parsed.summary,
+      source_host: parsed.source_host,
+      recorded_at: iso(stored.recordedAt),
+      age_seconds: Math.max(0, Math.floor((now() - stored.recordedAt) / 1000)),
+    }
   }
 
   function parseWeekly(input: TickInput, parsedProviders: ParsedProviderReading[] = []): { used: number; resetsAt: number; reservePercent?: number } | null {
@@ -1144,11 +1277,13 @@ export function openStore(options: StoreOptions) {
 
   const selectProviderReadings = db.prepare('SELECT * FROM provider_readings ORDER BY provider')
   const upsertProviderReading = db.prepare(`
-    INSERT INTO provider_readings (provider, used_percent, resets_at, recorded_at, out_until, reserve_percent)
-    VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO provider_readings (provider, used_percent, resets_at, window_used_percent, window_resets_at, recorded_at, out_until, reserve_percent)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (provider) DO UPDATE SET
       used_percent = excluded.used_percent,
       resets_at = excluded.resets_at,
+      window_used_percent = excluded.window_used_percent,
+      window_resets_at = excluded.window_resets_at,
       recorded_at = excluded.recorded_at,
       out_until = excluded.out_until,
       reserve_percent = excluded.reserve_percent`)
@@ -1164,6 +1299,8 @@ export function openStore(options: StoreOptions) {
         provider: String(row.provider),
         used: row.used_percent === null || row.used_percent === undefined ? null : Number(row.used_percent),
         resetsAt: row.resets_at === null || row.resets_at === undefined ? null : Number(row.resets_at),
+        windowUsed: row.window_used_percent === null || row.window_used_percent === undefined ? null : Number(row.window_used_percent),
+        windowResetsAt: row.window_resets_at === null || row.window_resets_at === undefined ? null : Number(row.window_resets_at),
         recordedAt: Number(row.recorded_at),
         outUntil: row.out_until === null || row.out_until === undefined ? null : Number(row.out_until),
         reservePercent: row.reserve_percent === null || row.reserve_percent === undefined ? DEFAULT_RESERVE_PERCENT : Number(row.reserve_percent),
@@ -1171,11 +1308,19 @@ export function openStore(options: StoreOptions) {
     }
     for (const entry of overlay) {
       const existing = map.get(entry.provider)
+      const hasUsageReading = entry.used !== undefined || entry.windowUsed !== undefined
       map.set(entry.provider, {
         provider: entry.provider,
         used: entry.used !== undefined ? entry.used : (existing?.used ?? null),
         resetsAt: entry.resetsAt !== undefined ? entry.resetsAt : (existing?.resetsAt ?? null),
-        recordedAt: entry.used !== undefined ? (entry.recordedAt ?? at) : (existing?.recordedAt ?? entry.recordedAt ?? at),
+        windowUsed: entry.windowUsed !== undefined ? entry.windowUsed : (existing?.windowUsed ?? null),
+        windowResetsAt:
+          entry.windowResetsAt !== undefined
+            ? entry.windowResetsAt
+            : entry.windowUsed !== undefined
+              ? null
+              : (existing?.windowResetsAt ?? null),
+        recordedAt: hasUsageReading ? (entry.recordedAt ?? at) : (existing?.recordedAt ?? entry.recordedAt ?? at),
         outUntil: entry.outUntil !== undefined ? entry.outUntil : (existing?.outUntil ?? null),
         reservePercent: entry.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
       })
@@ -1187,6 +1332,8 @@ export function openStore(options: StoreOptions) {
           provider: CLAUDE_PROVIDER,
           used: claudeWeekly.used,
           resetsAt: claudeWeekly.resetsAt,
+          windowUsed: existing?.windowUsed ?? null,
+          windowResetsAt: existing?.windowResetsAt ?? null,
           recordedAt: existing?.used === claudeWeekly.used && existing?.resetsAt === claudeWeekly.resetsAt ? existing.recordedAt : at,
           outUntil: existing?.outUntil ?? null,
           reservePercent: claudeWeekly.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
@@ -1240,6 +1387,8 @@ export function openStore(options: StoreOptions) {
         provider: reading.provider,
         used_percent: reading.used,
         resets_at: reading.resetsAt === null ? null : iso(reading.resetsAt),
+        window_used_percent: reading.windowUsed,
+        window_resets_at: reading.windowResetsAt === null ? null : iso(reading.windowResetsAt),
         recorded_at: iso(reading.recordedAt),
         age_seconds,
         out_until: reading.outUntil === null ? null : iso(reading.outUntil),
@@ -1258,6 +1407,8 @@ export function openStore(options: StoreOptions) {
         provider: reading.provider,
         used_percent: reading.used,
         resets_at: iso(reading.resetsAt as number),
+        window_used_percent: reading.windowUsed,
+        window_resets_at: reading.windowResetsAt === null ? null : iso(reading.windowResetsAt),
         recorded_at: iso(reading.recordedAt),
         age_seconds,
         out_until: reading.outUntil === null ? null : iso(reading.outUntil),
@@ -1274,6 +1425,8 @@ export function openStore(options: StoreOptions) {
       provider: reading.provider,
       used_percent: reading.used,
       resets_at: reading.resetsAt === null ? null : iso(reading.resetsAt),
+      window_used_percent: reading.windowUsed,
+      window_resets_at: reading.windowResetsAt === null ? null : iso(reading.windowResetsAt),
       recorded_at: iso(reading.recordedAt),
       age_seconds,
       out_until: reading.outUntil === null ? null : iso(reading.outUntil),
@@ -1578,6 +1731,10 @@ export function openStore(options: StoreOptions) {
     }
 
     const parsedProviders = parseProviderReadings(input.provider_readings)
+    const claudeWindowEntry = parsedProviders.find((entry) => entry.provider === CLAUDE_PROVIDER && entry.windowUsed !== undefined)
+    if (percent !== undefined && claudeWindowEntry && claudeWindowEntry.windowUsed !== percent) {
+      throw new Refused('provider_readings.claude.window_used_percent contradicts window_used_percent')
+    }
     // Still validated, so a malformed figure is refused as ever; while the override is live it is then dropped.
     const sent = parseWeekly(input, parsedProviders)
     const given = weeklyBudgetIgnored() ? null : sent
@@ -1621,8 +1778,9 @@ export function openStore(options: StoreOptions) {
                              slot_cap, errors, pressure, window_used_percent,
                              window_level, weekly_used_percent, weekly_resets_at, weekly_pace,
                              host_caps, reserve_percent, budget_rung, budget_held, burn_per_day, allowance_per_day, budget_ratio,
-                             budget_exempt_repos, budget_ladder, budget_released, projected_week_end)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                             budget_exempt_repos, budget_ladder, budget_released, projected_week_end,
+                             status_card, status_card_recorded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (role) DO UPDATE SET
       thread_id = excluded.thread_id, last_tick_at = excluded.last_tick_at, event_cursor = excluded.event_cursor,
       directives_version = excluded.directives_version, needs_owner = excluded.needs_owner,
@@ -1633,7 +1791,8 @@ export function openStore(options: StoreOptions) {
       budget_rung = excluded.budget_rung, budget_held = excluded.budget_held, burn_per_day = excluded.burn_per_day,
       allowance_per_day = excluded.allowance_per_day, budget_ratio = excluded.budget_ratio,
       budget_exempt_repos = excluded.budget_exempt_repos, budget_ladder = excluded.budget_ladder,
-      budget_released = excluded.budget_released, projected_week_end = excluded.projected_week_end`)
+      budget_released = excluded.budget_released, projected_week_end = excluded.projected_week_end,
+      status_card = excluded.status_card, status_card_recorded_at = excluded.status_card_recorded_at`)
 
   interface TickValues {
     slotCap: number | null
@@ -1641,6 +1800,7 @@ export function openStore(options: StoreOptions) {
     exemptRepos: string[] | null
     errors: string[]
     pressure: Pressure
+    statusCard: StoredStatusCard | null
   }
 
   const markTick = db.prepare(`
@@ -1677,6 +1837,8 @@ export function openStore(options: StoreOptions) {
       values.pressure.weekly ? BUDGET_LADDER : null,
       values.pressure.weekly ? (values.pressure.weekly.released ? 1 : 0) : null,
       values.pressure.weekly?.projectedEnd ?? null,
+      values.statusCard?.payload ?? null,
+      values.statusCard?.recordedAt ?? null,
     )
     // Only a figure the caller gave is a reading; one carried forward is not new information.
     const parsedProviders = parseProviderReadings(input.provider_readings)
@@ -1692,7 +1854,16 @@ export function openStore(options: StoreOptions) {
           parsedProviders.some((p) => p.provider === entry.provider) ||
           (entry.provider === CLAUDE_PROVIDER && claudeSent !== null)
         if (!touched) continue
-        upsertProviderReading.run(entry.provider, entry.used, entry.resetsAt, entry.recordedAt, entry.outUntil, entry.reservePercent)
+        upsertProviderReading.run(
+          entry.provider,
+          entry.used,
+          entry.resetsAt,
+          entry.windowUsed,
+          entry.windowResetsAt,
+          entry.recordedAt,
+          entry.outUntil,
+          entry.reservePercent,
+        )
       }
     }
     markTick.run(recordedBy, recordedBy, role)
@@ -1914,6 +2085,7 @@ export function openStore(options: StoreOptions) {
       exemptRepos: input.budget_exempt_repos === undefined ? exemptReposOf(previous) : requireExemptRepos(input.budget_exempt_repos),
       errors: input.errors ?? (JSON.parse(String(previous.errors)) as string[]),
       pressure: pressure ?? pressureOf(previous),
+      statusCard: parseStatusCard(input.status_card) ?? carriedStatusCard(previous),
     }
   }
 
@@ -2630,11 +2802,13 @@ export function openStore(options: StoreOptions) {
       const hostCaps = requireHostCaps(input.host_caps)
       const exemptRepos = requireExemptRepos(input.budget_exempt_repos)
       const approvals = requireApprovalCounts(input.pending_approvals ?? {})
+      const parsedCard = parseStatusCard(input.status_card)
       return write(() => {
         acknowledgeWake(ticking, input.thread_id)
         const lease = checkLease(ticking, input.thread_id)
         if (!lease.holds_lease) return { recorded: false, ...lease }
-        writeTick(ticking, input, { slotCap, hostCaps, exemptRepos, errors: input.errors ?? [], pressure })
+        const statusCard = parsedCard ?? carriedStatusCard(selectStatus.get(ticking) as Row | undefined)
+        writeTick(ticking, input, { slotCap, hostCaps, exemptRepos, errors: input.errors ?? [], pressure, statusCard })
         // A slot freed or parked since the tick read its worker has nothing left to count: skipped, not an error.
         for (const [issue, count] of approvals) setApprovals.run(count, slotName(issue))
         return { recorded: true, ...lease }
@@ -2653,6 +2827,7 @@ export function openStore(options: StoreOptions) {
       requireText(input.directives_version, 'directives_version')
       resolvePressure(input)
       requireExemptRepos(input.budget_exempt_repos)
+      parseStatusCard(input.status_card)
       const queue = JSON.stringify(normaliseQueue(input.needs_owner))
       return write(() => {
         acknowledgeWake(ticking, input.thread_id)
@@ -2732,6 +2907,7 @@ export function openStore(options: StoreOptions) {
       requireText(input.directives_version, 'directives_version')
       const queue = JSON.stringify(normaliseQueue(input.needs_owner))
       resolvePressure(input)
+      parseStatusCard(input.status_card)
       if (of === 'afk' && input.takeable === undefined) throw new Refused('an afk check must pass takeable')
       if (input.takeable !== undefined && (!Number.isInteger(input.takeable) || input.takeable < 0)) {
         throw new Refused('takeable must be a whole number, 0 or more')
@@ -3022,6 +3198,7 @@ export function openStore(options: StoreOptions) {
             providers,
           },
           slots,
+          status_card: null,
           liveness: { state: livenessState(of), missed_ticks: null, cadence_minutes, next_due_at: null },
           last_activity_at: null,
           last_model_tick_at: null,
@@ -3073,6 +3250,7 @@ export function openStore(options: StoreOptions) {
           providers,
         },
         slots,
+        status_card: statusCardOf(row),
         liveness: { state, missed_ticks: missed, cadence_minutes, next_due_at: iso(lastSeen + cadenceMs) },
         ...tickProvenance,
       }

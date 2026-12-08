@@ -11,9 +11,20 @@ const providerReadingBody = z
   .object({
     used_percent: z.number().optional(),
     resets_at: z.string().optional(),
+    window_used_percent: z.number().optional(),
+    window_resets_at: z.string().optional(),
     recorded_at: z.string().optional(),
     out_until: z.string().nullable().optional(),
     reserve_percent: z.number().min(0).lt(100).optional(),
+  })
+  .strict()
+
+const statusCardBody = z
+  .object({
+    figures: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])).optional(),
+    summary: z.string().optional(),
+    source_host: z.enum(HOSTS).optional(),
+    recorded_at: z.string().optional(),
   })
   .strict()
 
@@ -30,6 +41,7 @@ const wakeCheckBody = z
     weekly_resets_at: z.string().optional(),
     reserve_percent: z.number().min(0).lt(100).optional(),
     provider_readings: z.record(z.string(), providerReadingBody).optional(),
+    status_card: statusCardBody.optional(),
     takeable: z.number().int().min(0).optional(),
     takeable_exempt: z.number().int().min(0).optional(),
     host_gates_ok: z.boolean().optional(),
