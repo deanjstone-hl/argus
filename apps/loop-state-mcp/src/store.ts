@@ -205,6 +205,8 @@ export interface Slot {
   holds_place: boolean
   /** argus-config#1169: the PR URL or trunk SHA an awaiting_ci slot waits on; null in every other state. */
   ci_ref: string | null
+  /** argus#229: the provider (e.g. claude, codex, antigravity) running the worker, or null when unnamed. */
+  provider: string | null
   report: { outcome: ReportOutcome; note: string | null; pr: string | null; at: string } | null
 }
 
@@ -242,6 +244,33 @@ export interface WakeBudget {
 export type WakeRequestResult = WakeBudget &
   ({ recorded: true } | { recorded: false; reason: 'pending' } | { rate_limited: true; retry_after_seconds: number })
 
+/** argus#229: a per-provider weekly usage reading or retry-after window passed on a tick. */
+export interface ProviderReadingInput {
+  used_percent?: number
+  resets_at?: string
+  recorded_at?: string
+  out_until?: string | null
+  reserve_percent?: number
+}
+
+/** argus#229: why a provider is currently out of routing. */
+export type ProviderDropReason = 'pace' | 'low_remaining' | 'retry_after' | 'window' | 'full_stop'
+
+/** argus#229: a provider's stored reading and live routing state as status_read returns it. */
+export interface ProviderStatus {
+  provider: string
+  used_percent: number | null
+  resets_at: string | null
+  recorded_at: string
+  age_seconds: number
+  out_until: string | null
+  pace: number | null
+  rung: BudgetRung
+  in_routing: boolean
+  out_reason: ProviderDropReason | null
+  needs_probe: boolean
+}
+
 export interface TickInput {
   thread_id: string
   directives_version: string
@@ -261,6 +290,8 @@ export interface TickInput {
   weekly_resets_at?: string
   /** The share of the week held back, 0 up to 100; default 10. */
   reserve_percent?: number
+  /** argus#229: per-provider readings (used, reset, out_until). Omitted providers keep their stored reading until reset. */
+  provider_readings?: Record<string, ProviderReadingInput>
 }
 
 /** status_tick only: the count per running slot, keyed by issue. An issue left out keeps its count; 0 clears it. */
@@ -295,6 +326,7 @@ export interface WakeCheckInput {
   weekly_used_percent?: number
   weekly_resets_at?: string
   reserve_percent?: number
+  provider_readings?: Record<string, ProviderReadingInput>
   /** afk only: how many issues the loop could take now. */
   takeable?: number
   /** argus#1171: how many of the takeable issues carry efficiency:orchestrator. Needed to wake at no_new_slots. */
@@ -637,6 +669,18 @@ export const MIGRATIONS = [
   ALTER TABLE loop_status ADD COLUMN budget_released INTEGER;
   ALTER TABLE loop_status ADD COLUMN projected_week_end REAL;
   `,
+  // argus#229: per-provider weekly readings (used, reset, recorded_at, out_until) and slot provider routing.
+  `
+  CREATE TABLE provider_readings (
+    provider        TEXT PRIMARY KEY,
+    used_percent    REAL,
+    resets_at       INTEGER,
+    recorded_at     INTEGER NOT NULL,
+    out_until       INTEGER,
+    reserve_percent REAL
+  );
+  ALTER TABLE slots ADD COLUMN provider TEXT;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -649,6 +693,11 @@ const CI_REF_PATTERN =
   /^(https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*|[0-9a-f]{7,40}|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40})$/
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const ISSUE_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/
+const PROVIDER_PATTERN = /^[a-z0-9][a-z0-9_-]*$/
+const CLAUDE_PROVIDER = 'claude'
+/** argus#229 (Decision 11): a provider leaves routing at pace above 1.25 or under 10% left. */
+const PROVIDER_DROP_OUT_PACE = 1.25
+const PROVIDER_MIN_LEFT_PERCENT = 10
 
 type Row = Record<string, SQLInputValue>
 
@@ -732,6 +781,8 @@ interface Pressure {
   windowLevel: PressureLevel
   percent: number | null
   weekly: Weekly | null
+  /** argus#229: multi-provider budget rung (worst provider still in routing, or gate_only on Claude full stop). */
+  budgetRung?: BudgetRung | null
 }
 
 export function weeklyPace(used: number, resetsAt: number, at: number): number | null {
@@ -824,6 +875,13 @@ function requireIssue(issue: string): string {
   return issue
 }
 
+function requireProvider(provider: string): string {
+  if (!PROVIDER_PATTERN.test(provider)) {
+    throw new Refused(`provider must be a lowercase name (e.g. claude, codex, antigravity), got "${provider}"`)
+  }
+  return provider
+}
+
 function requireText(value: string, field: string): string {
   if (!value.trim()) throw new Refused(`${field} must not be blank`)
   return value
@@ -852,6 +910,7 @@ function toSlot(row: Row): Slot {
     budget_exempt: Number(row.budget_exempt) === 1,
     holds_place: Number(row.holds_place) === 1,
     ci_ref: optionalText(row.ci_ref),
+    provider: optionalText(row.provider),
     report: outcome
       ? { outcome, note: optionalText(row.report_note), pr: optionalText(row.report_pr), at: iso(Number(row.reported_at)) }
       : null,
@@ -990,14 +1049,281 @@ export function openStore(options: StoreOptions) {
     if (row.state !== wanted) throw new Refused(`cannot ${action} ${String(row.issue)}: it is ${String(row.state)}, not ${wanted}`)
   }
 
-  function parseWeekly(input: TickInput): { used: number; resetsAt: number } | null {
+  interface ParsedProviderReading {
+    provider: string
+    used?: number
+    resetsAt?: number
+    recordedAt?: number
+    outUntil?: number | null
+    reservePercent?: number
+  }
+
+  interface StoredProviderReading {
+    provider: string
+    used: number | null
+    resetsAt: number | null
+    recordedAt: number
+    outUntil: number | null
+    reservePercent: number
+  }
+
+  function parseProviderReadings(readings: Record<string, ProviderReadingInput> | undefined): ParsedProviderReading[] {
+    if (readings === undefined) return []
+    const parsed: ParsedProviderReading[] = []
+    for (const [rawProvider, entry] of Object.entries(readings)) {
+      const provider = requireProvider(rawProvider)
+      const { used_percent: used, resets_at: resets, recorded_at: recorded, out_until: outUntil, reserve_percent: reserve } = entry
+      if ((used === undefined) !== (resets === undefined)) {
+        throw new Refused(`provider_readings.${provider}: used_percent and resets_at must be given together`)
+      }
+      if (used === undefined && outUntil === undefined) {
+        throw new Refused(`provider_readings.${provider}: give used_percent with resets_at, or out_until`)
+      }
+      let resetsAt: number | undefined
+      if (used !== undefined && resets !== undefined) {
+        if (!Number.isFinite(used) || used < 0 || used > 100) {
+          throw new Refused(`provider_readings.${provider}.used_percent must be between 0 and 100`)
+        }
+        resetsAt = Date.parse(resets)
+        if (!Number.isFinite(resetsAt)) {
+          throw new Refused(`provider_readings.${provider}.resets_at must be an ISO 8601 time, got "${resets}"`)
+        }
+      }
+      let recordedAt: number | undefined
+      if (recorded !== undefined) {
+        recordedAt = Date.parse(recorded)
+        if (!Number.isFinite(recordedAt)) {
+          throw new Refused(`provider_readings.${provider}.recorded_at must be an ISO 8601 time, got "${recorded}"`)
+        }
+      }
+      let parsedOutUntil: number | null | undefined
+      if (outUntil === null) {
+        parsedOutUntil = null
+      } else if (outUntil !== undefined) {
+        parsedOutUntil = Date.parse(outUntil)
+        if (!Number.isFinite(parsedOutUntil)) {
+          throw new Refused(`provider_readings.${provider}.out_until must be an ISO 8601 time, got "${outUntil}"`)
+        }
+      }
+      let reservePercent: number | undefined
+      if (reserve !== undefined) {
+        if (!Number.isFinite(reserve) || reserve < 0 || reserve >= 100) {
+          throw new Refused(`provider_readings.${provider}.reserve_percent must be 0 or more and under 100`)
+        }
+        reservePercent = reserve
+      }
+      parsed.push({
+        provider,
+        ...(used !== undefined && resetsAt !== undefined ? { used, resetsAt } : {}),
+        ...(recordedAt !== undefined ? { recordedAt } : {}),
+        ...(parsedOutUntil !== undefined ? { outUntil: parsedOutUntil } : {}),
+        ...(reservePercent !== undefined ? { reservePercent } : {}),
+      })
+    }
+    return parsed
+  }
+
+  function parseWeekly(input: TickInput, parsedProviders: ParsedProviderReading[] = []): { used: number; resetsAt: number; reservePercent?: number } | null {
     const { weekly_used_percent: used, weekly_resets_at: resets } = input
-    if (used === undefined && resets === undefined) return null
+    const claudeEntry = parsedProviders.find((entry) => entry.provider === CLAUDE_PROVIDER && entry.used !== undefined && entry.resetsAt !== undefined)
+    if (used === undefined && resets === undefined) {
+      if (claudeEntry && claudeEntry.used !== undefined && claudeEntry.resetsAt !== undefined) {
+        return { used: claudeEntry.used, resetsAt: claudeEntry.resetsAt, ...(claudeEntry.reservePercent !== undefined ? { reservePercent: claudeEntry.reservePercent } : {}) }
+      }
+      return null
+    }
     if (used === undefined || resets === undefined) throw new Refused('weekly_used_percent and weekly_resets_at must be given together')
     if (!Number.isFinite(used) || used < 0 || used > 100) throw new Refused('weekly_used_percent must be between 0 and 100')
     const resetsAt = Date.parse(resets)
     if (!Number.isFinite(resetsAt)) throw new Refused(`weekly_resets_at must be an ISO 8601 time, got "${resets}"`)
+    if (claudeEntry && (claudeEntry.used !== used || claudeEntry.resetsAt !== resetsAt)) {
+      throw new Refused('provider_readings.claude contradicts weekly_used_percent / weekly_resets_at')
+    }
     return { used, resetsAt }
+  }
+
+  const selectProviderReadings = db.prepare('SELECT * FROM provider_readings ORDER BY provider')
+  const upsertProviderReading = db.prepare(`
+    INSERT INTO provider_readings (provider, used_percent, resets_at, recorded_at, out_until, reserve_percent)
+    VALUES (?, ?, ?, ?, ?, ?)
+    ON CONFLICT (provider) DO UPDATE SET
+      used_percent = excluded.used_percent,
+      resets_at = excluded.resets_at,
+      recorded_at = excluded.recorded_at,
+      out_until = excluded.out_until,
+      reserve_percent = excluded.reserve_percent`)
+
+  function storedProvidersMap(
+    overlay: ParsedProviderReading[] = [],
+    claudeWeekly?: { used: number; resetsAt: number; reservePercent?: number } | null,
+    at: number = now(),
+  ): Map<string, StoredProviderReading> {
+    const map = new Map<string, StoredProviderReading>()
+    for (const row of selectProviderReadings.all() as Row[]) {
+      map.set(String(row.provider), {
+        provider: String(row.provider),
+        used: row.used_percent === null || row.used_percent === undefined ? null : Number(row.used_percent),
+        resetsAt: row.resets_at === null || row.resets_at === undefined ? null : Number(row.resets_at),
+        recordedAt: Number(row.recorded_at),
+        outUntil: row.out_until === null || row.out_until === undefined ? null : Number(row.out_until),
+        reservePercent: row.reserve_percent === null || row.reserve_percent === undefined ? DEFAULT_RESERVE_PERCENT : Number(row.reserve_percent),
+      })
+    }
+    for (const entry of overlay) {
+      const existing = map.get(entry.provider)
+      map.set(entry.provider, {
+        provider: entry.provider,
+        used: entry.used !== undefined ? entry.used : (existing?.used ?? null),
+        resetsAt: entry.resetsAt !== undefined ? entry.resetsAt : (existing?.resetsAt ?? null),
+        recordedAt: entry.used !== undefined ? (entry.recordedAt ?? at) : (existing?.recordedAt ?? entry.recordedAt ?? at),
+        outUntil: entry.outUntil !== undefined ? entry.outUntil : (existing?.outUntil ?? null),
+        reservePercent: entry.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
+      })
+    }
+    if (claudeWeekly && !overlay.some((entry) => entry.provider === CLAUDE_PROVIDER && entry.used !== undefined)) {
+      const existing = map.get(CLAUDE_PROVIDER)
+      if (existing || map.size > 0) {
+        map.set(CLAUDE_PROVIDER, {
+          provider: CLAUDE_PROVIDER,
+          used: claudeWeekly.used,
+          resetsAt: claudeWeekly.resetsAt,
+          recordedAt: existing?.used === claudeWeekly.used && existing?.resetsAt === claudeWeekly.resetsAt ? existing.recordedAt : at,
+          outUntil: existing?.outUntil ?? null,
+          reservePercent: claudeWeekly.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
+        })
+      }
+    }
+    return map
+  }
+
+  function evaluateProvider(
+    reading: StoredProviderReading,
+    at: number,
+    windowLevel: PressureLevel,
+    claudeWeekly: Weekly | null,
+    ignored: boolean,
+  ): ProviderStatus {
+    const age_seconds = Math.max(0, Math.floor((at - reading.recordedAt) / 1000))
+    const retryActive = reading.outUntil !== null && reading.outUntil > at
+    const hasReading = reading.used !== null && reading.resetsAt !== null && reading.resetsAt > at
+    const isClaude = reading.provider === CLAUDE_PROVIDER
+    const pace = hasReading && !ignored ? weeklyPace(reading.used as number, reading.resetsAt as number, at) : null
+    const rungPace =
+      hasReading && !ignored && at - ((reading.resetsAt as number) - WEEK_MS) >= PACE_READABLE_AFTER_MS ? pace : null
+    const lowRemaining = hasReading && !ignored && 100 - (reading.used as number) < PROVIDER_MIN_LEFT_PERCENT
+    const paceOver = rungPace !== null && rungPace > PROVIDER_DROP_OUT_PACE
+
+    if (isClaude) {
+      const claudeRung: BudgetRung = ignored
+        ? 'normal'
+        : claudeWeekly !== null && claudeWeekly.resetsAt > at
+          ? claudeWeekly.rung
+          : hasReading
+            ? 100 - (reading.used as number) <= reading.reservePercent
+              ? 'gate_only'
+              : budgetRungFor(rungPace, 'normal').rung
+            : 'normal'
+      const fullStop = claudeRung === 'gate_only' || windowLevel === 'gate_only'
+      const windowHot = windowLevel === 'no_new_slots'
+      const out_reason: ProviderDropReason | null = fullStop
+        ? 'full_stop'
+        : retryActive
+          ? 'retry_after'
+          : lowRemaining
+            ? 'low_remaining'
+            : paceOver
+              ? 'pace'
+              : windowHot
+                ? 'window'
+                : null
+      return {
+        provider: reading.provider,
+        used_percent: reading.used,
+        resets_at: reading.resetsAt === null ? null : iso(reading.resetsAt),
+        recorded_at: iso(reading.recordedAt),
+        age_seconds,
+        out_until: reading.outUntil === null ? null : iso(reading.outUntil),
+        pace,
+        rung: claudeRung,
+        in_routing: out_reason === null,
+        out_reason,
+        needs_probe: false,
+      }
+    }
+
+    if (hasReading && !ignored) {
+      const rung: BudgetRung = lowRemaining ? 'gate_only' : budgetRungFor(rungPace, 'normal').rung
+      const out_reason: ProviderDropReason | null = retryActive ? 'retry_after' : lowRemaining ? 'low_remaining' : paceOver ? 'pace' : null
+      return {
+        provider: reading.provider,
+        used_percent: reading.used,
+        resets_at: iso(reading.resetsAt as number),
+        recorded_at: iso(reading.recordedAt),
+        age_seconds,
+        out_until: reading.outUntil === null ? null : iso(reading.outUntil),
+        pace,
+        rung,
+        in_routing: out_reason === null,
+        out_reason,
+        needs_probe: false,
+      }
+    }
+
+    const out_reason: ProviderDropReason | null = retryActive ? 'retry_after' : null
+    return {
+      provider: reading.provider,
+      used_percent: reading.used,
+      resets_at: reading.resetsAt === null ? null : iso(reading.resetsAt),
+      recorded_at: iso(reading.recordedAt),
+      age_seconds,
+      out_until: reading.outUntil === null ? null : iso(reading.outUntil),
+      pace: null,
+      rung: 'normal',
+      in_routing: !retryActive,
+      out_reason,
+      needs_probe: !retryActive && !ignored && !hasReading,
+    }
+  }
+
+  function evaluateProviders(
+    windowLevel: PressureLevel,
+    claudeWeekly: Weekly | null,
+    overlay: ParsedProviderReading[] = [],
+    at: number = now(),
+  ): { statuses: Record<string, ProviderStatus>; multiProvider: boolean; rung: BudgetRung | null; level: PressureLevel | null } {
+    const ignored = weeklyBudgetIgnored()
+    const map = storedProvidersMap(overlay, claudeWeekly, at)
+    if (map.size === 0) return { statuses: {}, multiProvider: false, rung: null, level: null }
+    const statuses: Record<string, ProviderStatus> = {}
+    for (const [name, reading] of map) {
+      statuses[name] = evaluateProvider(reading, at, windowLevel, claudeWeekly, ignored)
+    }
+    const list = Object.values(statuses)
+    const hasNonClaude = list.some((entry) => entry.provider !== CLAUDE_PROVIDER)
+    const claudeRetryActive = statuses[CLAUDE_PROVIDER]?.out_reason === 'retry_after'
+    if (!hasNonClaude && !claudeRetryActive) {
+      return { statuses, multiProvider: false, rung: null, level: null }
+    }
+    const claude = statuses[CLAUDE_PROVIDER]
+    const claudeFullStop = claude?.out_reason === 'full_stop' || windowLevel === 'gate_only'
+    if (claudeFullStop) {
+      return { statuses, multiProvider: true, rung: 'gate_only', level: 'gate_only' }
+    }
+    const inRouting = list.filter((entry) => entry.in_routing)
+    if (inRouting.length === 0) {
+      return { statuses, multiProvider: true, rung: 'no_new_slots', level: 'no_new_slots' }
+    }
+    let worstRung: BudgetRung = 'normal'
+    for (const entry of inRouting) {
+      const candidate: BudgetRung =
+        entry.provider === CLAUDE_PROVIDER && windowLevel === 'no_opus' && rungIndex(entry.rung) < rungIndex('no_opus')
+          ? 'no_opus'
+          : entry.rung
+      if (rungIndex(candidate) > rungIndex(worstRung)) worstRung = candidate
+    }
+    const claudeIn = inRouting.some((entry) => entry.provider === CLAUDE_PROVIDER)
+    const level: PressureLevel = claudeIn ? stricter(windowLevel, worstRung) : worstRung
+    return { statuses, multiProvider: true, rung: worstRung, level }
   }
 
   const insertReading = db.prepare('INSERT INTO weekly_readings (at, used, resets_at) VALUES (?, ?, ?)')
@@ -1103,7 +1429,10 @@ export function openStore(options: StoreOptions) {
    * The directives total cap under the pace bonus, the budget ladder and any live override: `effectiveSlotCap` with
    * the bonus applied first and the override after.
    */
-  const effectiveCapOf = (slotCap: number | null, weekly: Weekly | null) => effectiveSlotCap(bonusCapOf(slotCap, weekly), weekly, liftOf(weekly))
+  const effectiveCapOf = (slotCap: number | null, weekly: Weekly | null, budgetRung: BudgetRung | null = weekly?.rung ?? null) => {
+    if (weekly === null && (budgetRung === 'no_new_slots' || budgetRung === 'gate_only')) return 0
+    return effectiveSlotCap(bonusCapOf(slotCap, weekly), weekly, liftOf(weekly))
+  }
 
   /** What status_read shows of the pace bonus (argus#64) and why the effective cap is what it is. */
   function slotCapShown(slotCap: number | null, weekly: Weekly | null) {
@@ -1207,6 +1536,13 @@ export function openStore(options: StoreOptions) {
   function pressureOf(row: Row): Pressure {
     const windowLevel = (row.window_level ?? row.pressure) as PressureLevel
     const weekly = weeklyOf(row)
+    const percent = row.window_used_percent === null ? null : Number(row.window_used_percent)
+    const multi = evaluateProviders(windowLevel, weekly)
+    if (multi.multiProvider && multi.rung !== null && multi.level !== null) {
+      const adjustedWeekly =
+        weekly === null ? null : { ...weekly, rung: multi.rung, held: multi.rung === weekly.rung ? weekly.held : false }
+      return { level: multi.level, windowLevel, percent, weekly: adjustedWeekly, budgetRung: multi.rung }
+    }
     // The stored level is the stricter of the window and weekly sides: while the weekly side is ignored, only the window's counts,
     // and while a lift_budget_rung override lifts it (argus#73), the window's against the lifted weekly side.
     const level = weeklyBudgetIgnored()
@@ -1217,7 +1553,7 @@ export function openStore(options: StoreOptions) {
           weekly !== null && weekly.rung === 'no_new_slots' && weekly.resetsAt > now()
           ? stricter(row.pressure as PressureLevel, 'no_new_slots')
           : (row.pressure as PressureLevel)
-    return { level, windowLevel, percent: row.window_used_percent === null ? null : Number(row.window_used_percent), weekly }
+    return { level, windowLevel, percent, weekly, budgetRung: weekly?.rung ?? null }
   }
 
   /**
@@ -1241,27 +1577,42 @@ export function openStore(options: StoreOptions) {
       window = { level: input.pressure, percent: null }
     }
 
+    const parsedProviders = parseProviderReadings(input.provider_readings)
     // Still validated, so a malformed figure is refused as ever; while the override is live it is then dropped.
-    const sent = parseWeekly(input)
+    const sent = parseWeekly(input, parsedProviders)
     const given = weeklyBudgetIgnored() ? null : sent
     const reserve = requireReserve(input.reserve_percent)
     const carried = previous ? weeklyOf(previous) : null
     const carriedLive = carried !== null && carried.resetsAt > now() ? carried : null
-    if (!window && !given && !carried) return null
+    const hasStoredProviders = (selectProviderReadings.all() as Row[]).length > 0
+    if (!window && !given && !carried && parsedProviders.length === 0 && !hasStoredProviders) return null
 
     const resolvedWindow = window ?? (previous ? { level: pressureOf(previous).windowLevel, percent: pressureOf(previous).percent } : { level: 'unknown' as const, percent: null })
     const prior = heldRungOf(held)
     const wasReleased = wasReleasedOf(held)
     const weekly = given
-      ? deriveWeekly(given, reserve ?? DEFAULT_RESERVE_PERCENT, prior, wasReleased)
+      ? deriveWeekly(given, reserve ?? given.reservePercent ?? DEFAULT_RESERVE_PERCENT, prior, wasReleased)
       : carriedLive
         ? deriveWeekly(carriedLive, reserve ?? carriedLive.reservePercent, prior, wasReleased)
         : null
+    const multi = evaluateProviders(resolvedWindow.level, weekly, parsedProviders)
+    if (multi.multiProvider && multi.rung !== null && multi.level !== null) {
+      const adjustedWeekly =
+        weekly === null ? null : { ...weekly, rung: multi.rung, held: multi.rung === weekly.rung ? weekly.held : false }
+      return {
+        level: multi.level,
+        windowLevel: resolvedWindow.level,
+        percent: resolvedWindow.percent,
+        weekly: adjustedWeekly,
+        budgetRung: multi.rung,
+      }
+    }
     return {
       level: weekly ? stricter(resolvedWindow.level, weeklyLevelOf(weekly)) : resolvedWindow.level,
       windowLevel: resolvedWindow.level,
       percent: resolvedWindow.percent,
       weekly,
+      budgetRung: weekly?.rung ?? null,
     }
   }
 
@@ -1328,9 +1679,21 @@ export function openStore(options: StoreOptions) {
       values.pressure.weekly?.projectedEnd ?? null,
     )
     // Only a figure the caller gave is a reading; one carried forward is not new information.
-    if (input.weekly_used_percent !== undefined && input.weekly_resets_at !== undefined) {
-      insertReading.run(now(), input.weekly_used_percent, Date.parse(input.weekly_resets_at))
+    const parsedProviders = parseProviderReadings(input.provider_readings)
+    const claudeSent = parseWeekly(input, parsedProviders)
+    if (claudeSent !== null) {
+      insertReading.run(now(), claudeSent.used, claudeSent.resetsAt)
       pruneReadings.run(now() - READING_KEEP_MS)
+    }
+    if (parsedProviders.length > 0 || (claudeSent !== null && (selectProviderReadings.all() as Row[]).length > 0)) {
+      const merged = storedProvidersMap(parsedProviders, claudeSent, now())
+      for (const entry of merged.values()) {
+        const touched =
+          parsedProviders.some((p) => p.provider === entry.provider) ||
+          (entry.provider === CLAUDE_PROVIDER && claudeSent !== null)
+        if (!touched) continue
+        upsertProviderReading.run(entry.provider, entry.used, entry.resetsAt, entry.recordedAt, entry.outUntil, entry.reservePercent)
+      }
     }
     markTick.run(recordedBy, recordedBy, role)
     insertTick.run(now(), role, input.thread_id, recordedBy)
@@ -1620,7 +1983,7 @@ export function openStore(options: StoreOptions) {
    * The slots that hold a place under the caps: every running one, and a parked or ready one whose worker still
    * waits on an approval prompt (argus-config#1688). Only this list is counted against a cap.
    */
-  const selectPlaced = db.prepare("SELECT issue, host, budget_exempt FROM slots WHERE state = 'running' OR holds_place = 1")
+  const selectPlaced = db.prepare("SELECT issue, host, budget_exempt, provider FROM slots WHERE state = 'running' OR holds_place = 1")
 
   /** The repo (owner/repo) an issue name (owner/repo#n) belongs to. */
   const repoOf = (issue: string) => issue.slice(0, issue.lastIndexOf('#'))
@@ -1670,12 +2033,18 @@ export function openStore(options: StoreOptions) {
   interface PlacedSlot {
     readonly issue: string
     readonly host: string
+    readonly provider: string | null
     readonly standing: Standing
   }
 
   /** Every slot that holds a place, with its standing: the one list the caps and counts are taken from. */
   const placedSlots = (exemptions: Exemptions): PlacedSlot[] =>
-    (selectPlaced.all() as Row[]).map((row) => ({ issue: String(row.issue), host: String(row.host), standing: standingOfRow(row, exemptions) }))
+    (selectPlaced.all() as Row[]).map((row) => ({
+      issue: String(row.issue),
+      host: String(row.host),
+      provider: optionalText(row.provider),
+      standing: standingOfRow(row, exemptions),
+    }))
 
   /** Slots holding a place per host, 0 for a host with none: the capped ones, or every one with `countExempt`. */
   function placedByHost(exemptions: Exemptions, countExempt = false): Record<Host, number> {
@@ -1748,21 +2117,50 @@ export function openStore(options: StoreOptions) {
    * argus#73: a live `lift_budget_rung` override lifts a budget rung of no_opus or no_new_slots (not gate_only):
    * the effective cap becomes the override's, and a start that names a model must name one the override allows.
    */
-  function requireRoomForSlot(host: Host, issue: string, budgetExempt: boolean, model?: string) {
+  function requireRoomForSlot(host: Host, issue: string, budgetExempt: boolean, model?: string, provider?: string) {
     const status = selectStatus.get('afk') as Row | undefined
-    if (!status) return
-    const pressure = pressureOf(status)
+    const pressure = status ? pressureOf(status) : null
     const standing = standingOf(issue, budgetExempt, exemptionsNow(status))
     const { listed } = standing
-    // argus#1171: an efficiency:orchestrator start goes through no_new_slots, never gate_only. argus#60: a listed issue goes through both.
-    if ((pressure.level === 'gate_only' && !listed) || (pressure.level === 'no_new_slots' && !budgetExempt && !listed)) {
-      throw new Refused(`pressure is ${pressure.level}: no new slot starts until it eases${liftEndedNote(pressure.weekly)}`)
+    if (pressure !== null) {
+      // argus#1171: an efficiency:orchestrator start goes through no_new_slots, never gate_only. argus#60: a listed issue goes through both.
+      if ((pressure.level === 'gate_only' && !listed) || (pressure.level === 'no_new_slots' && !budgetExempt && !listed)) {
+        throw new Refused(`pressure is ${pressure.level}: no new slot starts until it eases${liftEndedNote(pressure.weekly)}`)
+      }
+      // argus#73: while a lift_budget_rung override is what lifts the rung, only its worker models start.
+      const lift = liftOf(pressure.weekly)
+      if (lift !== null && model !== undefined && !budgetExempt && !listed && !lift.models.some((allowed) => model.toLowerCase().includes(allowed))) {
+        throw new Refused(`the budget override allows only ${lift.models.join(', ')} workers, not ${model}`)
+      }
     }
-    // argus#73: while a lift_budget_rung override is what lifts the rung, only its worker models start.
-    const lift = liftOf(pressure.weekly)
-    if (lift !== null && model !== undefined && !budgetExempt && !listed && !lift.models.some((allowed) => model.toLowerCase().includes(allowed))) {
-      throw new Refused(`the budget override allows only ${lift.models.join(', ')} workers, not ${model}`)
+    // argus#229: per-provider drop-out and probe-once routing gate.
+    if (provider !== undefined && !budgetExempt && !listed) {
+      const windowLevel = pressure?.windowLevel ?? 'unknown'
+      const rawWeekly = status ? weeklyOf(status) : null
+      const { statuses } = evaluateProviders(windowLevel, rawWeekly)
+      const providerStatus = statuses[provider]
+      if (providerStatus && !providerStatus.in_routing) {
+        const why =
+          providerStatus.out_reason === 'full_stop'
+            ? 'Claude reached full stop (gate_only)'
+            : providerStatus.out_reason === 'retry_after'
+              ? `retry time until ${providerStatus.out_until}`
+              : providerStatus.out_reason === 'low_remaining'
+                ? `${Number((100 - (providerStatus.used_percent ?? 100)).toFixed(1))}% left (under ${PROVIDER_MIN_LEFT_PERCENT}%)`
+                : providerStatus.out_reason === 'pace'
+                  ? `pace ${providerStatus.pace?.toFixed(2)} exceeds ${PROVIDER_DROP_OUT_PACE}`
+                  : `5-hour window is ${windowLevel}`
+        throw new Refused(`provider ${provider} is out of routing: ${why}`)
+      }
+      // Decision 13: with no reading or after a reset, one small job probes a non-Claude provider before more is routed.
+      if (provider !== CLAUDE_PROVIDER && !weeklyBudgetIgnored() && (providerStatus === undefined || providerStatus.needs_probe)) {
+        const runningOnProvider = placedSlots(exemptionsNow(status)).filter((slot) => slot.provider === provider && slot.issue !== issue).length
+        if (runningOnProvider >= 1) {
+          throw new Refused(`provider ${provider} needs a fresh reading before routing more work: 1 probe slot is already running`)
+        }
+      }
     }
+    if (!status || !pressure) return
     const refusal = capRefusal(status, pressure, host, issue, standing)
     if (refusal !== null) throw new Refused(refusal)
   }
@@ -1785,7 +2183,7 @@ export function openStore(options: StoreOptions) {
     }
     const capped = running.filter((slot) => slot.standing.capped)
     const totalCap = status.slot_cap === null ? null : Number(status.slot_cap)
-    const cap = effectiveCapOf(totalCap, pressure.weekly)
+    const cap = effectiveCapOf(totalCap, pressure.weekly, pressure.budgetRung ?? pressure.weekly?.rung ?? null)
     if (cap !== null && capped.length >= cap) return `the effective slot cap ${cap} is reached (${capped.length} running)`
     const hostCap = hostCapsOf(status)?.[host]
     const onHost = capped.filter((slot) => slot.host === host).length
@@ -1926,11 +2324,21 @@ export function openStore(options: StoreOptions) {
   }
 
   return {
-    slotStart(role: Role, named: string, threadId: string, host: Host = 'wsl2', callerThreadId?: string, budgetExempt = false, model?: string): SlotWrite {
+    slotStart(
+      role: Role,
+      named: string,
+      threadId: string,
+      host: Host = 'wsl2',
+      callerThreadId?: string,
+      budgetExempt = false,
+      model?: string,
+      provider?: string,
+    ): SlotWrite {
       permit(role, 'slot_start')
       requireIssue(named)
       requireText(threadId, 'thread_id')
       requireHost(host)
+      const normalizedProvider = provider === undefined ? undefined : requireProvider(provider)
       return write(() => {
         const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_start', { caller_thread_id: callerThreadId }, issue, null)
@@ -1939,7 +2347,7 @@ export function openStore(options: StoreOptions) {
         if (existing?.state === 'awaiting_ci') throw new Refused(`${issue} awaits CI: it resumes only after Aquila resumes it (slot_resume_ci)`)
         // argus-config#1688: a ready slot that kept its place goes back to running with the same worker, no cap check.
         const keepsPlace = existing?.state === 'ready' && Number(existing.holds_place) === 1 && existing.thread_id === threadId
-        if (existing?.state !== 'running' && !keepsPlace) requireRoomForSlot(host, issue, budgetExempt, model)
+        if (existing?.state !== 'running' && !keepsPlace) requireRoomForSlot(host, issue, budgetExempt, model, normalizedProvider)
         if (existing) {
           if (existing.state === 'parked') throw new Refused(`${issue} is parked: it resumes only after Aquila un-parks it`)
           if (existing.state === 'running') {
@@ -1947,15 +2355,18 @@ export function openStore(options: StoreOptions) {
           }
           db.prepare(
             `UPDATE slots SET thread_id = ?, state = 'running', host = ?, started_at = ?, updated_at = ?, note = NULL,
-                    budget_exempt = ?, pending_approvals = 0, holds_place = 0, report_outcome = NULL, report_note = NULL, report_pr = NULL, reported_at = NULL
+                    budget_exempt = ?, provider = ?, pending_approvals = 0, holds_place = 0, report_outcome = NULL, report_note = NULL, report_pr = NULL, reported_at = NULL
               WHERE issue = ?`,
-          ).run(threadId, host, at, at, budgetExempt ? 1 : 0, issue)
+          ).run(threadId, host, at, at, budgetExempt ? 1 : 0, normalizedProvider ?? null, issue)
         } else {
           db.prepare(
-            "INSERT INTO slots (issue, thread_id, state, host, started_at, updated_at, budget_exempt) VALUES (?, ?, 'running', ?, ?, ?, ?)",
-          ).run(issue, threadId, host, at, at, budgetExempt ? 1 : 0)
+            "INSERT INTO slots (issue, thread_id, state, host, started_at, updated_at, budget_exempt, provider) VALUES (?, ?, 'running', ?, ?, ?, ?, ?)",
+          ).run(issue, threadId, host, at, at, budgetExempt ? 1 : 0, normalizedProvider ?? null)
         }
-        record('slot_started', role, issue, threadId, budgetExempt ? { budget_exempt: true } : undefined)
+        const detail: Record<string, unknown> = {}
+        if (budgetExempt) detail.budget_exempt = true
+        if (normalizedProvider !== undefined) detail.provider = normalizedProvider
+        record('slot_started', role, issue, threadId, Object.keys(detail).length > 0 ? detail : undefined)
         return withWarning(toShownSlot(selectSlot.get(issue) as Row), warning)
       })
     },
@@ -2584,6 +2995,7 @@ export function openStore(options: StoreOptions) {
       }
 
       if (!row) {
+        const { statuses: providers } = evaluateProviders('unknown', null)
         return {
           role: of,
           thread_id: null,
@@ -2607,6 +3019,7 @@ export function openStore(options: StoreOptions) {
             reserve_percent: null,
             effective_slot_cap: null,
             ...slotCapShown(null, null),
+            providers,
           },
           slots,
           liveness: { state: livenessState(of), missed_ticks: null, cadence_minutes, next_due_at: null },
@@ -2617,7 +3030,11 @@ export function openStore(options: StoreOptions) {
         }
       }
 
-      const weekly = weeklyOf(row)
+      const rawWeekly = weeklyOf(row)
+      const resolvedPressure = pressureOf(row)
+      const weekly = resolvedPressure.weekly
+      const budgetRung = resolvedPressure.budgetRung ?? weekly?.rung ?? null
+      const { statuses: providers } = evaluateProviders(resolvedPressure.windowLevel, rawWeekly)
       const lastTick = Number(row.last_tick_at)
       const lastSeen = lastSeenOf(of, row)
       const missed = missedSince(lastSeen)
@@ -2635,7 +3052,7 @@ export function openStore(options: StoreOptions) {
         needs_owner: JSON.parse(String(row.needs_owner)) as string[],
         errors: JSON.parse(String(row.errors)) as string[],
         pressure: {
-          level: pressureOf(row).level,
+          level: resolvedPressure.level,
           window_used_percent: row.window_used_percent === null ? null : Number(row.window_used_percent),
           weekly_used_percent: weekly?.used ?? null,
           weekly_resets_at: weekly ? iso(weekly.resetsAt) : null,
@@ -2643,16 +3060,17 @@ export function openStore(options: StoreOptions) {
           burn_per_day: weekly?.burnPerDay ?? null,
           allowance_per_day: weekly?.allowancePerDay ?? null,
           budget_ratio: weekly?.ratio ?? null,
-          budget_rung: weekly?.rung ?? null,
+          budget_rung: budgetRung,
           budget_rung_held: weekly?.held ?? false,
           budget_rung_released: weekly?.released ?? false,
           projected_week_end_percent: weekly?.projectedEnd ?? null,
           reserve_percent: weekly?.reservePercent ?? null,
-          effective_slot_cap: effectiveCapOf(cap, weekly),
+          effective_slot_cap: effectiveCapOf(cap, weekly, budgetRung),
           ...slotCapShown(cap, weekly),
           ...budgetOverrideShown(weekly),
           budget_exempt_repos: exemptReposOf(row),
           budget_exempt_issues: exemptIssuesOfDirectives(),
+          providers,
         },
         slots,
         liveness: { state, missed_ticks: missed, cadence_minutes, next_due_at: iso(lastSeen + cadenceMs) },

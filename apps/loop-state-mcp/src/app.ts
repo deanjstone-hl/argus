@@ -7,6 +7,16 @@ import { createMcpServer } from './mcp.js'
 import { authenticate, type Role, type RoleToken } from './roles.js'
 import { HOSTS, Refused, type Store } from './store.js'
 
+const providerReadingBody = z
+  .object({
+    used_percent: z.number().optional(),
+    resets_at: z.string().optional(),
+    recorded_at: z.string().optional(),
+    out_until: z.string().nullable().optional(),
+    reserve_percent: z.number().min(0).lt(100).optional(),
+  })
+  .strict()
+
 /** The loop-wake client's request (argus#831). Strict: an unknown or mistyped field is refused, never ignored. */
 const wakeCheckBody = z
   .object({
@@ -19,6 +29,7 @@ const wakeCheckBody = z
     weekly_used_percent: z.number().optional(),
     weekly_resets_at: z.string().optional(),
     reserve_percent: z.number().min(0).lt(100).optional(),
+    provider_readings: z.record(z.string(), providerReadingBody).optional(),
     takeable: z.number().int().min(0).optional(),
     takeable_exempt: z.number().int().min(0).optional(),
     host_gates_ok: z.boolean().optional(),
