@@ -27,7 +27,7 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | `slot_unpark`, `slot_resume_ci` | | ✓ | |
 | `slot_report`, `slot_await_ci` | | | ✓ (its own slot only) |
 | `status_tick`, `tick_gate` | ✓ | ✓ | |
-| `slot_list`, `status_read` | ✓ | ✓ | ✓ |
+| `slot_list`, `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
 | `slot_rebuild` | ✓ | ✓ (applies only while no `afk` lease is held) | |
 | `lease_read` | ✓ | ✓ | |
 | `directives_read` | ✓ | ✓ | |
@@ -400,7 +400,9 @@ because `takeable` does not say which issues carry the label and a guess would w
 `projected_week_end_percent`, `reserve_percent`, `effective_slot_cap` and `providers`, with `weekly_pace`, which sets the rung; `slots.hosts` returns `used` and
 `cap` per host.
 
-**Per-provider readings and routing** ([argus#229](https://github.com/deanjstone-hl/argus/issues/229), Decisions 11 and 13). `status_tick`, `tick_gate` and `POST /wake/check` accept an optional `provider_readings` map keyed by lowercase provider name (`claude`, `codex`, `antigravity`, …), each entry taking `used_percent` + `resets_at` (given together), optional `recorded_at`, optional `out_until` (ISO UTC retry time, or `null` to clear), and optional `reserve_percent` (default 10). Omitted providers keep their last stored reading until its reset; `status_read` `pressure.providers` shows each provider with `age_seconds`, `pace`, `rung`, `in_routing`, `out_reason` and `needs_probe`.
+**Per-provider readings and routing** ([argus#229](https://github.com/deanjstone-hl/argus/issues/229), Decisions 11 and 13; short-window usage in [argus#230](https://github.com/deanjstone-hl/argus/issues/230)). `status_tick`, `tick_gate` and `POST /wake/check` accept an optional `provider_readings` map keyed by lowercase provider name (`claude`, `codex`, `antigravity`, …), each entry taking `used_percent` + `resets_at` (given together), optional `window_used_percent` + `window_resets_at` (5-hour / short-window usage), optional `recorded_at`, optional `out_until` (ISO UTC retry time, or `null` to clear), and optional `reserve_percent` (default 10). Omitted providers keep their last stored reading until its reset; `status_read` `pressure.providers` shows each provider with `used_percent`, `resets_at`, `window_used_percent`, `window_resets_at`, `age_seconds`, `pace`, `rung`, `in_routing`, `out_reason` and `needs_probe`.
+
+**Status card figures** ([argus#230](https://github.com/deanjstone-hl/argus/issues/230), Decision 14). `status_tick`, `tick_gate` and `POST /wake/check` accept an optional `status_card` object (`figures`, optional `summary`, optional `source_host`, optional `recorded_at`), stored per role on `loop_status` and returned by `status_read` as `status_card` (with `age_seconds`, or `null` until first written). Omitting `status_card` carries the last stored figures forward so the hub can show an away banner over the last figures during a host outage. Keys representing chat context size (e.g. `context_size`, `context_percent`, `context_tokens`) are refused — context size stays in the chat line. The ops-hub slots reporter only needs a `worker` role token (the lowest-privilege role in `LOOP_STATE_TOKENS`) to call `status_read` and `slot_list`.
 
 - **Drop-out:** a provider leaves routing (`in_routing: false`) when its weekly pace exceeds 1.25 (after the first day of its week), when under 10% remains (`100 - used_percent < 10`), or while `out_until` is in the future. For Claude, a 5-hour window at `no_new_slots` also drops Claude out while other providers keep taking workers.
 - **Budget rung:** when non-Claude providers are tracked, `budget_rung` follows the worst provider still in routing (`normal` or `no_opus`; `no_new_slots` when none remain). **Claude's full stop** (`gate_only` from Claude's weekly ladder or 5-hour window ≥ 95%) stops everything (`gate_only`, cap 0) regardless of other providers' headroom.
@@ -419,6 +421,8 @@ A later migration adds `budget_ladder` to `loop_status`: the ladder that wrote a
 A later migration adds `budget_released` and `projected_week_end` to `loop_status` (argus#101). Rolling back the code leaves them unused.
 
 A later migration adds the `provider_readings` table and `slots.provider` (argus#229). Rolling back the code leaves them unused.
+
+A later migration adds `loop_status.status_card`, `loop_status.status_card_recorded_at`, `provider_readings.window_used_percent` and `provider_readings.window_resets_at` (argus#230). Rolling back the code leaves them unused.
 
 `tick_gate` is the first call of every tick. It takes the same input as `status_tick` and
 compares it with the caller's last recorded tick:
