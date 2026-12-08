@@ -14,7 +14,7 @@ import { cn } from '@/lib/utils'
 // The reason line takes its status's colour role (see StatusPill).
 const REASON_TONE: Record<HealthStatus, string> = {
   healthy: 'text-muted-foreground',
-  degraded: 'text-chart-3',
+  degraded: 'text-warning',
   unreachable: 'text-muted-foreground',
   down: 'text-destructive',
 }
@@ -47,7 +47,7 @@ function Row({ row, indent }: { row: DetailRow; indent?: boolean }) {
       </span>
       <span
         title={row.title}
-        className={cn('shrink-0 text-right', row.tone === 'warn' ? 'text-chart-3' : 'text-foreground')}
+        className={cn('shrink-0 text-right', row.tone === 'warn' ? 'text-warning' : 'text-foreground')}
       >
         {row.value}
       </span>
