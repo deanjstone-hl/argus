@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { createSystemdAdapter, parseUnitList } from '../src/adapters/systemd.js'
 
 const execFileAsync = promisify(execFile)
 const PACKAGE_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -201,5 +202,49 @@ describe('deploy.sh D1 write flag (argus#66)', () => {
     const written = await readFile(envFile(), 'utf8')
     expect(written).toMatch(/^WATCHTOWER_D1=off$/m)
     expect(written.match(/^WATCHTOWER_D1=/gm)).toHaveLength(1)
+  })
+})
+
+describe('deploy.sh default SYSTEMD_UNITS (argus#112)', () => {
+  const envFile = () => path.join(home, '.config', 'argus', 'watchtower-collector.env')
+
+  it('includes atto1-collector-push.service as a user unit and flags non-active states', async () => {
+    await runDeploy()
+
+    const written = await readFile(envFile(), 'utf8')
+    const line = written.split('\n').find((entry) => entry.startsWith('SYSTEMD_UNITS='))
+    expect(line).toBeDefined()
+    const units = parseUnitList(line?.slice('SYSTEMD_UNITS='.length))
+    const target = units.find((entry) => entry.unit === 'atto1-collector-push.service')
+    expect(target).toEqual({ unit: 'atto1-collector-push.service', scope: 'user' })
+
+    const calls: string[][] = []
+    const checkWith = async (properties: string) => {
+      const adapter = createSystemdAdapter(target!, {
+        run: async (args) => {
+          calls.push(args)
+          return properties
+        },
+      })
+      expect(adapter.key).toBe('systemd:atto1-collector-push.service')
+      expect(adapter.host).toBe('homelab')
+      return adapter.check()
+    }
+
+    const active = await checkWith('Id=atto1-collector-push.service\nLoadState=loaded\nActiveState=active\nSubState=running\nResult=success\nNRestarts=0\n')
+    expect(active.status).toBe('healthy')
+    expect(calls[0]?.[0]).toBe('--user')
+
+    const failed = await checkWith('Id=atto1-collector-push.service\nLoadState=loaded\nActiveState=failed\nSubState=failed\nResult=exit-code\nNRestarts=3\n')
+    expect(failed.status).toBe('down')
+
+    const inactive = await checkWith('Id=atto1-collector-push.service\nLoadState=loaded\nActiveState=inactive\nSubState=dead\nResult=success\nNRestarts=0\n')
+    expect(inactive.status).toBe('down')
+
+    const activating = await checkWith('Id=atto1-collector-push.service\nLoadState=loaded\nActiveState=activating\nSubState=auto-restart\nResult=exit-code\nNRestarts=1\n')
+    expect(activating.status).toBe('degraded')
+
+    const missing = await checkWith('Id=atto1-collector-push.service\nLoadState=not-found\nActiveState=inactive\nSubState=dead\nResult=success\nNRestarts=0\n')
+    expect(missing.status).toBe('down')
   })
 })

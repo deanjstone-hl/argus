@@ -103,7 +103,7 @@ secret_ok NOTICE_BOARD_TOKEN         "notice-board-token-homelab"
 # ── non-secret config — override via env if these change ────────────────────
 # User units bare, system units as system:<unit>. A timer reports its last
 # trigger and how the run it triggered ended (argus#682).
-SYSTEMD_UNITS="${SYSTEMD_UNITS:-agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service}"
+SYSTEMD_UNITS="${SYSTEMD_UNITS:-agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,atto1-collector-push.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service}"
 # The GitHub owner of the repos below (the repos moved to deanjstone-hl); the runner
 # and CI cards read every repo under it.
 GITHUB_OWNER="${GITHUB_OWNER:-deanjstone-hl}"

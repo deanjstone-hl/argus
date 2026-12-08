@@ -144,6 +144,7 @@ remembers, each dated from its `scan:Age`. Once homelab's own scan app ships
 | `ops-hub.service` | user | the ops hub, which serves agent sessions' notice board |
 | `watchtower-collector.service` | user | this collector: uptime and restarts (a dead collector shows as every card going stale) |
 | `budget-api.service` | user | Budget Buddy's API |
+| `atto1-collector-push.service` | user | Atto 1 push telemetry listener ([atto#31](https://github.com/deanjstone-hl/atto/issues/31), [argus#112](https://github.com/deanjstone-hl/argus/issues/112)) |
 | `t3code.service` | user | the T3 Code server agents run in |
 | `taskview-web.service` | user | TaskView |
 | `taskview-api.service` | user | TaskView's API, behind `taskview-web` ([homelab#220](https://github.com/deanjstone/homelab/issues/220)) |

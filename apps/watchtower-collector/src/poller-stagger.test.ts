@@ -74,11 +74,11 @@ describe('startPolling', () => {
     expect(polledAt.flat()).toHaveLength(1)
   })
 
-  // The homelab's real shape: 24 systemd cards at 30s plus the timers card,
+  // The homelab's real shape: 25 systemd cards at 30s plus the timers card,
   // each poll shelling out to systemctl. Counts the systemctl processes that
   // are alive at once, which is what the cgroup's memory is made of.
   it('keeps the systemctl processes alive at once to a handful, where an unstaggered start ran every unit together', async () => {
-    const units = 'agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service'
+    const units = 'agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,atto1-collector-push.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,argus-context-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service'
     const timerNames = Array.from({ length: 20 }, (_, index) => `t${index}.timer`)
     const SYSTEMCTL_MS = 40
 
@@ -108,7 +108,7 @@ describe('startPolling', () => {
     const staggered = await peakInFlight(true)
     const together = await peakInFlight(false)
     console.info(`[stagger] peak concurrent systemctl: ${together} unstaggered, ${staggered} staggered`)
-    expect(together).toBeGreaterThanOrEqual(24)
+    expect(together).toBeGreaterThanOrEqual(25)
     expect(staggered).toBeLessThanOrEqual(5)
   })
 })
