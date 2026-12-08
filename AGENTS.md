@@ -170,6 +170,17 @@ prompt yourself. Details, rollback and the per-path table: `docs/deploy-branch.m
 
 **Director-Agent workflow:** All non-trivial work is recorded as a GitHub issue (spec + AI implementation plan), gated on Director approval in chat. `.claude/tasks/` holds only pre-2026-07-17 history. Read `.claude/SYSTEM.md` before making any structural changes.
 
+## Context management
+
+For long orchestration chains (multi-hour sessions delegating across several sub-agents,
+or a control-plane session supervising many parallel tasks), watch context usage and run
+`/compact` proactively rather than waiting for an automatic compaction to interrupt a
+delegation mid-flight.
+
+ccbot used to back this with a Telegram pre-compact warning and a remote `/compact`
+trigger. It is decommissioned (argus#302) and its source removed (argus#382), so there is
+no remote compaction path — compact from the session itself.
+
 ## Agent skills
 
 ### Issue tracker

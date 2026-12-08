@@ -7,7 +7,7 @@ families are splitting out of it into `deanjstone-hl` (map: [argus-config/1134](
 lives in [`argus-config`](https://github.com/deanjstone/argus-config) and
 [`sys-admin`](https://github.com/deanjstone-hl/sys-admin), not here.
 
-Agent-facing instructions are in [`AGENTS.md`](AGENTS.md) (imported by `CLAUDE.md`). This file is
+Agent-facing instructions are in [`AGENTS.md`](AGENTS.md). This file is
 the human orientation.
 
 ## Layout
