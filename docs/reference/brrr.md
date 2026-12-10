@@ -135,13 +135,13 @@ Filters → brrr, and enter the criteria that may break through, e.g. Work = `wa
 │  └─ BrrrChannel ← NEW (native push, Focus bypass)   │
 │                                                      │
 │  hooks/ (Stop, SubagentStop, AskUserQuestion)        │
-│  └─ brrr-notify shell wrapper ← NEW                 │
+│  └─ brrr-notify shell wrapper ← live                 │
 │                                                      │
 │  agent-engine                                        │
-│  └─ task completion → brrr push ← NEW               │
+│  └─ task completion → brrr push ← removed (argus/94) │
 │                                                      │
 │  GitHub Actions (argus, myargus)                     │
-│  └─ deploy success/failure → brrr push ← NEW        │
+│  └─ deploy success/failure → brrr push ← removed     │
 └─────────────────────────────────────────────────────┘
 ```
 
@@ -220,59 +220,24 @@ Config block in `ccbot.config.json`:
 
 ### 4. GitHub Actions
 
-Add to `.github/workflows/deploy-*.yml`:
-
-```yaml
-- name: Notify via brrr
-  if: always()
-  run: |
-    STATUS="${{ job.status }}"
-    LEVEL="passive"
-    [[ "$STATUS" == "failure" ]] && LEVEL="active"
-    curl -sS -X POST "https://api.brrr.now/v1/send" \
-      -H "Authorization: Bearer ${{ secrets.BRRR_WEBHOOK_SECRET }}" \
-      -H "Content-Type: application/json" \
-      -d "{
-        \"title\": \"argus CI\",
-        \"message\": \"${{ github.workflow }}: ${STATUS}\",
-        \"interruption_level\": \"${LEVEL}\",
-        \"thread_id\": \"github-actions\"
-      }"
-```
-
-Add `BRRR_WEBHOOK_SECRET` to GitHub Actions secrets.
-
-> The `brrr-notify` composite action this section describes was removed with the public cut (argus#1207): a workflow a pull request starts reads no secret but the read-only token, so CI no longer sends a brrr notification.
+No longer wired. The `brrr-notify` composite action and the Actions secret it read were removed
+with the public cut (argus#1207): a workflow a pull request starts reads no secret but the
+read-only token, so CI sends no brrr notification.
 
 ### 5. agent-engine task completion
 
-In the agent-engine HTTP API task completion handler, fire a brrr push via `fetch`:
-
-```typescript
-async function notifyBrrr(message: string, level = 'passive', thread = 'agent-engine') {
-  const secret = process.env.BRRR_WEBHOOK_SECRET;
-  if (!secret) return;
-  await fetch('https://api.brrr.now/v1/send', {
-    method: 'POST',
-    headers: {
-      'Authorization': `Bearer ${secret}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ message, interruption_level: level, thread_id: thread, title: 'agent-engine' }),
-  });
-}
-```
-
-Call on task state transitions: `completed`, `failed`, `waiting_for_input`.
+Removed in [argus/94](https://github.com/deanjstone-hl/argus/issues/94): `notifyBrrr` and its
+calls in the task planner are gone. No code in this repo reads a brrr webhook secret, so none
+needs setting; a task's completion or failure is read from `task.status` and the run's `results`
+map as before.
 
 ---
 
 ## Secrets checklist
 
-| Secret | Bitwarden item name | Used by |
-|---|---|---|
-| Webhook secret | `brrr-webhook-secret` | ccbot, brrr-notify, agent-engine |
-| GitHub Actions secret | `BRRR_WEBHOOK_SECRET` | CI/CD deploy notifications |
+Nothing in this repo reads the brrr webhook secret today. The historical sections above record
+how the removed integrations read it; the live sender is the argus-config `brrr-notify` wrapper
+(section 2), which reads its own secret.
 
 ---
 
