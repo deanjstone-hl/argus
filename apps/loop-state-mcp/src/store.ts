@@ -64,6 +64,7 @@ export const TOOL_ROLES = {
   slot_report: ['worker'],
   slot_await_ci: ['worker'],
   slot_resume_ci: ['direction'],
+  slot_merged: ['direction'],
   slot_list: ['afk', 'direction', 'worker'],
   slot_rebuild: ['afk', 'direction'],
   status_tick: ['afk', 'direction'],
@@ -88,7 +89,7 @@ export const TOOL_ROLES = {
 } as const satisfies Record<string, readonly Role[]>
 export type ToolName = keyof typeof TOOL_ROLES
 
-export const SLOT_STATES = ['running', 'parked', 'ready', 'awaiting_ci'] as const
+export const SLOT_STATES = ['running', 'parked', 'ready', 'awaiting_ci', 'merged'] as const
 export type SlotState = (typeof SLOT_STATES)[number]
 
 /** argus-config#1169: how many slots may await CI at once when the directives set no `awaiting_ci_cap`. */
@@ -200,6 +201,11 @@ export interface Slot {
   holds_place: boolean
   /** argus-config#1169: the PR URL or trunk SHA an awaiting_ci slot waits on; null in every other state. */
   ci_ref: string | null
+  /**
+   * Merge on green: the worker handed its slot over at PR ready (one slot_await_ci call with merge_on_green), so
+   * Aquila moves it to `merged` after the merge or back to running on red. False for every other slot.
+   */
+  merge_on_green: boolean
   /** argus#229: the provider (e.g. claude, codex, antigravity) running the worker, or null when unnamed. */
   provider: string | null
   report: { outcome: ReportOutcome; note: string | null; pr: string | null; at: string } | null
@@ -714,6 +720,36 @@ export const MIGRATIONS = [
   `
   DROP TABLE IF EXISTS ledger_notified;
   `,
+  // merge on green: a worker hands its slot over at PR ready (merge_on_green), and direction moves it to `merged`
+  // once the PR merges. A CHECK cannot be altered, so the table is rebuilt with the wider state list; every
+  // existing row keeps its place and its columns, with the flag off.
+  `
+  CREATE TABLE slots_v3 (
+    issue             TEXT PRIMARY KEY,
+    thread_id         TEXT NOT NULL,
+    state             TEXT NOT NULL CHECK (state IN ('running', 'parked', 'ready', 'awaiting_ci', 'merged')),
+    started_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL,
+    note              TEXT,
+    report_outcome    TEXT CHECK (report_outcome IN ('complete', 'needs_owner', 'failed')),
+    report_note       TEXT,
+    report_pr         TEXT,
+    reported_at       INTEGER,
+    host              TEXT NOT NULL DEFAULT 'wsl2' CHECK (host IN ('wsl2', 'homelab')),
+    pending_approvals INTEGER NOT NULL DEFAULT 0 CHECK (pending_approvals >= 0),
+    budget_exempt     INTEGER NOT NULL DEFAULT 0 CHECK (budget_exempt IN (0, 1)),
+    ci_ref            TEXT,
+    holds_place       INTEGER NOT NULL DEFAULT 0 CHECK (holds_place IN (0, 1)),
+    provider          TEXT,
+    merge_on_green    INTEGER NOT NULL DEFAULT 0 CHECK (merge_on_green IN (0, 1))
+  );
+  INSERT INTO slots_v3 (issue, thread_id, state, started_at, updated_at, note, report_outcome, report_note, report_pr, reported_at,
+                        host, pending_approvals, budget_exempt, ci_ref, holds_place, provider)
+    SELECT issue, thread_id, state, started_at, updated_at, note, report_outcome, report_note, report_pr, reported_at,
+           host, pending_approvals, budget_exempt, ci_ref, holds_place, provider FROM slots;
+  DROP TABLE slots;
+  ALTER TABLE slots_v3 RENAME TO slots;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -724,6 +760,8 @@ const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
  */
 const CI_REF_PATTERN =
   /^(https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*|[0-9a-f]{7,40}|[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40})$/
+/** Merge on green hands over only a PR, never a trunk SHA: the tick's ci-watch merges a PR, not a push. */
+const PR_URL_PATTERN = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*$/
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const ISSUE_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/
 const PROVIDER_PATTERN = /^[a-z0-9][a-z0-9_-]*$/
@@ -946,6 +984,7 @@ function toSlot(row: Row): Slot {
     budget_exempt: Number(row.budget_exempt) === 1,
     holds_place: Number(row.holds_place) === 1,
     ci_ref: optionalText(row.ci_ref),
+    merge_on_green: Number(row.merge_on_green) === 1,
     provider: optionalText(row.provider),
     report: outcome
       ? { outcome, note: optionalText(row.report_note), pr: optionalText(row.report_pr), at: iso(Number(row.reported_at)) }
@@ -2599,29 +2638,62 @@ export function openStore(options: StoreOptions) {
      * slot's place under the caps and ends its turn. Refused past the awaiting cap: the worker
      * then keeps its running slot and waits as it did before.
      */
-    slotAwaitCi(role: Role, given: { issue: string; thread_id: string; ref: string; note?: string }): Slot {
+    slotAwaitCi(
+      role: Role,
+      given: { issue: string; thread_id: string; ref: string; note?: string; merge_on_green?: boolean },
+    ): Slot {
       permit(role, 'slot_await_ci')
       if (!CI_REF_PATTERN.test(given.ref)) throw new Refused(
         'ref must be the PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo',
       )
       return write(() => {
         const input = { ...given, issue: slotName(given.issue) }
+        const handOver = input.merge_on_green === true
+        if (handOver && !PR_URL_PATTERN.test(input.ref)) throw new Refused('merge_on_green needs the PR URL (https://github.com/owner/repo/pull/N) as ref')
         const row = slotOrRefuse(input.issue)
         requireState(row, 'running', 'await CI on')
         if (row.thread_id !== input.thread_id) {
           throw new Refused(`${input.issue} is held by thread ${String(row.thread_id)}, not ${input.thread_id}`)
         }
+        // A handed-over slot shares the awaiting_ci cap: past it, the hand-over is refused and the worker keeps
+        // its running slot, the same fallback as a plain await.
         const waiting = awaitingCiCount()
         const cap = awaitingCiCap()
         if (waiting >= cap) throw new Refused(`${waiting} slots already await CI (cap ${cap}): keep your slot and wait for the checks`)
-        db.prepare("UPDATE slots SET state = 'awaiting_ci', ci_ref = ?, note = ?, pending_approvals = 0, updated_at = ? WHERE issue = ?").run(
-          input.ref,
-          input.note ?? null,
-          now(),
-          input.issue,
-        )
-        record('slot_awaiting_ci', role, input.issue, input.thread_id, { ref: input.ref })
+        db.prepare(
+          "UPDATE slots SET state = 'awaiting_ci', ci_ref = ?, note = ?, pending_approvals = 0, merge_on_green = ?, updated_at = ? WHERE issue = ?",
+        ).run(input.ref, input.note ?? null, handOver ? 1 : 0, now(), input.issue)
+        if (handOver) {
+          db.prepare('UPDATE slots SET report_outcome = ?, report_note = ?, report_pr = ?, reported_at = ? WHERE issue = ?').run(
+            'complete',
+            input.note ?? null,
+            input.ref,
+            now(),
+            input.issue,
+          )
+        }
+        record(handOver ? 'slot_handed_over' : 'slot_awaiting_ci', role, input.issue, input.thread_id, { ref: input.ref })
         return toShownSlot(selectSlot.get(input.issue) as Row)
+      })
+    },
+
+    /**
+     * Merge on green: Aquila's move once a handed-over slot's PR has merged. The slot leaves awaiting_ci,
+     * holds no place under any cap, and waits only to be verified and closed (slot_close).
+     */
+    slotMerged(role: Role, named: string, note?: string): Slot {
+      permit(role, 'slot_merged')
+      return write(() => {
+        const issue = slotName(named)
+        const row = slotOrRefuse(issue)
+        requireState(row, 'awaiting_ci', 'mark merged on')
+        if (Number(row.merge_on_green) !== 1) {
+          throw new Refused(`${issue} did not hand over merge on green: move it with slot_resume_ci`)
+        }
+        db.prepare("UPDATE slots SET state = 'merged', note = ?, updated_at = ? WHERE issue = ?").run(note ?? null, now(), issue)
+        record('slot_merged', role, issue, String(row.thread_id), { note: note ?? null })
+        touchHolder('direction', holderOf('direction'))
+        return toShownSlot(selectSlot.get(issue) as Row)
       })
     },
 
@@ -2650,7 +2722,13 @@ export function openStore(options: StoreOptions) {
             ? capRefusal(status, pressureOf(status), String(row.host) as Host, issue, standingOfRow(row, exemptionsNow(status)))
             : null
         const state = refusal === null ? 'running' : 'ready'
-        db.prepare('UPDATE slots SET state = ?, ci_ref = NULL, note = ?, updated_at = ? WHERE issue = ?').run(state, note ?? null, now(), issue)
+        // A red resume of a handed-over slot clears the flag: the worker fixes the PR and hands over again.
+        db.prepare('UPDATE slots SET state = ?, ci_ref = NULL, note = ?, merge_on_green = 0, updated_at = ? WHERE issue = ?').run(
+          state,
+          note ?? null,
+          now(),
+          issue,
+        )
         record(refusal === null ? 'slot_resumed' : 'slot_resume_deferred', role, issue, String(row.thread_id), {
           note: note ?? null,
           ...(reportOnly ? { report_only: true } : {}),
@@ -2669,8 +2747,8 @@ export function openStore(options: StoreOptions) {
         const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_close', caller, issue, slotHostOf(issue))
         const row = slotOrRefuse(issue)
-        if (row.state !== 'running' && row.state !== 'ready') {
-          throw new Refused(`cannot close ${String(row.issue)}: it is ${String(row.state)}, not running or ready`)
+        if (row.state !== 'running' && row.state !== 'ready' && row.state !== 'merged') {
+          throw new Refused(`cannot close ${String(row.issue)}: it is ${String(row.state)}, not running, ready or merged`)
         }
         deleteSlot.run(issue)
         record('slot_closed', role, issue, String(row.thread_id), { verified })
@@ -2731,7 +2809,12 @@ export function openStore(options: StoreOptions) {
         const foreign = new Set(host === undefined ? [] : rows.filter((row) => row.host !== host).map((row) => String(row.issue)))
         const current = rows
           .filter((row) => !foreign.has(String(row.issue)))
-          .map((row) => ({ issue: String(row.issue), state: row.state as SlotState, thread_id: String(row.thread_id) }))
+          .map((row) => ({
+            issue: String(row.issue),
+            state: row.state as SlotState,
+            thread_id: String(row.thread_id),
+            merge_on_green: Number(row.merge_on_green) === 1,
+          }))
         return planRebuild(current, { ...observed, issues: observed.issues.filter((issue) => !foreign.has(issue.issue)) })
       }
       if (!apply) {
@@ -2762,7 +2845,7 @@ export function openStore(options: StoreOptions) {
             // A different worker: a fresh start, and the old worker's report no longer applies.
             db.prepare(
               `UPDATE slots SET thread_id = ?, state = ?, started_at = ?, updated_at = ?, pending_approvals = 0, holds_place = 0,
-                      report_outcome = NULL, report_note = NULL, report_pr = NULL, reported_at = NULL
+                      merge_on_green = 0, report_outcome = NULL, report_note = NULL, report_pr = NULL, reported_at = NULL
                 WHERE issue = ?`,
             ).run(change.to.thread_id, change.to.state, at, at, change.issue)
           } else if (change.to) {

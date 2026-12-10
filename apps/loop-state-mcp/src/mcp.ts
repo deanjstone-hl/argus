@@ -18,7 +18,7 @@ import {
 const INSTRUCTIONS = `The loop-state db shared by the AFK backlog loop and Aquila: slots, loop status, the quiet-tick gate, leases and Aquila's ledger.
 Your role comes from the token in your MCP config, and you see only the tools your role may call.
 Each orchestrator role (afk, direction) has one lease; only the holding thread's ticks count. A homelab standby takes a lease only while its WSL2 holder is stalled (lease_failover), and the primary takes it back (lease_reclaim).
-A slot is one issue a worker thread is on: running, parked (waiting on the owner's needs:owner answer), ready (un-parked, waiting for a free slot) or awaiting_ci (its PR's checks are running; it counts toward no cap).
+A slot is one issue a worker thread is on: running, parked (waiting on the owner's needs:owner answer), ready (un-parked, waiting for a free slot) awaiting_ci (its PR's checks are running; it counts toward no cap), or merged (a handed-over PR has merged; it counts toward no cap and waits only to be closed).
 Results are JSON. Times are ISO 8601 UTC. An issue is named owner/repo#number.`
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
@@ -155,6 +155,7 @@ export const SELF_THREAD_ARG = {
   slot_report: 'thread_id',
   slot_await_ci: 'thread_id',
   slot_resume_ci: null,
+  slot_merged: null,
   slot_list: null,
   slot_rebuild: 'caller_thread_id',
   status_tick: 'thread_id',
@@ -326,6 +327,12 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
           thread_id: threadId.describe('Your own thread id; it must be the thread holding the slot.'),
           ref: z.string().describe('The PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo.'),
           note: z.string().optional().describe('One line: what is waiting, e.g. "checks started on the PR".'),
+          merge_on_green: z
+            .boolean()
+            .optional()
+            .describe(
+              'Hand over at PR ready: true with a PR URL as ref records your complete report and the PR, and the merge-on-green watch merges the PR once its checks pass. No report call is needed: end your turn. Refused for a SHA ref.',
+            ),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
@@ -353,6 +360,20 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       guarded((args) => store.slotResumeCi(role, args.issue, args.note, args.report_only === true)),
+    )
+  }
+
+  if (offered('slot_merged')) {
+    server.registerTool(
+      'slot_merged',
+      {
+        title: 'Mark a handed-over slot merged',
+        description:
+          'After a handed-over slot (slot_await_ci with merge_on_green) has merged its PR, move it to merged: it holds no place under any cap and waits only for slot_close, so the tick can verify it and close it. Refused for an awaiting_ci slot that did not hand over (use slot_resume_ci there). A red PR is slot_resume_ci instead: the worker fixes it and hands over again.',
+        inputSchema: { issue, note: z.string().optional().describe('One line: the merge, e.g. "merged #9001".') },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      },
+      guarded((args) => ({ slot: store.slotMerged(role, args.issue, args.note) })),
     )
   }
 
