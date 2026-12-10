@@ -24,7 +24,7 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | Tool | afk | direction (Aquila) | worker |
 |---|---|---|---|
 | `slot_start`, `slot_park`, `slot_close`, `slot_free` | ✓ | | |
-| `slot_unpark`, `slot_resume_ci` | | ✓ | |
+| `slot_unpark`, `slot_resume_ci`, `slot_merged` | | ✓ | |
 | `slot_report`, `slot_await_ci` | | | ✓ (its own slot only) |
 | `status_tick`, `tick_gate` | ✓ | ✓ | |
 | `slot_list`, `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
@@ -45,7 +45,8 @@ slot_start ─▶ running ──slot_park──▶ parked ──slot_unpark─�
                  │
                  ├─ slot_report (worker): attaches complete | needs_owner | failed; the state stays running
                  ├─ slot_await_ci (worker) ─▶ awaiting_ci ──slot_resume_ci (Aquila)──▶ running, or ready when the caps are full
-                 ├─ slot_close (running or ready; needs a "Verified: …" line) ─▶ gone
+                 ├─ slot_await_ci with merge_on_green (worker) ─▶ awaiting_ci, report recorded ──slot_merged (Aquila)──▶ merged
+                 ├─ slot_close (running, ready or merged; needs a "Verified: …" line) ─▶ gone
                  └─ slot_free (any state) ─▶ gone
 ```
 
@@ -94,6 +95,23 @@ refused unless `note` starts with `checks green`; a red resume stays capped. Not
 `slot_park`, `slot_close` and `slot_start` refuse it, `slot_free` clears it, and a `slot_rebuild` keeps it
 awaiting while its worker thread lives (and does not list it in `idle_workers`).
 
+**Merge on green** (deanjstone-hl/argus#249). A worker hands its slot over at PR ready with one call: `slot_await_ci`
+with `merge_on_green: true` and a PR URL as `ref`. That call records the `complete` report and the PR (`report_pr`)
+and sets the field; the slot is `awaiting_ci` like any other and the worker ends its turn. A SHA ref is refused with
+the field set, and so is a thread that does not hold the slot, or a slot that is not running. The field is off for
+every existing row and for every plain await.
+
+A handed-over slot counts against `awaiting_ci_cap` like any awaiting slot, so the cap decides it: past the cap the
+hand-over is refused with the same message, the worker keeps its running slot and waits as before (its fallback).
+
+Aquila (`direction`) then moves it. After the PR merges, `slot_merged` (`issue`, optional `note`) moves it to
+`merged`: it holds no place under any cap, `slot_list` shows it, `slot_close` takes it, and a rebuild keeps it.
+`slot_merged` refuses a slot that did not hand over (use `slot_resume_ci` for those). On red checks Aquila calls
+`slot_resume_ci` as before: the slot returns to `running` (or `ready`) with the field cleared, so the worker fixes
+the PR and hands over again. `slot_close` refuses an awaiting handed-over slot, so it cannot close before the move.
+
+Migration: the field and the `merged` state arrive in one rebuild of `slots` that keeps every row, with the field off.
+
 At most `awaiting_ci_cap` slots wait at once. It is an optional key of the directives record (a
 non-negative integer; **default 3**, `0` turns the state off) and is read from the current record, so
 nothing about a tick changes. `slot_await_ci` past the cap is refused and the worker keeps its running
@@ -114,6 +132,8 @@ line's worker thread), and every thread from `t3_thread_list`. `watch.txt` is ne
 | assigned, no label, the db slot was parked or ready | ready (the question was answered) |
 | assigned, worker thread running or idle | running; an idle worker is listed in `idle_workers` to nudge |
 | assigned, the db slot was awaiting_ci, worker thread running or idle | awaiting_ci, kept; not listed in `idle_workers` |
+| assigned, the db slot was awaiting_ci with merge on green, worker thread gone | awaiting_ci, kept (the PR, not the worker, is what it waits on) |
+| assigned, the db slot was merged, worker thread finished | merged, kept |
 | assigned, worker settled, archived or missing | none: listed in `orphaned` |
 | assigned, no claim line, linked thread or slot | none: listed in `unresolved`, never guessed |
 | closed, or no longer assigned | none |
