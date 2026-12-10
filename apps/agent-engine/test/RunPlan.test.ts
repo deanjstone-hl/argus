@@ -7,7 +7,6 @@ import type { DAGPlan, DAGTask } from '../src/types.js';
 const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
 
 vi.mock('../src/models/ClaudeAdapter.js', () => ({ claudeAdapter: { ask } }));
-vi.mock('../src/utils/notifyBrrr.js', () => ({ notifyBrrr: vi.fn() }));
 vi.mock('../src/models/HaikuAdapter.js', () => ({
   haikuAdapter: { classify: vi.fn(async () => { throw new Error('classify must not be called'); }) },
 }));
