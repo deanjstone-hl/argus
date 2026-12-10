@@ -123,6 +123,25 @@ describe('slot_merged (direction moves a handed-over slot on)', () => {
     expect(((await afk.ok('slot_list', { state: 'merged' })).slots as Slot[]).map((slot) => slot.issue)).toEqual([A])
   })
 
+  it('refuses slot_start on a merged slot, which waits only to be closed', async () => {
+    const { worker, aquila, afk } = await started([A])
+    await handOver(worker, A)
+    await aquila.ok('slot_merged', { issue: A })
+
+    const refused = await afk.call('slot_start', { issue: A, thread_id: 'worker-2' })
+
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toMatch(/merged/)
+    expect(await slotOf(afk, A)).toMatchObject({ state: 'merged', merge_on_green: true, ci_ref: PR })
+  })
+
+  it('counts merged slots in status_read', async () => {
+    const { worker, aquila, afk } = await started([A, B])
+    await handOver(worker, A)
+    await aquila.ok('slot_merged', { issue: A })
+    expect((await afk.ok('status_read')).slots).toMatchObject({ merged: 1, awaiting_ci: 0 })
+  })
+
   it('is a direction tool: the worker and the afk loop cannot call it', async () => {
     const { worker, afk, aquila } = await started([A])
     await handOver(worker, A)
@@ -157,7 +176,7 @@ describe('slot_merged (direction moves a handed-over slot on)', () => {
     await handOver(worker, A)
 
     const resumed = await aquila.ok('slot_resume_ci', { issue: A, note: 'checks red: test' })
-    expect(resumed).toMatchObject({ resumed: true, slot: { state: 'running', merge_on_green: false, ci_ref: null } })
+    expect(resumed).toMatchObject({ resumed: true, slot: { state: 'running', merge_on_green: false, ci_ref: null, report: null } })
 
     const reported = await worker.ok('slot_report', { issue: A, thread_id: 'worker-1', outcome: 'complete', pr: PR })
     expect(reported.slot.report).toMatchObject({ outcome: 'complete', pr: PR })

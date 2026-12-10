@@ -2548,6 +2548,7 @@ export function openStore(options: StoreOptions) {
         const existing = selectSlot.get(issue) as Row | undefined
         const at = now()
         if (existing?.state === 'awaiting_ci') throw new Refused(`${issue} awaits CI: it resumes only after Aquila resumes it (slot_resume_ci)`)
+        if (existing?.state === 'merged') throw new Refused(`${issue} is merged: its PR has merged, so it waits only to be closed (slot_close)`)
         // argus-config#1688: a ready slot that kept its place goes back to running with the same worker, no cap check.
         const keepsPlace = existing?.state === 'ready' && Number(existing.holds_place) === 1 && existing.thread_id === threadId
         if (existing?.state !== 'running' && !keepsPlace) requireRoomForSlot(host, issue, budgetExempt, model, normalizedProvider)
@@ -2558,7 +2559,8 @@ export function openStore(options: StoreOptions) {
           }
           db.prepare(
             `UPDATE slots SET thread_id = ?, state = 'running', host = ?, started_at = ?, updated_at = ?, note = NULL,
-                    budget_exempt = ?, provider = ?, pending_approvals = 0, holds_place = 0, report_outcome = NULL, report_note = NULL, report_pr = NULL, reported_at = NULL
+                    budget_exempt = ?, provider = ?, pending_approvals = 0, holds_place = 0, report_outcome = NULL, report_note = NULL, report_pr = NULL, reported_at = NULL,
+                    merge_on_green = 0, ci_ref = NULL
               WHERE issue = ?`,
           ).run(threadId, host, at, at, budgetExempt ? 1 : 0, normalizedProvider ?? null, issue)
         } else {
@@ -2723,12 +2725,17 @@ export function openStore(options: StoreOptions) {
             : null
         const state = refusal === null ? 'running' : 'ready'
         // A red resume of a handed-over slot clears the flag: the worker fixes the PR and hands over again.
-        db.prepare('UPDATE slots SET state = ?, ci_ref = NULL, note = ?, merge_on_green = 0, updated_at = ? WHERE issue = ?').run(
-          state,
-          note ?? null,
-          now(),
-          issue,
-        )
+        // The report a hand-over recorded goes with it: the worker must report again, and a report left on a running slot
+        // would hide it from ci-watch's worker_idle check.
+        db.prepare(
+          `UPDATE slots SET state = ?, ci_ref = NULL, note = ?, updated_at = ?,
+                  report_outcome = CASE WHEN merge_on_green = 1 THEN NULL ELSE report_outcome END,
+                  report_note    = CASE WHEN merge_on_green = 1 THEN NULL ELSE report_note END,
+                  report_pr      = CASE WHEN merge_on_green = 1 THEN NULL ELSE report_pr END,
+                  reported_at    = CASE WHEN merge_on_green = 1 THEN NULL ELSE reported_at END,
+                  merge_on_green = 0
+            WHERE issue = ?`,
+        ).run(state, note ?? null, now(), issue)
         record(refusal === null ? 'slot_resumed' : 'slot_resume_deferred', role, issue, String(row.thread_id), {
           note: note ?? null,
           ...(reportOnly ? { report_only: true } : {}),
@@ -3220,6 +3227,7 @@ export function openStore(options: StoreOptions) {
         ready: counts.ready ?? 0,
         holding: Number((countHolding.get() as Row).n),
         awaiting_ci: counts.awaiting_ci ?? 0,
+        merged: counts.merged ?? 0,
         awaiting_ci_cap: awaitingCiCap(),
         pending_approvals,
         budget_exempt_running: budgetExemptRunning(),
