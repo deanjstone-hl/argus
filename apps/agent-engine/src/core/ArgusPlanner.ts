@@ -1,5 +1,4 @@
 import { DAGTask, DAGPlan, TaskResult } from '../types.js';
-import { notifyBrrr } from '../utils/notifyBrrr.js';
 
 // Resolves `$task_<id>` references against the outputs completed so far.
 export type ReferenceResolver = (args: Record<string, unknown>) => Record<string, unknown>;
@@ -70,11 +69,9 @@ class ArgusPlanner {
           );
           completed.set(task.id, output);
           task.status = 'completed';
-          notifyBrrr(`Task completed: ${task.id}`, 'passive');
           return output;
         } catch (err) {
           task.status = 'failed';
-          notifyBrrr(`Task failed: ${task.id} — ${(err as Error).message}`, 'active');
           throw err;
         }
       })();
@@ -129,7 +126,6 @@ class ArgusPlanner {
           outputs.set(task.id, output);
           task.status = 'completed';
           results[task.id] = { status: 'completed', output };
-          notifyBrrr(`Task completed: ${task.id}`, 'passive');
           return true;
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
@@ -137,7 +133,6 @@ class ArgusPlanner {
           results[task.id] = err instanceof TaskFailure && err.output !== undefined
             ? { status: 'failed', output: err.output, error: message }
             : { status: 'failed', error: message };
-          notifyBrrr(`Task failed: ${task.id} — ${message}`, 'active');
           return false;
         }
       })();
