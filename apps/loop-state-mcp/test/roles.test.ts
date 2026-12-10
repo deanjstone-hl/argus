@@ -46,6 +46,7 @@ describe('caller role', () => {
       'owner_thread_set',
       'owner_turn',
       'slot_list',
+      'slot_merged',
       'slot_rebuild',
       'slot_resume_ci',
       'slot_unpark',

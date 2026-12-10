@@ -35,6 +35,8 @@ export interface World {
 export interface SlotView {
   state: SlotState
   thread_id: string
+  /** Merge on green: a handed-over slot waits on its PR, not on its worker, so a finished worker keeps it. */
+  merge_on_green?: boolean
 }
 
 export interface RebuildChange {
@@ -76,13 +78,16 @@ export function planRebuild(current: (SlotView & { issue: string })[], world: Wo
       plan.unresolved.push({ issue: issue.issue, reason: 'no worker thread is tied to it: no claim line, T3 thread or slot' })
       return null
     }
+    const slot = held.get(issue.issue)
+    // Merge on green: a merged slot waits only for Aquila's close, and a handed-over one waits on its PR, so
+    // neither is parked, ready-ised or orphaned when its worker's turn has ended.
+    if (slot?.state === 'merged' && slot.thread_id === worker) return { state: 'merged', thread_id: worker }
     if (issue.needs_owner) return { state: 'parked', thread_id: worker }
 
-    const slot = held.get(issue.issue)
     if (slot?.state === 'awaiting_ci' && slot.thread_id === worker) {
       // argus-config#1169: an awaiting worker is idle by design. It stays awaiting while its thread lives,
       // and is not nudged; a gone worker falls through to orphaned.
-      if (isAlive(threads.get(worker)?.state)) return { state: 'awaiting_ci', thread_id: worker }
+      if (isAlive(threads.get(worker)?.state) || slot.merge_on_green === true) return { state: 'awaiting_ci', thread_id: worker }
     } else if (slot && slot.state !== 'running' && slot.thread_id === worker) {
       // The question was answered (needs:owner is gone): un-parked work waits for a free slot.
       return { state: 'ready', thread_id: worker }

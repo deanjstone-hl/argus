@@ -80,8 +80,10 @@ describe('schema migrations', { timeout: MIGRATION_TEST_TIMEOUT_MS }, () => {
   it('drops the claim table the retired push tool wrote', async () => {
     const path = tempDbPath()
     const before = new DatabaseSync(path)
-    for (const step of MIGRATIONS.slice(0, MIGRATIONS.length - 1)) before.exec(step as string)
-    before.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+    // Stop just before the drop itself: later migrations must not change what this test covers.
+    const dropStep = MIGRATIONS.findIndex((step) => step.includes('DROP TABLE IF EXISTS ledger_notified'))
+    for (const step of MIGRATIONS.slice(0, dropStep)) before.exec(step as string)
+    before.exec(`PRAGMA user_version = ${dropStep}`)
     before.prepare("INSERT INTO ledger_notified (class, item, notified_at) VALUES ('needs_owner', 'deanjstone/argus#682', 1)").run()
     before.close()
 
