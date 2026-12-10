@@ -42,7 +42,6 @@ describe('caller role', () => {
       'lease_reclaim',
       'lease_release',
       'ledger_read',
-      'notify_claim',
       'outage_observe',
       'owner_thread_set',
       'owner_turn',

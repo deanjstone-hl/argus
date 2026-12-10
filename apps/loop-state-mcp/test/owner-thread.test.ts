@@ -179,7 +179,6 @@ describe('every other loop-state write from the owner thread is refused, naming 
     ['child_start', { thread_id: 'child-1', purpose: 'x' }],
     ['child_close', { thread_id: 'child-1', outcome: 'done' }],
     ['away_note', { text: 'x' }],
-    ['notify_claim', { class: 'stall', items: ['x'] }],
     ['outage_observe', { stalled: false }],
   ]
 

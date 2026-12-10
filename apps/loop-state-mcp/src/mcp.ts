@@ -6,7 +6,6 @@ import type { Role } from './roles.js'
 import {
   CHILD_OUTCOMES,
   HOSTS,
-  NOTIFY_CLASSES,
   PRESSURE_LEVELS,
   REPORT_OUTCOMES,
   Refused,
@@ -171,7 +170,6 @@ export const SELF_THREAD_ARG = {
   owner_turn: 'caller_thread_id',
   owner_thread_set: 'caller_thread_id',
   away_note: null,
-  notify_claim: null,
   outage_observe: null,
   ledger_read: null,
   directives_read: null,
@@ -657,23 +655,6 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       guarded((args) => store.awayNote(role, args)),
-    )
-  }
-
-  if (offered('notify_claim')) {
-    server.registerTool(
-      'notify_claim',
-      {
-        title: 'Claim a notification',
-        description:
-          'Before a brrr push: pass every item that qualifies for the class now. Returns the ones never notified (recorded as notified) and whether to push. Send one push batching them. A class gets one push per tick; later new items come back as deferred and wait for the next tick.',
-        inputSchema: {
-          class: z.enum(NOTIFY_CLASSES),
-          items: z.array(z.string()).describe('Item ids: owner/repo#number for needs_owner, a stable id per window for window.'),
-        },
-        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
-      },
-      guarded((args) => store.notifyClaim(role, args)),
     )
   }
 

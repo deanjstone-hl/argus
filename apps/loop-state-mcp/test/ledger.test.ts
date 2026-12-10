@@ -1,11 +1,10 @@
 import { describe, expect, it } from 'vitest'
 
-import { AFK_THREAD, AQUILA_THREAD, MINUTE, text, world } from './helpers.js'
+import { AFK_THREAD, MINUTE, text, world } from './helpers.js'
 
-const aquilaTick = { thread_id: AQUILA_THREAD, directives_version: 'v1', needs_owner: [] as string[] }
 const afkTick = { thread_id: AFK_THREAD, directives_version: 'v1', needs_owner: [] as string[] }
 
-const LEDGER_TOOLS = ['child_close', 'child_start', 'ledger_read', 'notify_claim', 'outage_observe', 'owner_turn', 'away_note']
+const LEDGER_TOOLS = ['child_close', 'child_start', 'ledger_read', 'outage_observe', 'owner_turn', 'away_note']
 
 describe("Aquila's ledger", () => {
   it('is written and read by Aquila alone', async () => {
@@ -88,33 +87,6 @@ describe("Aquila's ledger", () => {
     expect((await aquila.call('away_note', { text: ' ' })).isError).toBe(true)
   })
 
-  it('notifies each item once, with at most one push per class per tick', async () => {
-    const { as } = world()
-    const aquila = await as('direction')
-    const queue = ['deanjstone/argus#682', 'deanjstone/argus#687']
-    await aquila.ok('status_tick', aquilaTick)
-
-    expect(await aquila.ok('notify_claim', { class: 'needs_owner', items: queue })).toEqual({ push: true, items: queue, deferred: [] })
-    // A second push of the same class in the same tick waits for the next tick, unrecorded.
-    expect(await aquila.ok('notify_claim', { class: 'needs_owner', items: [...queue, 'deanjstone/argus#688'] })).toEqual({
-      push: false,
-      items: [],
-      deferred: ['deanjstone/argus#688'],
-    })
-    // Another class has its own push this tick.
-    expect((await aquila.ok('notify_claim', { class: 'window', items: ['window-85:2026-10-18T05'] })).push).toBe(true)
-
-    await aquila.ok('status_tick', aquilaTick)
-    expect(await aquila.ok('notify_claim', { class: 'needs_owner', items: [...queue, 'deanjstone/argus#688'] })).toEqual({
-      push: true,
-      items: ['deanjstone/argus#688'],
-      deferred: [],
-    })
-    await aquila.ok('status_tick', aquilaTick)
-    expect(await aquila.ok('notify_claim', { class: 'needs_owner', items: queue })).toEqual({ push: false, items: [], deferred: [] })
-    expect((await aquila.call('notify_claim', { class: 'needs_owner', items: ['  '] })).isError).toBe(true)
-  })
-
   it('notifies a stall once per outage, and once on recovery', async () => {
     const { as, clock } = world()
     const aquila = await as('direction')
@@ -147,7 +119,6 @@ describe("Aquila's ledger", () => {
     await afk.ok('status_tick', afkTick)
     await aquila.ok('child_start', { thread_id: 'child-1', purpose: 'research' })
     await aquila.ok('owner_turn')
-    await aquila.ok('notify_claim', { class: 'needs_owner', items: ['deanjstone/argus#682'] })
     await aquila.ok('outage_observe', { stalled: true, reason: 'AFK loop missed 2 ticks' })
     expect((await afk.ok('tick_gate', afkTick)).changed).toBe(false)
 
@@ -156,6 +127,5 @@ describe("Aquila's ledger", () => {
     const ledger = await again.ok('ledger_read')
     expect(ledger.children).toHaveLength(1)
     expect(ledger.outage).not.toBeNull()
-    expect((await again.ok('notify_claim', { class: 'needs_owner', items: ['deanjstone/argus#682'] })).items).toEqual([])
   })
 })

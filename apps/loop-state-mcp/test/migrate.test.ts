@@ -76,4 +76,19 @@ describe('schema migrations', { timeout: MIGRATION_TEST_TIMEOUT_MS }, () => {
     await aquila.ok('lease_move', { role: 'afk', to_thread_id: AFK_THREAD, host: 'wsl2' })
     expect((await aquila.ok('lease_read')).leases.afk.primary_host).toBe('wsl2')
   })
+
+  it('drops the claim table the retired push tool wrote', async () => {
+    const path = tempDbPath()
+    const before = new DatabaseSync(path)
+    for (const step of MIGRATIONS.slice(0, MIGRATIONS.length - 1)) before.exec(step as string)
+    before.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+    before.prepare("INSERT INTO ledger_notified (class, item, notified_at) VALUES ('needs_owner', 'deanjstone/argus#682', 1)").run()
+    before.close()
+
+    world({ path, leases: {} })
+
+    const upgraded = new DatabaseSync(path)
+    expect(upgraded.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'ledger_notified'").get()).toBeUndefined()
+    upgraded.close()
+  })
 })
