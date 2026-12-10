@@ -82,7 +82,6 @@ describe('POST /wake/check: noise events are never the only reason', () => {
   it.each([
     ['owner_turn', async (aquila: any) => aquila.ok('owner_turn', { caller_thread_id: AQUILA_THREAD })],
     ['away_noted', async (aquila: any) => aquila.ok('away_note', { text: 'launched child-1' })],
-    ['notified', async (aquila: any) => aquila.ok('notify_claim', { class: 'needs_owner', items: ['deanjstone/argus#1'] })],
     ['child_started', async (aquila: any) => aquila.ok('child_start', { thread_id: 'child-1', purpose: 'research' })],
     [
       'child_closed',

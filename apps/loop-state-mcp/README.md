@@ -34,7 +34,7 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | `directives_set` | | ✓ (the `direction` lease holder, or the registered owner chat within 30 minutes of its own `owner_turn`) | |
 | `lease_move`, `lease_release` | | ✓ | |
 | `owner_thread_set` | | ✓ (the `direction` lease holder with the owner present, or the host's registered owner chat within 30 minutes of its own `owner_turn`) | |
-| `child_start`, `child_close`, `owner_turn`, `away_note`, `notify_claim`, `outage_observe`, `ledger_read` | | ✓ | |
+| `child_start`, `child_close`, `owner_turn`, `away_note`, `outage_observe`, `ledger_read` | | ✓ | |
 
 ## Slots
 
@@ -495,7 +495,7 @@ registers a successor.
   thread's path is as it was.
 - Every other write from the owner thread (all but `owner_turn`, `directives_set` and, for its own host, `owner_thread_set`) is refused, naming the holder, with a `lease_conflict` event
   (`detail.reason: owner_thread_write`) for the holder's next gate: `tick_gate`, `status_tick`, `slot_*`,
-  `lease_*`, `child_*`, `away_note`, `notify_claim` and `outage_observe`. The server tells the
+  `lease_*`, `child_*`, `away_note` and `outage_observe`. The server tells the
   owner thread by the `X-T3-Thread-Id` header and by any `thread_id` or `caller_thread_id` the call names, so a
   session with no header is caught only by a name. Reads stay open.
 - The registration lives in its own table (a schema version adds the `owner_threads` table; argus#70 adds its `last_turn_at` column), not on the lease row, so
@@ -531,7 +531,7 @@ with its own value.
   `LOOP_STATE_REQUIRE_THREAD_HEADER=1` refuses those calls; turn it on only once the helper is promoted
   everywhere and the journal shows no legitimate caller without it.
 - Not covered: the tools that carry no caller id at all (`lease_move`, `lease_release`,
-  `lease_failover`, `lease_reclaim`, `child_*`, `away_note`, `notify_claim`, `outage_observe`). They
+  `lease_failover`, `lease_reclaim`, `child_*`, `away_note`, `outage_observe`). They
   name other threads, not the caller, so there is nothing to check the header against yet. The one thing the header does check on
   them is a registered owner thread (see "The owner chat of a split tick" above, argus#54): that session is refused on all of them.
 
@@ -696,7 +696,7 @@ check only: `tick_gate` still reports everything it always did.
   (load, memory pressure, disk, the quiet window) without a model; `false` means a slot could
   not start now, so neither `free_slot` row wakes. Left out reads as `true`, so an older
   client behaves as before. Accepted and ignored on a `direction` check. A non-boolean is a 400.
-- **Noise is never the only reason.** `owner_turn`, `away_noted`, `notified`, `promoted`, `child_started`
+- **Noise is never the only reason.** `owner_turn`, `away_noted`, `promoted`, `child_started`
   and `child_closed` are Aquila's own ledger writes. They are left out of `changed:<reasons>`;
   when nothing else changed the check is quiet and the client's quiet tick moves the event
   cursor past them. A real reason next to them still wakes and names only itself. Outage edges,
@@ -790,10 +790,6 @@ Only the `direction` role can read or write it, and its writes never wake the AF
   switches to away at once.
 - **Since you left:** `away_note` appends a line while the owner is away. The next
   `owner_turn` returns the pending lines once and marks them handed over.
-- **Notified items:** `notify_claim` takes a class (`needs_owner`, `stall`, `window`) and every
-  item that qualifies now, returns the ones never notified, and records them, so each item
-  pushes once. A class gets one push per tick (since Aquila's last recorded tick); later new
-  items in the same tick come back as `deferred`, unrecorded.
 - **Stall outages:** `outage_observe` takes whether the AFK loop is stalled now. It returns
   `notify: "outage"` when an outage opens, `"recovery"` when it closes, and null otherwise, so
   a stall pushes once per outage plus once on recovery.
@@ -816,7 +812,8 @@ LOOP_STATE_TOKENS='afk=…,direction=…,worker=…' node apps/loop-state-mcp/di
 
 `GET /healthz` is open. `/mcp` is Streamable HTTP, stateless, behind the bearer token.
 The db runs in WAL mode; schema versions live in `PRAGMA user_version`, and a later version
-is appended to `MIGRATIONS` in `src/store.ts`, never edited in place.
+is appended to `MIGRATIONS` in `src/store.ts`, never edited in place. Version 23 drops the
+`ledger_notified` table the retired push tool kept (argus#94).
 
 ## Test
 

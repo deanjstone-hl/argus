@@ -31,12 +31,12 @@ export const WAKE_ACK_MS = 10 * 60_000
 export const HEARTBEAT_MS = 4 * 60 * 60_000
 /**
  * argus#1167: change kinds that are never the only reason POST /wake/check wakes a thread. They are
- * Aquila's own ledger writes (an owner turn, an away note, a push, a child's start or close): nothing in
+ * Aquila's own ledger writes (an owner turn, an away note, a child's start or close): nothing in
  * them is left for a model tick to do. Next to a real reason they are left out of its name; tick_gate
  * still reports them.
  */
 const isWakeNoise = (reason: string) =>
-  reason === 'owner_turn' || reason === 'owner_thread_set' || reason === 'away_noted' || reason === 'notified' || reason === 'promoted' || reason.startsWith('child_')
+  reason === 'owner_turn' || reason === 'owner_thread_set' || reason === 'away_noted' || reason === 'promoted' || reason.startsWith('child_')
 
 /**
  * argus#1167: a pressure level that differs from the last recorded tick wakes POST /wake/check only once
@@ -79,7 +79,6 @@ export const TOOL_ROLES = {
   owner_turn: ['direction'],
   owner_thread_set: ['direction'],
   away_note: ['direction'],
-  notify_claim: ['direction'],
   outage_observe: ['direction'],
   ledger_read: ['direction'],
   directives_read: ['afk', 'direction'],
@@ -110,10 +109,6 @@ export type TickingRole = Exclude<Role, 'worker'>
 
 export const CHILD_OUTCOMES = ['done', 'failed', 'abandoned'] as const
 export type ChildOutcome = (typeof CHILD_OUTCOMES)[number]
-
-/** Aquila's brrr notification classes (#660): new needs:owner items, the AFK loop stalling, window ≥85%. */
-export const NOTIFY_CLASSES = ['needs_owner', 'stall', 'window'] as const
-export type NotifyClass = (typeof NOTIFY_CLASSES)[number]
 
 /** Presence = an owner turn in the direction thread within the last 30 minutes (#660). */
 export const PRESENCE_MS = 30 * 60_000
@@ -714,6 +709,10 @@ export const MIGRATIONS = [
   ALTER TABLE loop_status ADD COLUMN status_card_recorded_at INTEGER;
   ALTER TABLE provider_readings ADD COLUMN window_used_percent REAL;
   ALTER TABLE provider_readings ADD COLUMN window_resets_at INTEGER;
+  `,
+  // argus#94: the claim table the retired push tool wrote is dropped with it.
+  `
+  DROP TABLE IF EXISTS ledger_notified;
   `,
 ]
 
@@ -2093,13 +2092,6 @@ export function openStore(options: StoreOptions) {
   const selectOwner = db.prepare('SELECT * FROM ledger_owner WHERE id = 1')
   const selectPendingNotes = db.prepare('SELECT * FROM ledger_away_notes WHERE presented_at IS NULL ORDER BY id')
   const selectOpenOutage = db.prepare('SELECT * FROM ledger_outages WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1')
-  const selectNotified = db.prepare('SELECT 1 FROM ledger_notified WHERE class = ? AND item = ?')
-  // A push this tick = a `notified` event of the class after Aquila's last recorded tick.
-  const selectPushThisTick = db.prepare(`
-    SELECT 1 FROM events
-     WHERE kind = 'notified' AND json_extract(detail, '$.class') = ?
-       AND id > COALESCE((SELECT event_cursor FROM loop_status WHERE role = 'direction'), 0)
-     LIMIT 1`)
 
   function ownerPresence(): OwnerPresence {
     const row = selectOwner.get() as Row | undefined
@@ -3417,26 +3409,6 @@ export function openStore(options: StoreOptions) {
         db.prepare('INSERT INTO ledger_away_notes (at, text, issue) VALUES (?, ?, ?)').run(now(), input.text, input.issue ?? null)
         recordLedger('away_noted', null, { issue: input.issue ?? null })
         return { note: { at: iso(now()), text: input.text, issue: input.issue ?? null } }
-      })
-    },
-
-    /**
-     * Once-only notifications: returns the items not yet notified for a class and records them,
-     * so Aquila sends one push batching them. A class gets at most one push per tick: a second
-     * claim before Aquila's next recorded tick returns its new items as deferred, unrecorded.
-     */
-    notifyClaim(role: Role, input: { class: NotifyClass; items: string[] }): { push: boolean; items: string[]; deferred: string[] } {
-      permit(role, 'notify_claim')
-      if (!(NOTIFY_CLASSES as readonly string[]).includes(input.class)) throw new Refused(`unknown notification class "${input.class}"`)
-      const items = [...new Set(input.items.map((item) => requireText(item, 'item').trim()))]
-      return write(() => {
-        const fresh = items.filter((item) => !selectNotified.get(input.class, item))
-        if (fresh.length === 0) return { push: false, items: [], deferred: [] }
-        if (selectPushThisTick.get(input.class)) return { push: false, items: [], deferred: fresh }
-        const insert = db.prepare('INSERT INTO ledger_notified (class, item, notified_at) VALUES (?, ?, ?)')
-        for (const item of fresh) insert.run(input.class, item, now())
-        recordLedger('notified', null, { class: input.class, items: fresh })
-        return { push: true, items: fresh, deferred: [] }
       })
     },
 
