@@ -18,7 +18,7 @@ import {
 const INSTRUCTIONS = `The loop-state db shared by the AFK backlog loop and Aquila: slots, loop status, the quiet-tick gate, leases and Aquila's ledger.
 Your role comes from the token in your MCP config, and you see only the tools your role may call.
 Each orchestrator role (afk, direction) has one lease; only the holding thread's ticks count. A homelab standby takes a lease only while its WSL2 holder is stalled (lease_failover), and the primary takes it back (lease_reclaim).
-A slot is one issue a worker thread is on: running, parked (waiting on the owner's needs:owner answer), ready (un-parked, waiting for a free slot) awaiting_ci (its PR's checks are running; it counts toward no cap), or merged (a handed-over PR has merged; it counts toward no cap and waits only to be closed).
+A slot is one issue a worker thread is on: running, parked (waiting on the owner's needs:owner answer), ready (un-parked, waiting for a free slot), awaiting_ci (its PR's checks are running; it counts toward no cap), or merged (a handed-over PR has merged; it counts toward no cap and waits only to be closed).
 Results are JSON. Times are ISO 8601 UTC. An issue is named owner/repo#number.`
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })

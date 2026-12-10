@@ -83,6 +83,7 @@ describe('loop status', () => {
       ready: 1,
       holding: 0,
       awaiting_ci: 0,
+      merged: 0,
       awaiting_ci_cap: 3,
       pending_approvals: {},
       budget_exempt_running: 0,
