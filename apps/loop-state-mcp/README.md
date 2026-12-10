@@ -115,7 +115,7 @@ Migration: the field and the `merged` state arrive in one rebuild of `slots` tha
 At most `awaiting_ci_cap` slots wait at once. It is an optional key of the directives record (a
 non-negative integer; **default 3**, `0` turns the state off) and is read from the current record, so
 nothing about a tick changes. `slot_await_ci` past the cap is refused and the worker keeps its running
-slot, waiting as it did before. `status_read` `slots` returns `awaiting_ci` (the count) and
+slot, waiting as it did before. `status_read` `slots` returns `awaiting_ci` (the count), `merged` (the count) and
 `awaiting_ci_cap`; `slot_list` takes `state: "awaiting_ci"` and shows the `ci_ref` on each slot.
 `slot_awaiting_ci`, `slot_resumed` and `slot_resume_deferred` are loop events. `/wake/check` does not
 read GitHub, so it does not wake Aquila when a waiting slot's checks finish: Aquila's own tick does.
