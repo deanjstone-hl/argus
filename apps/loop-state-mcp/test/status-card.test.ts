@@ -101,7 +101,6 @@ describe('status_card: write, read back, and persistence', () => {
     })
     const firstRecordedAt = clock.iso()
 
-    // Quiet tick via tick_gate omitting status_card keeps the last card figures intact.
     clock.advance(5 * MINUTE)
     const quiet = await afk.ok('tick_gate', { ...base, window_used_percent: 20 })
     expect(quiet).toMatchObject({ changed: false, recorded: true })
@@ -113,7 +112,6 @@ describe('status_card: write, read back, and persistence', () => {
       age_seconds: 5 * 60,
     })
 
-    // Quiet tick via tick_gate supplying fresh status_card updates it without waking.
     clock.advance(5 * MINUTE)
     const updatedAt = clock.iso()
     const quietUpdate = await afk.ok('tick_gate', {
@@ -133,7 +131,6 @@ describe('status_card: write, read back, and persistence', () => {
       age_seconds: 0,
     })
 
-    // POST /wake/check supplying status_card and per-provider window usage records both on a quiet tick.
     clock.advance(5 * MINUTE)
     const wakeAt = clock.iso()
     const res = await post(
@@ -222,7 +219,6 @@ describe('status_card and per-provider usage validation', () => {
       expect(text(res)).toMatch(/context/i)
     }
 
-    // Strict schema also rejects top-level context_size on status_card.
     const topLevel = await afk.call('status_tick', {
       ...base,
       status_card: { figures: { w1_open: 3 }, context_size: 48 },
@@ -255,7 +251,6 @@ describe('status_card and per-provider usage validation', () => {
       expect(res.isError, JSON.stringify(badProvider)).toBe(true)
     }
 
-    // Contradicting claude window_used_percent against top-level window_used_percent is refused.
     const contradiction = await afk.call('status_tick', {
       ...base,
       window_used_percent: 40,

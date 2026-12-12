@@ -60,7 +60,6 @@ describe('the ladder while ignore_weekly_budget is live', () => {
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [entry(true)]).then((r) => expect(r.isError).toBeFalsy())
 
-    // A tick that still sends the weekly figures (pace 1.3: no_new_slots on its own).
     await w.afk.ok('status_tick', w.tick(1.3, { slot_cap: 2 }))
     const { pressure } = await w.afk.ok('status_read')
     expect(pressure).toMatchObject({

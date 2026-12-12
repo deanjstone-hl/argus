@@ -175,7 +175,6 @@ describe('lease_reclaim by host', () => {
 
   it('stops the reclaimed new thread being woken as a stranger, and wakes the new host thread to reclaim', async () => {
     const { post, afk } = await wslHeldByHomelab()
-    // A new WSL thread is not the recorded primary id yet, so it is not_holder until it reclaims.
     const body = { role: 'afk', host: 'wsl2', thread_id: WSL_AFK_NEXT, directives_version: 'v1', needs_owner: [], window_used_percent: 20, takeable: 0 }
     expect((await post('/wake/check', body, TOKENS.afk)).body).toMatchObject({ wake: false, reason: 'not_holder' })
     await afk.ok('lease_reclaim', { role: 'afk', to_thread_id: WSL_AFK_NEXT, from_thread_id: HOMELAB_AFK, host: 'wsl2' })

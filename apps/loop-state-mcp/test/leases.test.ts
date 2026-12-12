@@ -90,16 +90,13 @@ describe('leases', () => {
     const aquila = await as('direction')
     await afk.ok('status_tick', tick(AFK_THREAD))
 
-    // The successor booting before the lease moves is a non-holder: its tick does nothing.
     expect((await afk.ok('status_tick', tick(SUCCESSOR))).recorded).toBe(false)
 
-    // The move names the retiring holder and confirms its schedule_task is already deleted.
     const early = await aquila.call('lease_move', { role: 'afk', to_thread_id: SUCCESSOR, from_thread_id: AFK_THREAD })
     expect(early.isError).toBe(true)
     expect(text(early)).toMatch(/schedule_task/)
     await aquila.ok('lease_move', { role: 'afk', to_thread_id: SUCCESSOR, from_thread_id: AFK_THREAD, old_schedule_task_deleted: true })
 
-    // A last tick from the retiring thread, already in flight, does nothing.
     expect((await afk.ok('status_tick', tick(AFK_THREAD))).recorded).toBe(false)
     expect(await afk.ok('tick_gate', tick(SUCCESSOR))).toMatchObject({ holds_lease: true, changed: true })
     expect(await afk.ok('status_tick', tick(SUCCESSOR))).toMatchObject({ recorded: true, holds_lease: true, thread_id: SUCCESSOR })
@@ -223,14 +220,12 @@ describe('one thread holding both leases', () => {
     await tickBoth()
     clock.advance(70 * MINUTE)
 
-    // The afk token moves only the afk lease, and the direction token may move either.
     expect((await afk.call('lease_failover', { role: 'direction', to_thread_id: STANDBY, from_thread_id: MERGED })).isError).toBe(true)
     expect((await afk.ok('lease_failover', { role: 'afk', to_thread_id: STANDBY, from_thread_id: MERGED })).lease).toMatchObject({
       thread_id: STANDBY,
       primary_thread_id: MERGED,
     })
 
-    // Mid-way: the standby holds afk only. Its direction tick does nothing, and the primary's afk tick does nothing.
     expect(await afk.ok('status_tick', tick(STANDBY))).toMatchObject({ recorded: true, holds_lease: true })
     expect(await aquila.ok('status_tick', tick(STANDBY))).toMatchObject({ recorded: false, holds_lease: false, lease_holder: MERGED })
     expect(await afk.ok('status_tick', tick(MERGED))).toMatchObject({ recorded: false, holds_lease: false, lease_holder: STANDBY })
@@ -374,7 +369,6 @@ describe('one thread holding both leases', () => {
 
       for (const role of ROLES) expect((await wake(role, MERGED)).body).toEqual({ wake: true, reason: 'reclaim', recorded: false })
       await afk.ok('lease_reclaim', { role: 'afk', to_thread_id: MERGED, from_thread_id: STANDBY })
-      // Holding afk again, the primary's check is an ordinary one; direction is still the standby's, so it still reclaims.
       expect((await wake('afk', MERGED)).body).toMatchObject({ wake: false })
       expect((await wake('direction', MERGED)).body).toEqual({ wake: true, reason: 'reclaim', recorded: false })
     })

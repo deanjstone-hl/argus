@@ -38,7 +38,6 @@ describe('per-provider readings: storage, age and validation', () => {
     const recordedAt = clock.iso()
 
     clock.advance(15 * MINUTE)
-    // Next tick updates claude only; codex reading holds until its reset with updated age.
     await afk.ok('status_tick', {
       ...base,
       slot_cap: 2,
@@ -130,7 +129,6 @@ describe('provider drop-out rules (Decision 11)', () => {
   it('drops a provider out when under 10% left, even when pace is under 1.25', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
-    // 2h before reset: 91% used is pace ~0.92 (calm), but only 9% left (< 10%).
     const nearReset = new Date(clock.now() + 2 * HOUR).toISOString()
     await afk.ok('status_tick', {
       ...base,
@@ -199,7 +197,6 @@ describe('return after reset and probe-once (Decision 13)', () => {
       needs_probe: false,
     })
 
-    // Advance past codex's reset: it returns to routing, needing a single probe job.
     clock.advance(2 * HOUR)
     expect((await afk.ok('status_read')).pressure.providers.codex).toMatchObject({
       in_routing: true,
@@ -208,13 +205,11 @@ describe('return after reset and probe-once (Decision 13)', () => {
       rung: 'normal',
     })
 
-    // First probe job succeeds; second concurrent job on codex is refused until a fresh reading arrives.
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
     const second = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })
     expect(second.isError).toBe(true)
     expect(second.content[0]?.text).toMatch(/probe|fresh reading/i)
 
-    // Once a fresh reading is recorded, needs_probe clears and a second codex slot is allowed.
     const nextReset = new Date(clock.now() + WEEK - HOUR).toISOString()
     await afk.ok('status_tick', {
       ...base,
@@ -232,13 +227,11 @@ describe('return after reset and probe-once (Decision 13)', () => {
     const afk = await as('afk')
     await afk.ok('status_tick', { ...base, slot_cap: 3 })
 
-    // No reading for antigravity: 1 probe slot allowed, second refused.
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'antigravity' })).isError).toBeFalsy()
     const secondAg = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'antigravity' })
     expect(secondAg.isError).toBe(true)
     expect(secondAg.content[0]?.text).toMatch(/probe|fresh reading/i)
 
-    // Claude with no reading keeps today's behaviour: multiple claude slots allowed up to cap.
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#3', thread_id: 'w3', provider: 'claude' })).isError).toBeFalsy()
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#4', thread_id: 'w4', provider: 'claude' })).isError).toBeFalsy()
   })
@@ -283,7 +276,6 @@ describe('budget rung follows the worst provider still in routing (Decision 11)'
     expect(pressure.level).toBe('normal')
     expect(pressure.effective_slot_cap).toBe(2)
 
-    // Codex keeps taking workers while Claude is refused.
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })).isError).toBe(true)
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
   })
@@ -354,7 +346,6 @@ describe('Claude full stop stops everything (Decision 11)', () => {
   it('stops all providers when Claude 5-hour window hits gate_only (>= 95%), while window no_new_slots (86%) still allows Codex', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
-    // Window 86% (hot, not full stop): Claude drops out, Codex keeps taking workers.
     await afk.ok('status_tick', {
       ...base,
       slot_cap: 2,
@@ -368,7 +359,6 @@ describe('Claude full stop stops everything (Decision 11)', () => {
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })).isError).toBe(true)
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
 
-    // Window 95% (full stop): stops everything, including Codex.
     await afk.ok('status_tick', {
       ...base,
       slot_cap: 2,
@@ -412,7 +402,6 @@ describe('POST /wake/check and schema migration with provider readings', { timeo
     expect(wakeable.status).toBe(200)
     expect(wakeable.body).toMatchObject({ wake: true, reason: 'free_slot' })
 
-    // Claude full stop -> quiet, no free_slot wake.
     await afk.ok('status_tick', {
       ...base,
       slot_cap: 2,

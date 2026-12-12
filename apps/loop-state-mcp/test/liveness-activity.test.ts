@@ -40,14 +40,12 @@ describe('liveness counts a holder that is working, not only one that ticks', ()
   it('the 17 Nov outage: an owner conversation for over an hour with no tick is not a failover', async () => {
     const { aquila, clock, wake, standbyCheck } = await ticked()
 
-    // 05:07 last tick. At 05:35 a wake goes out and its tick prompt queues behind the owner's conversation.
     clock.advance(28 * MINUTE)
     expect((await wake(check('direction', AQUILA_THREAD, { directives_version: 'v2' }))).body).toMatchObject({ wake: true })
     for (let turn = 0; turn < 8; turn++) {
       clock.advance(8 * MINUTE)
       await aquila.ok('owner_turn', { caller_thread_id: AQUILA_THREAD })
     }
-    // 06:22: 93 min after the tick, the wake unanswered for 57 min.
     clock.advance(2 * MINUTE)
 
     expect((await standbyCheck('direction')).body).toEqual({ wake: false, reason: 'primary_alive', recorded: false })
@@ -78,7 +76,6 @@ describe('liveness counts a holder that is working, not only one that ticks', ()
     await aquila.ok('owner_turn', { caller_thread_id: AQUILA_THREAD })
     clock.advance(28 * MINUTE)
     await aquila.ok('directives_set', { record: MINIMAL, reason: 'test', expected_version: 0, caller_thread_id: AQUILA_THREAD })
-    // 80 min on: 70 since the owner turn and the tick would be stalled, 42 since the directives write is not.
     clock.advance(42 * MINUTE)
     expect((await standbyCheck('direction')).body).toEqual({ wake: false, reason: 'primary_alive', recorded: false })
   })

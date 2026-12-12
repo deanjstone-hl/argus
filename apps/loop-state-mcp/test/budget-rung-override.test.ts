@@ -212,7 +212,6 @@ describe('where the override stops', () => {
     await w.afk.ok('status_tick', w.tick(NO_NEW_SLOTS, { slot_cap: 4 }))
     expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1' })).isError).toBeFalsy()
 
-    // 72% used is pace 1.44: still no_new_slots on its own, but at or past the 70% ceiling.
     await w.afk.ok('status_tick', w.tick(1.44, { slot_cap: 4 }))
     expect((await w.afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'no_new_slots', effective_slot_cap: 0, budget_override_active: false })
     const refused = await w.afk.call('slot_start', { issue: B, thread_id: 'w2' })

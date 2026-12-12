@@ -36,7 +36,6 @@ describe('release by projection: the arithmetic', () => {
 })
 
 describe('release by projection: the rung', () => {
-  // Pace 1.3 is used 65 at half the week, so a baseline of 65 - b gives a burn of b a day: it ends at 65 + 3.5 b.
   it.each([
     ['pace 1.3 with a burn of 5 (ends at 82.5) releases no_new_slots', 1.3, 5, 'normal', true],
     ['pace 1.3 with a burn of 7.9 (ends at 92.65) holds no_new_slots', 1.3, 7.9, 'no_new_slots', false],
@@ -82,21 +81,17 @@ describe('release by projection: hysteresis', () => {
   // The baseline is fixed at 60, so a higher used share raises the burn and the projection together.
   it('once released, stays released while the projection is inside the 3-point band, and re-engages past it', async () => {
     const { afk, tick } = await ladderWorld({}, 60)
-    // used 65 (pace 1.3), burn 5: ends at 82.5, released.
     await afk.ok('status_tick', tick(1.3))
     expect((await afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'normal', budget_rung_released: true })
-    // used 68.5 (pace 1.37), burn 8.5: ends at 98.25, over the line: re-engages.
     await afk.ok('status_tick', tick(1.37))
     expect((await afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'no_new_slots', budget_rung_released: false })
   })
 
   it('holds the release for a projection between 5 and 2 under the line, which a fresh engage would not release', async () => {
-    // baseline 60, used 65: ends at 82.5. A tick at used 67.3 (burn 7.3, ends at 92.85) sits 2.15 under 95: held.
     const held = await ladderWorld({}, 60)
     await held.afk.ok('status_tick', held.tick(1.3))
     await held.afk.ok('status_tick', held.tick(1.346))
     expect((await held.afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'normal', budget_rung_released: true })
-    // The same figures from a world that never released: a fresh engage needs 5 under, so the rung engages.
     const fresh = await ladderWorld({}, 60)
     await fresh.afk.ok('status_tick', fresh.tick(1.346))
     expect((await fresh.afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'no_new_slots', budget_rung_released: false })
