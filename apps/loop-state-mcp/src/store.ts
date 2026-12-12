@@ -750,6 +750,10 @@ export const MIGRATIONS = [
   DROP TABLE slots;
   ALTER TABLE slots_v3 RENAME TO slots;
   `,
+  // argus#262: a successful probe of a provider with no quota figure is a fresh reading; its time is kept here.
+  `
+  ALTER TABLE provider_readings ADD COLUMN probe_recorded_at INTEGER;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -1133,6 +1137,7 @@ export function openStore(options: StoreOptions) {
     recordedAt?: number
     outUntil?: number | null
     reservePercent?: number
+    probed?: boolean
   }
 
   interface StoredProviderReading {
@@ -1142,6 +1147,7 @@ export function openStore(options: StoreOptions) {
     windowUsed: number | null
     windowResetsAt: number | null
     recordedAt: number
+    probedAt: number | null
     outUntil: number | null
     reservePercent: number
   }
@@ -1222,6 +1228,7 @@ export function openStore(options: StoreOptions) {
         ...(recordedAt !== undefined ? { recordedAt } : {}),
         ...(parsedOutUntil !== undefined ? { outUntil: parsedOutUntil } : {}),
         ...(reservePercent !== undefined ? { reservePercent } : {}),
+        ...(used === undefined && windowUsed === undefined ? { probed: true } : {}),
       })
     }
     return parsed
@@ -1315,8 +1322,8 @@ export function openStore(options: StoreOptions) {
 
   const selectProviderReadings = db.prepare('SELECT * FROM provider_readings ORDER BY provider')
   const upsertProviderReading = db.prepare(`
-    INSERT INTO provider_readings (provider, used_percent, resets_at, window_used_percent, window_resets_at, recorded_at, out_until, reserve_percent)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO provider_readings (provider, used_percent, resets_at, window_used_percent, window_resets_at, recorded_at, out_until, reserve_percent, probe_recorded_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (provider) DO UPDATE SET
       used_percent = excluded.used_percent,
       resets_at = excluded.resets_at,
@@ -1324,7 +1331,8 @@ export function openStore(options: StoreOptions) {
       window_resets_at = excluded.window_resets_at,
       recorded_at = excluded.recorded_at,
       out_until = excluded.out_until,
-      reserve_percent = excluded.reserve_percent`)
+      reserve_percent = excluded.reserve_percent,
+      probe_recorded_at = excluded.probe_recorded_at`)
 
   function storedProvidersMap(
     overlay: ParsedProviderReading[] = [],
@@ -1340,6 +1348,7 @@ export function openStore(options: StoreOptions) {
         windowUsed: row.window_used_percent === null || row.window_used_percent === undefined ? null : Number(row.window_used_percent),
         windowResetsAt: row.window_resets_at === null || row.window_resets_at === undefined ? null : Number(row.window_resets_at),
         recordedAt: Number(row.recorded_at),
+        probedAt: row.probe_recorded_at === null || row.probe_recorded_at === undefined ? null : Number(row.probe_recorded_at),
         outUntil: row.out_until === null || row.out_until === undefined ? null : Number(row.out_until),
         reservePercent: row.reserve_percent === null || row.reserve_percent === undefined ? DEFAULT_RESERVE_PERCENT : Number(row.reserve_percent),
       })
@@ -1347,6 +1356,7 @@ export function openStore(options: StoreOptions) {
     for (const entry of overlay) {
       const existing = map.get(entry.provider)
       const hasUsageReading = entry.used !== undefined || entry.windowUsed !== undefined
+      const isProbe = entry.probed === true
       map.set(entry.provider, {
         provider: entry.provider,
         used: entry.used !== undefined ? entry.used : (existing?.used ?? null),
@@ -1358,7 +1368,8 @@ export function openStore(options: StoreOptions) {
             : entry.windowUsed !== undefined
               ? null
               : (existing?.windowResetsAt ?? null),
-        recordedAt: hasUsageReading ? (entry.recordedAt ?? at) : (existing?.recordedAt ?? entry.recordedAt ?? at),
+        recordedAt: hasUsageReading || isProbe ? (entry.recordedAt ?? at) : (existing?.recordedAt ?? entry.recordedAt ?? at),
+        probedAt: isProbe ? (entry.recordedAt ?? at) : (existing?.probedAt ?? null),
         outUntil: entry.outUntil !== undefined ? entry.outUntil : (existing?.outUntil ?? null),
         reservePercent: entry.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
       })
@@ -1373,6 +1384,7 @@ export function openStore(options: StoreOptions) {
           windowUsed: existing?.windowUsed ?? null,
           windowResetsAt: existing?.windowResetsAt ?? null,
           recordedAt: existing?.used === claudeWeekly.used && existing?.resetsAt === claudeWeekly.resetsAt ? existing.recordedAt : at,
+          probedAt: existing?.probedAt ?? null,
           outUntil: existing?.outUntil ?? null,
           reservePercent: claudeWeekly.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
         })
@@ -1458,6 +1470,8 @@ export function openStore(options: StoreOptions) {
       }
     }
 
+    // argus#262: a probe counts as fresh once it is recorded after the provider's last reset or drop-out.
+    const probeCurrent = reading.probedAt !== null && reading.probedAt >= Math.max(reading.resetsAt ?? 0, reading.outUntil ?? 0)
     const out_reason: ProviderDropReason | null = retryActive ? 'retry_after' : null
     return {
       provider: reading.provider,
@@ -1472,7 +1486,7 @@ export function openStore(options: StoreOptions) {
       rung: 'normal',
       in_routing: !retryActive,
       out_reason,
-      needs_probe: !retryActive && !ignored && !hasReading,
+      needs_probe: !retryActive && !ignored && !hasReading && !probeCurrent,
     }
   }
 
@@ -1901,6 +1915,7 @@ export function openStore(options: StoreOptions) {
           entry.recordedAt,
           entry.outUntil,
           entry.reservePercent,
+          entry.probedAt,
         )
       }
     }
