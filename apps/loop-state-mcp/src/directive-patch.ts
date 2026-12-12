@@ -25,11 +25,11 @@ export interface DirectivesChange {
   change: 'added' | 'removed' | 'changed'
   before?: unknown
   after?: unknown
-  /** For a list that changed: the entries it gained. */
+  /** For a list that changed: the entries it gained. A list carries no before or after. */
   list_added?: unknown[]
   /** For a list that changed: the entries it lost. */
   list_removed?: unknown[]
-  /** For a list that changed with the same entries: only the order differs. */
+  /** For a list that changed with the same entries: only the order differs. The order is in the record. */
   reordered?: true
 }
 
@@ -53,8 +53,9 @@ const sameValue = (a: unknown, b: unknown) => canonical(a) === canonical(b)
 const includesEntry = (list: unknown[], entry: unknown) => list.some((existing) => sameValue(existing, entry))
 
 /**
- * Every top-level key whose value differs between `before` and `after`, sorted by key. A list shows the
- * entries it gained and lost; any other value shows both sides.
+ * Every top-level key whose value differs between `before` and `after`, sorted by key. A list shows only
+ * the entries it gained and lost (argus#250: the full lists would echo the whole record in one answer);
+ * any other value shows both sides.
  */
 export function diffDirectives(before: Mapping, after: Mapping): DirectivesChange[] {
   const changes: DirectivesChange[] = []
@@ -67,15 +68,17 @@ export function diffDirectives(before: Mapping, after: Mapping): DirectivesChang
     else {
       const was = before[key]
       const now = after[key]
-      const change: DirectivesChange = { key, change: 'changed', before: was, after: now }
       if (Array.isArray(was) && Array.isArray(now)) {
         const added = now.filter((entry) => !includesEntry(was, entry))
         const removed = was.filter((entry) => !includesEntry(now, entry))
+        const change: DirectivesChange = { key, change: 'changed' }
         if (added.length > 0) change.list_added = added
         if (removed.length > 0) change.list_removed = removed
         if (added.length === 0 && removed.length === 0) change.reordered = true
+        changes.push(change)
+      } else {
+        changes.push({ key, change: 'changed', before: was, after: now })
       }
-      changes.push(change)
     }
   }
   return changes

@@ -367,8 +367,6 @@ describe('directives_set: patch', () => {
       {
         key: 'budget_exempt_issues',
         change: 'changed',
-        before: ['deanjstone-hl/atto#12'],
-        after: ['deanjstone-hl/atto#12', 'deanjstone-hl/atto#16'],
         list_added: ['deanjstone-hl/atto#16'],
       },
     ])

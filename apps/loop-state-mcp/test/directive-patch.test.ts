@@ -90,11 +90,11 @@ describe('diffDirectives', () => {
 
   it('shows the entries a list gained and lost', () => {
     expect(diffDirectives({ l: ['x', 'y'] }, { l: ['y', 'z'] })).toEqual([
-      { key: 'l', change: 'changed', before: ['x', 'y'], after: ['y', 'z'], list_added: ['z'], list_removed: ['x'] },
+      { key: 'l', change: 'changed', list_added: ['z'], list_removed: ['x'] },
     ])
   })
 
   it('marks a list that only changed order', () => {
-    expect(diffDirectives({ l: ['x', 'y'] }, { l: ['y', 'x'] })).toEqual([{ key: 'l', change: 'changed', before: ['x', 'y'], after: ['y', 'x'], reordered: true }])
+    expect(diffDirectives({ l: ['x', 'y'] }, { l: ['y', 'x'] })).toEqual([{ key: 'l', change: 'changed', reordered: true }])
   })
 })
