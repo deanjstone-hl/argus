@@ -8,8 +8,9 @@ name: README guard
 # workflow was rejected: from a private repo it needs an Actions-access setting on the
 # source repo and ties every repo's CI to this one.
 #
-# Seconds of work, on the runner CI_RUNS_ON names (a hosted one when it is unset, homelab#472). No required check is set anywhere the plan has no
-# branch protection (private repos on Free); where a repo lists required checks, add this one.
+# Seconds of work, on a GitHub-hosted runner (argus#1207: the repository is public, so the
+# job runs on ubuntu-latest and no CI_RUNS_ON variable routes it). Where a repo lists required
+# checks, add this one.
 #
 # A pull request is checked against its body; `edited` re-runs it when the body gains the
 # waiver. A direct push is checked against its commit messages. The push a PR merge makes is
@@ -39,7 +40,7 @@ jobs:
       || github.event.forced
       || github.event.head_commit.committer.username != 'web-flow'
     name: README guard
-    runs-on: ${{ fromJSON(vars.CI_RUNS_ON || '"ubuntu-latest"') }}
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       # A pull request needs its merge commit and the base tip (depth 2). A push needs the
