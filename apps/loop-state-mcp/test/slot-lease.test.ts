@@ -112,12 +112,10 @@ describe('the standby drain on its own host', () => {
   async function drainWorld() {
     const ctx = world()
     const afk = await ctx.as('afk')
-    // One slot per host, started while the primary holds the lease.
     await afk.ok('slot_start', { issue: ISSUE, thread_id: 'worker-wsl', host: 'wsl2', caller_thread_id: AFK_THREAD })
     await afk.ok('slot_start', { issue: HOME_ISSUE, thread_id: 'worker-home', host: 'homelab', caller_thread_id: AFK_THREAD })
     await afk.ok('slot_start', { issue: 'deanjstone/homelab#294', thread_id: 'worker-home-2', host: 'homelab', caller_thread_id: AFK_THREAD })
     await afk.ok('slot_start', { issue: 'deanjstone/homelab#295', thread_id: 'worker-home-3', host: 'homelab', caller_thread_id: AFK_THREAD })
-    // The primary stalls, the standby takes the lease, the primary comes back and reclaims it.
     await standbyAfterReclaim(ctx.clock.advance, afk)
     await afk.ok('lease_reclaim', { role: 'afk', to_thread_id: AFK_THREAD, from_thread_id: STANDBY })
     return { ...ctx, afk }

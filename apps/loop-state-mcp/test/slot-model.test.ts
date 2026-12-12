@@ -358,11 +358,8 @@ describe('slot lifecycle model', () => {
 
   it('replays argus-config#1688: a slot parked on an approval prompt keeps its place, so no start overcommits the host', () => {
     const parkedOnPrompt = [act('start', 'wsl2-a'), act('prompt', 'wsl2-a'), act('park', 'wsl2-a')]
-    // wsl2 has one place and its worker still sits on the prompt: a second wsl2 start must be refused.
     expect(explain(play([...parkedOnPrompt, act('start', 'wsl2-b')]))).toBe('none')
-    // The owner answers, Aquila un-parks, and the same worker runs again without waiting for a free slot.
     expect(explain(play([...parkedOnPrompt, act('start', 'homelab-a'), act('unpark', 'wsl2-a'), act('start', 'wsl2-a'), act('start', 'homelab-b')]))).toBe('none')
-    // A slot parked on a question, its worker's turn over, gives its place up as before.
     expect(explain(play([act('start', 'wsl2-a'), act('park', 'wsl2-a'), act('start', 'wsl2-b')]))).toBe('none')
   })
 

@@ -110,7 +110,6 @@ describe('slot_await_ci', () => {
     const { slots } = await afk.ok('status_read')
     expect(slots).toMatchObject({ cap: 1, used: 0, free: 1, awaiting_ci: 1, awaiting_ci_cap: 3, hosts: { wsl2: { used: 0, cap: 1 } } })
 
-    // The freed slot fills as normal.
     expect((await afk.call('slot_start', { issue: B, thread_id: 'worker-2' })).isError).toBeFalsy()
   })
 

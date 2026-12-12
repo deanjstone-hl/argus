@@ -40,11 +40,9 @@ describe('lease_failover refuses a primary whose tick run started after the stal
   it('the 30 Nov outage: the primary boots at 70 min and its poller wakes the thread', async () => {
     const { aquila, clock, wake, standbyCheck, failover } = await ticked()
 
-    // WSL2 is off for 70 min: 2 missed ticks, the lease reads stalled.
     clock.advance(70 * MINUTE)
     expect((await aquila.ok('status_read', { role: 'direction' })).liveness.state).toBe('stalled')
 
-    // It boots; its poller wakes the thread (directives changed while it was off). The model tick has not run yet.
     expect((await wake(check('direction', AQUILA_THREAD, { directives_version: 'v2' }))).body).toMatchObject({ wake: true })
     clock.advance(3 * MINUTE)
 
@@ -99,7 +97,6 @@ describe('lease_failover refuses a primary whose tick run started after the stal
 
   it('a wake left unanswered from before the stall began does not hold the failover', async () => {
     const { aquila, clock, wake, failover } = await ticked()
-    // 28 min after the tick a wake goes out and nothing answers it; the primary then goes off.
     clock.advance(28 * MINUTE)
     await wake(check('direction', AQUILA_THREAD, { directives_version: 'v2' }))
     clock.advance(42 * MINUTE)

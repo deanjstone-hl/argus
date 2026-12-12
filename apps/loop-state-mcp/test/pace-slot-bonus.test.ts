@@ -131,11 +131,9 @@ describe('the cap while the week runs below the bonus pace', () => {
     const afk = await w.as('afk')
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, { ...MINIMAL, pace_slot_bonus: BONUS })
-    // 12h into the week, 10% used: pace 1.4, but the week is too young to read.
     const resets = new Date(w.clock.now() + WEEK - 12 * HOUR).toISOString()
     await afk.ok('status_tick', { ...base, total_cap: 2, weekly_used_percent: 10, weekly_resets_at: resets })
     expect((await afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'normal', effective_slot_cap: 3, slot_cap_reason: expect.stringMatching(/first day/) })
-    // A day in, the same pace counts.
     w.clock.advance(12 * HOUR)
     await afk.ok('status_tick', { ...base, total_cap: 2, weekly_used_percent: 20, weekly_resets_at: resets })
     expect((await afk.ok('status_read')).pressure.effective_slot_cap).toBe(0)
@@ -143,7 +141,6 @@ describe('the cap while the week runs below the bonus pace', () => {
 
   it('follows the clock between ticks: the same use is a lower pace later in the week', async () => {
     const w = await bonusWorld()
-    // 50 / (3.5 / 7 * 100) = 1.0 exactly: not below. A day later it is 50 / (4.5 / 7 * 100) = 0.78.
     await w.afk.ok('status_tick', w.tick(1.0, { total_cap: 2 }))
     expect((await w.afk.ok('status_read')).pressure.effective_slot_cap).toBe(2)
     w.clock.advance(DAY)

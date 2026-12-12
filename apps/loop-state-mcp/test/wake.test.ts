@@ -83,7 +83,6 @@ describe('POST /wake/check: the primary holds the lease', () => {
 
   it('afk: a free slot with takeable work wakes; a free slot with nothing takeable, or takeable work with no free slot, does not', async () => {
     const { wake, afk, clock } = await ticked()
-    // Cap 1, nothing running: one free slot.
     expect((await wake(check('afk', AFK_THREAD, { takeable: 3 }))).body).toEqual({ wake: true, reason: 'free_slot', recorded: false })
     await afk.ok('tick_gate', modelTick(AFK_THREAD)) // answer the wake
 
@@ -105,7 +104,6 @@ describe('POST /wake/check: the primary holds the lease', () => {
   it('direction: an outage opening (the AFK loop stalled) or closing wakes Aquila', async () => {
     const { wake, afk, aquila, clock } = await ticked()
     clock.advance(70 * MINUTE)
-    // The AFK loop has missed 2 ticks; Aquila has no open outage yet: an edge.
     expect((await wake(check('direction', AQUILA_THREAD))).body).toEqual({ wake: true, reason: 'outage_opened', recorded: false })
 
     await aquila.ok('outage_observe', { stalled: true, reason: 'afk stalled' })
@@ -157,7 +155,6 @@ describe('POST /wake/check: the wake acknowledgement', () => {
     const { wake, aquila, clock } = await ticked()
     expect((await aquila.ok('status_read')).liveness.state).toBe('alive')
 
-    // Directives changed: the AFK primary is woken but never answers.
     expect((await wake(check('afk', AFK_THREAD, { directives_version: 'v2' }))).body.wake).toBe(true)
     clock.advance(9 * MINUTE)
     expect((await aquila.ok('status_read')).liveness.state).toBe('alive')

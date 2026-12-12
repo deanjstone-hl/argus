@@ -31,7 +31,6 @@ describe('ladder: rung edges on pace', () => {
   })
 
   it('reads pace, not the burn: a busy day under even pace stays normal (22 Nov 2026)', async () => {
-    // 45% used with 41.6% of the week gone: a 1.8 burn ratio gated everything; pace 1.08 is normal.
     const w = world()
     const afk = await w.as('afk')
     const resets = new Date(w.clock.now() + DAY + 0.584 * WEEK).toISOString()
@@ -45,7 +44,6 @@ describe('ladder: rung edges on pace', () => {
   })
 
   it('gate_only starts at 100 - reserve used, not at a fixed 90% (argus#1080)', async () => {
-    // The last hours of the week: 2h to the reset, well under budget by the ratio.
     const w = world()
     const afk = await w.as('afk')
     const resets = new Date(w.clock.now() + 2 * HOUR).toISOString()
@@ -94,28 +92,23 @@ describe('ladder: the burn, reported beside the rung', () => {
     const w = await ladderWorld()
     w.clock.advance(12 * HOUR)
     const pressure = await w.paceTo(0.9)
-    // 45% used. The baseline is the last reading at least 24h old: 36h back, a 15 point rise over 1.5 days.
     expect(pressure.burn_per_day).toBeCloseTo(10, 10)
   })
 
   it('takes the latest reading at least 24h old as the baseline, not the oldest', async () => {
     const w = await ladderWorld()
-    // A reading 30h before the next tick, higher than the baseline: the rise is measured from it.
     await w.afk.ok('status_tick', w.tick(0.68))
     w.clock.advance(DAY)
-    // 34% then 40% used.
     const pressure = await w.paceTo(0.8)
     expect(pressure.burn_per_day).toBeCloseTo(6, 10)
   })
 
   it('never reports a negative burn', async () => {
     const { paceTo } = await ladderWorld()
-    // 25% used, under the 30% baseline.
     expect((await paceTo(0.5)).burn_per_day).toBe(0)
   })
 
   it('has no burn while under 24h of readings', async () => {
-    // Half the week elapsed, 35% used (10 a day since the week began), but the only readings are 6h old.
     const w = world()
     const afk = await w.as('afk')
     const resets = new Date(w.clock.now() + 3.5 * DAY).toISOString()
@@ -128,7 +121,6 @@ describe('ladder: the burn, reported beside the rung', () => {
   })
 
   it('stays normal through the 5 Nov sequence: 2% to 3% used in the first hours of the week', async () => {
-    // Reset 08:00 AEDT; readings 10:37 (2%), 10:45 (2%), 11:06 (3%), 11:43 (3%). Default reserve 10.
     const w = world()
     const afk = await w.as('afk')
     const resets = new Date(w.clock.now() + WEEK - 2.6 * HOUR).toISOString()
@@ -149,7 +141,6 @@ describe('ladder: the burn, reported beside the rung', () => {
     await afk.ok('status_tick', { ...base, weekly_used_percent: 30, weekly_resets_at: resets, reserve_percent: 35 })
     w.clock.advance(DAY)
     await afk.ok('status_tick', { ...base, weekly_used_percent: 41, weekly_resets_at: resets, reserve_percent: 34 })
-    // 11 points over exactly 1 day against (100 - 41 - 34) / 2.5 = 10 a day; pace 41 / 64.3 = 0.64.
     const { pressure } = await afk.ok('status_read')
     expect(pressure.burn_per_day).toBeCloseTo(11, 10)
     expect(pressure.budget_ratio).toBeCloseTo(1.1, 10)
@@ -159,11 +150,9 @@ describe('ladder: the burn, reported beside the rung', () => {
   it('drives no rung from pace in the first day of the week: a few early points are not a trend', async () => {
     const w = world()
     const afk = await w.as('afk')
-    // 12h into the week, 10% used: pace 1.4, but the week is too young to read.
     const resets = new Date(w.clock.now() + WEEK - 12 * HOUR).toISOString()
     await afk.ok('status_tick', { ...base, weekly_used_percent: 10, weekly_resets_at: resets })
     expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'normal', budget_rung: 'normal' })
-    // A day in, the same pace counts.
     w.clock.advance(12 * HOUR)
     await afk.ok('status_tick', { ...base, weekly_used_percent: 20, weekly_resets_at: resets })
     expect((await afk.ok('status_read')).pressure.level).toBe('no_new_slots')
@@ -186,7 +175,6 @@ describe('ladder: the burn, reported beside the rung', () => {
     const next = new Date(w.clock.now() + WEEK - 2 * DAY).toISOString()
     await w.afk.ok('status_tick', { ...base, weekly_used_percent: 2, weekly_resets_at: next })
     const { pressure } = await w.afk.ok('status_read')
-    // 2 days into the new week with no reading 24h old in it: no burn, and nothing from last week's readings.
     expect(pressure.burn_per_day).toBeNull()
   })
 
@@ -235,7 +223,6 @@ describe('ladder: hysteresis', () => {
   it('a quiet tick_gate carries the rung forward without a flip', async () => {
     const { afk, paceTo, tick } = await ladderWorld()
     await paceTo(1.15)
-    // 1.07 is inside the band: tick_gate sees the held rung, so no pressure change.
     expect(await afk.ok('tick_gate', tick(1.07))).toMatchObject({ changed: false, recorded: true })
     expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'no_opus', budget_rung_held: true })
   })
