@@ -111,6 +111,16 @@ function selfHostedJobsRefuseOtherRefs(text: string): boolean {
 }
 
 // One line per violation of the rules above; empty when the directory passes.
+// A pull-request workflow either grants contents: read at the top, or grants nothing at the top
+// and states read-only permissions on each job (frontend#236; argus-config#1788 needs pull-requests: read).
+function pullRequestPermissionsOk(text: string): boolean {
+  if (/^permissions:\n {2}contents: read$/m.test(text)) return true;
+  if (!/^permissions: \{\}$/m.test(text)) return false;
+  const jobBlocks = [...text.matchAll(/^ {4}permissions:\n((?: {6}.*\n?)+)/gm)].map((match) => match[1]);
+  return jobBlocks.length > 0 && jobBlocks.every((block) =>
+    block.split("\n").filter(Boolean).every((line) => /^ {6}(contents|pull-requests): read$/.test(line)));
+}
+
 function checkWorkflows(dir: string): string[] {
   const problems: string[] = [];
   for (const name of readdirSync(dir).filter((file) => file.endsWith(".yml"))) {
@@ -140,8 +150,8 @@ function checkWorkflows(dir: string): string[] {
     if (keys.includes("pull_request")) {
       const secrets = [...body.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1]).filter((secret) => secret !== "GITHUB_TOKEN");
       if (secrets.length > 0) problems.push(`${name}: a pull-request workflow reads a secret`);
-      if (!/^permissions:\n {2}contents: read$/m.test(body)) {
-        problems.push(`${name}: a pull-request workflow without top-level permissions: contents: read`);
+      if (!pullRequestPermissionsOk(body)) {
+        problems.push(`${name}: a pull-request workflow without top-level permissions: contents: read, or per-job read-only permissions`);
       }
     }
   }
