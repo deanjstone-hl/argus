@@ -15,7 +15,7 @@ const STATUS_STYLES: Record<HealthStatus, { label: string; variant: ComponentPro
 export default function StatusPill({ status }: { status: HealthStatus }) {
   const style = STATUS_STYLES[status]
   return (
-    <Badge variant={style.variant} className="h-6 gap-1.5 px-2.5">
+    <Badge variant={style.variant} className="h-6 gap-1.5 border-current bg-transparent px-2.5">
       <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
       {style.label}
     </Badge>

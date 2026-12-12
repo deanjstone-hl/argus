@@ -24,6 +24,12 @@ describe('service state draws from the status tokens', () => {
     }
   })
 
+  it('draws no translucent status tint, so the rendered colour is the token itself', () => {
+    const source = read('src/components/StatusPill.tsx')
+    expect(source).toContain('bg-transparent')
+    expect(source).toContain('border-current')
+  })
+
   it('keeps a word and a dot, so state never rests on colour alone', () => {
     const source = read('src/components/StatusPill.tsx')
     expect(source).toContain('bg-current')
