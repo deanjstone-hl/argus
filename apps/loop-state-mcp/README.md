@@ -197,8 +197,9 @@ argus-config reads it ([argus-config#1398](https://github.com/deanjstone-hl/argu
   Example: `patch: {add: {budget_exempt_issues: ["deanjstone-hl/atto#16"]}}`.
 
   Every `directives_set` answer carries `changes`: a key-by-key diff of the new record against the
-  previous version (`added`, `removed` or `changed`, with `before` and `after`; a list that changed
-  also shows `list_added` and `list_removed`, or `reordered` when only the order moved). Check it
+  previous version (`added`, `removed` or `changed`, with `before` and `after` for a scalar, a mapping or
+  a key added or removed; a list that changed shows only `list_added` and `list_removed`, or `reordered`
+  when only the order moved, with no `before` or `after`, so a list-heavy record does not echo back). Check it
   against the owner's order before ending the turn.
 
   `host_gates.<host>` (`wsl2` or `homelab`) takes `max_load`, `max_io_pressure`,
