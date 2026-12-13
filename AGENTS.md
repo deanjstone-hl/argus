@@ -226,3 +226,15 @@ This repo follows the account-wide [Repo Structure Standard](docs/system-specs/c
 `deanjstone/mcp-memory` — the original standalone memory MCP server — was superseded by `argus-context`'s `packages/mcp-server` before this consolidation and is now archived ([mcp-memory#74](https://github.com/deanjstone/mcp-memory/issues/74)); no row here since its successor is the `memory-mcp` row above, not a related repo. `deanjstone/argus-context` itself (the immediate predecessor of the since-moved `memory-mcp` and `apps/wiki` and the since-deleted `packages/vault-core`) is likewise not listed, and is also archived ([#167](https://github.com/deanjstone/argus/issues/167)).
 
 All four subtree-merged source repos — `ccbot`, `code-relay`, `watchtower`, `mcp-memory` — are archived with zero open issues (ccbot and code-relay have since been removed from this tree too, #382 and #450): their live backlogs were transferred into this repo on 2026-08-17, and the issues that were already done or superseded were closed in place. Old issue URLs redirect here.
+
+## UI and UX work
+
+For any UI or UX change in this repo, use the `design:*` skills from the `design@synced` plugin (enabled in `.claude/settings.json`):
+
+- `design:design-critique` for hierarchy, usability and consistency review.
+- `design:accessibility-review` (WCAG 2.1 AA) before handoff.
+- `design:ux-copy` for labels, errors, empty states and CTAs.
+- `design:design-system` when adding a token or pattern, so it matches the existing system.
+- `design:design-handoff` when a screen is ready for an engineer to build.
+
+If the harness is not Claude Code and cannot load the plugin, read the matching skill's checklist from the plugin if it is on disk, or do the same checks by hand against WCAG 2.1 AA. Say in the PR which checks ran and which did not.
