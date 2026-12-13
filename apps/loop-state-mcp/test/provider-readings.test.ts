@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { MIGRATIONS } from '../src/store.js'
 import { AFK_THREAD, MIGRATION_TEST_TIMEOUT_MS, MINUTE, TOKENS, tempDbPath, world } from './helpers.js'
-import { DAY, HOUR, WEEK, base } from './ladder-world.js'
+import { DAY, HOUR, LADDER_RESERVE, WEEK, base } from './ladder-world.js'
 
 /**
  * Per-provider weekly readings, provider on slot_start, drop-out, return after reset (probe once),
@@ -466,5 +466,79 @@ describe('POST /wake/check and schema migration with provider readings', { timeo
     const afk = await as('afk')
     expect((await afk.ok('slot_list')).slots[0]).toMatchObject({ issue: 'deanjstone/argus#1', provider: null })
     expect((await afk.ok('status_read')).pressure.providers).toEqual({})
+  })
+})
+
+describe('no-provider slot_start defaults to Claude (argus#252)', () => {
+  it('refuses a no-provider slot_start when Claude is out on pace, and keeps Claude rung/hysteresis when another in-routing provider sets the global rung', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+
+    // Establish a Claude weekly baseline so pace is readable (past the first day).
+    const resets = new Date(clock.now() + DAY + 3.5 * DAY).toISOString()
+    await afk.ok('status_tick', { ...base, weekly_used_percent: 30, weekly_resets_at: resets, reserve_percent: LADDER_RESERVE })
+    await afk.ok('status_tick', base) // leaves baseline reading as only history
+    clock.advance(DAY)
+
+    // Register opencode as an in-routing provider with no reading (needs probe).
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        opencode: { out_until: new Date(clock.now() + 1 * MINUTE).toISOString() },
+      },
+    })
+    clock.advance(2 * MINUTE)
+
+    // Tick with Claude pace 1.43 (out on pace) while opencode is unread/in-routing.
+    const tick = {
+      ...base,
+      slot_cap: 2,
+      window_used_percent: 20,
+      weekly_used_percent: Number((1.43 * 50).toFixed(6)),
+      weekly_resets_at: resets,
+      reserve_percent: LADDER_RESERVE,
+    }
+    await afk.ok('status_tick', tick)
+
+    const { pressure } = await afk.ok('status_read')
+    // Global rung stays normal because the in-routing provider (opencode) is normal.
+    expect(pressure.budget_rung).toBe('normal')
+    // Claude is out on pace.
+    expect(pressure.providers.claude).toMatchObject({
+      in_routing: false,
+      out_reason: 'pace',
+    })
+    expect(pressure.providers.claude.pace).toBeGreaterThan(1.25)
+    // Claude's own rung survives (pace 1.43 => no_new_slots on the ladder).
+    expect(pressure.providers.claude.rung).toBe('no_new_slots')
+    // Unread provider is in routing.
+    expect(pressure.providers.opencode).toMatchObject({
+      in_routing: true,
+      needs_probe: true,
+      rung: 'normal',
+    })
+
+    // A no-provider slot_start is a Claude worker and must be refused.
+    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1' })
+    expect(refused.isError).toBe(true)
+    expect(refused.content[0]?.text).toMatch(/claude/i)
+    expect(refused.content[0]?.text).toMatch(/out of routing|pace/i)
+
+    // Hysteresis survives: a follow-up tick in the hysteresis band keeps Claude's rung.
+    clock.advance(30 * MINUTE)
+    const hysteresisTick = {
+      ...base,
+      slot_cap: 2,
+      window_used_percent: 20,
+      weekly_used_percent: Number((1.22 * 50).toFixed(6)),
+      weekly_resets_at: resets,
+      reserve_percent: LADDER_RESERVE,
+    }
+    await afk.ok('status_tick', hysteresisTick)
+    const after = (await afk.ok('status_read')).pressure
+    expect(after.providers.claude.rung).toBe('no_new_slots')
+    expect(after.providers.claude.pace).toBeGreaterThan(1.2)
+    expect(after.providers.claude.pace).toBeLessThan(1.25)
   })
 })
