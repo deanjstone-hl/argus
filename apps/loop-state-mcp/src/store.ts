@@ -1635,16 +1635,20 @@ export function openStore(options: StoreOptions) {
    * the bonus applied first and the override after.
    */
   const effectiveCapOf = (slotCap: number | null, weekly: Weekly | null, budgetRung: BudgetRung | null = weekly?.rung ?? null) => {
-    if (weekly === null && (budgetRung === 'no_new_slots' || budgetRung === 'gate_only')) return 0
-    return effectiveSlotCap(bonusCapOf(slotCap, weekly), weekly, liftOf(weekly))
+    const rung = budgetRung ?? weekly?.rung ?? null
+    if (weekly === null && (rung === 'no_new_slots' || rung === 'gate_only')) return 0
+    // The global rung drives the cap; weekly may carry Claude's own rung (argus#252).
+    const forCap = weekly !== null && rung !== null && rung !== weekly.rung ? { ...weekly, rung } : weekly
+    return effectiveSlotCap(bonusCapOf(slotCap, weekly), forCap, liftOf(forCap))
   }
 
   /** What status_read shows of the pace bonus (argus#64) and why the effective cap is what it is. */
-  function slotCapShown(slotCap: number | null, weekly: Weekly | null) {
+  function slotCapShown(slotCap: number | null, weekly: Weekly | null, budgetRung: BudgetRung | null = weekly?.rung ?? null) {
     const { bonus, suspended } = paceBonusOfDirectives()
     const at = now()
     const base = paceBonusCap(slotCap, weekly, bonus, suspended, at)
-    const effective = effectiveCapOf(slotCap, weekly)
+    const effective = effectiveCapOf(slotCap, weekly, budgetRung)
+    const rung = budgetRung ?? weekly?.rung ?? null
     const reading = bonus === null ? null : paceBonusReading(weekly, bonus, at)
     const active = slotCap !== null && base !== null && base > slotCap
     const paceText = reading?.pace === null || reading === null ? null : String(Number(reading.pace.toFixed(2)))
@@ -1659,9 +1663,9 @@ export function openStore(options: StoreOptions) {
             : `no pace to read (no weekly figure, or the weekly ladder is ignored), so it counts as below ${edge}`
     let reason: string
     if (slotCap === null) reason = 'no total cap recorded yet'
-    else if (weekly !== null && (weekly.rung === 'no_new_slots' || weekly.rung === 'gate_only') && liftOf(weekly) === null) {
-      reason = `budget rung ${weekly.rung}: no new slots (cap 0)`
-    } else if (weekly !== null && liftOf(weekly) !== null) reason = `budget override: the cap is ${effective} at rung ${weekly.rung}`
+    else if (rung !== null && (rung === 'no_new_slots' || rung === 'gate_only') && liftOf(weekly) === null) {
+      reason = `budget rung ${rung}: no new slots (cap 0)`
+    } else if (weekly !== null && liftOf(weekly) !== null) reason = `budget override: the cap is ${effective} at rung ${rung ?? weekly.rung}`
     else if (bonus === null) reason = `total cap ${slotCap} from the tick`
     else if (suspended) reason = `total cap ${slotCap} from the tick: a max_slots override is live, so the pace bonus is off`
     else if (active) reason = `pace bonus: ${basisText}, so the total cap is ${base} (the tick sent ${slotCap})`
@@ -1744,9 +1748,8 @@ export function openStore(options: StoreOptions) {
     const percent = row.window_used_percent === null ? null : Number(row.window_used_percent)
     const multi = evaluateProviders(windowLevel, weekly)
     if (multi.multiProvider && multi.rung !== null && multi.level !== null) {
-      const adjustedWeekly =
-        weekly === null ? null : { ...weekly, rung: multi.rung, held: multi.rung === weekly.rung ? weekly.held : false }
-      return { level: multi.level, windowLevel, percent, weekly: adjustedWeekly, budgetRung: multi.rung }
+      // Keep Claude's own rung/held for hysteresis; the global rung is reported separately (argus#252).
+      return { level: multi.level, windowLevel, percent, weekly, budgetRung: multi.rung }
     }
     // The stored level is the stricter of the window and weekly sides: while the weekly side is ignored, only the window's counts,
     // and while a lift_budget_rung override lifts it (argus#73), the window's against the lifted weekly side.
@@ -1806,13 +1809,12 @@ export function openStore(options: StoreOptions) {
         : null
     const multi = evaluateProviders(resolvedWindow.level, weekly, parsedProviders)
     if (multi.multiProvider && multi.rung !== null && multi.level !== null) {
-      const adjustedWeekly =
-        weekly === null ? null : { ...weekly, rung: multi.rung, held: multi.rung === weekly.rung ? weekly.held : false }
+      // Keep Claude's own rung/held for hysteresis; the global rung is reported separately (argus#252).
       return {
         level: multi.level,
         windowLevel: resolvedWindow.level,
         percent: resolvedWindow.percent,
-        weekly: adjustedWeekly,
+        weekly,
         budgetRung: multi.rung,
       }
     }
@@ -2302,11 +2304,11 @@ export function openStore(options: StoreOptions) {
    * homelab slots through the linked environment (charter, "Starting slots" under Cross-env control), so room on
    * any host wakes it. Only the lease holder reaches here: a standby returns earlier, and is never woken for a slot.
    */
-  function slotRoom(status: Row, weekly: Weekly | null, host: Host): boolean {
+  function slotRoom(status: Row, weekly: Weekly | null, host: Host, budgetRung: BudgetRung | null = weekly?.rung ?? null): boolean {
     const totalCap = status.slot_cap === null ? null : Number(status.slot_cap)
     const exemptions = exemptionsNow(status)
     // The poll does not know which repo the takeable work is in: while any repo is exempt, count room against the uncut total.
-    const cap = exemptions.repos.length > 0 ? bonusCapOf(totalCap, weekly) : effectiveCapOf(totalCap, weekly)
+    const cap = exemptions.repos.length > 0 ? bonusCapOf(totalCap, weekly) : effectiveCapOf(totalCap, weekly, budgetRung)
     const perHost = placedByHost(exemptions)
     const running = perHost.wsl2 + perHost.homelab
     if (cap !== null && running >= cap) return false
@@ -2351,12 +2353,14 @@ export function openStore(options: StoreOptions) {
         throw new Refused(`the budget override allows only ${lift.models.join(', ')} workers, not ${model}`)
       }
     }
-    // argus#229: per-provider drop-out and probe-once routing gate.
-    if (provider !== undefined && !budgetExempt && !listed) {
+    // argus#229 / argus#252: per-provider drop-out and probe-once routing gate.
+    // A start with no provider is a Claude worker by default.
+    const effectiveProvider = provider ?? CLAUDE_PROVIDER
+    if (!budgetExempt && !listed) {
       const windowLevel = pressure?.windowLevel ?? 'unknown'
       const rawWeekly = status ? weeklyOf(status) : null
       const { statuses } = evaluateProviders(windowLevel, rawWeekly)
-      const providerStatus = statuses[provider]
+      const providerStatus = statuses[effectiveProvider]
       if (providerStatus && !providerStatus.in_routing) {
         const why =
           providerStatus.out_reason === 'full_stop'
@@ -2368,13 +2372,13 @@ export function openStore(options: StoreOptions) {
                 : providerStatus.out_reason === 'pace'
                   ? `pace ${providerStatus.pace?.toFixed(2)} exceeds ${PROVIDER_DROP_OUT_PACE}`
                   : `5-hour window is ${windowLevel}`
-        throw new Refused(`provider ${provider} is out of routing: ${why}`)
+        throw new Refused(`provider ${effectiveProvider} is out of routing: ${why}`)
       }
       // Decision 13: with no reading or after a reset, one small job probes a non-Claude provider before more is routed.
-      if (provider !== CLAUDE_PROVIDER && !weeklyBudgetIgnored() && (providerStatus === undefined || providerStatus.needs_probe)) {
-        const runningOnProvider = placedSlots(exemptionsNow(status)).filter((slot) => slot.provider === provider && slot.issue !== issue).length
+      if (effectiveProvider !== CLAUDE_PROVIDER && !weeklyBudgetIgnored() && (providerStatus === undefined || providerStatus.needs_probe)) {
+        const runningOnProvider = placedSlots(exemptionsNow(status)).filter((slot) => slot.provider === effectiveProvider && slot.issue !== issue).length
         if (runningOnProvider >= 1) {
-          throw new Refused(`provider ${provider} needs a fresh reading before routing more work: 1 probe slot is already running`)
+          throw new Refused(`provider ${effectiveProvider} needs a fresh reading before routing more work: 1 probe slot is already running`)
         }
       }
     }
@@ -3075,9 +3079,10 @@ export function openStore(options: StoreOptions) {
           const takeable = input.takeable ?? 0
           const takeableExempt = input.takeable_exempt ?? 0
           const freeSlotKey = `${of}:${input.thread_id}`
+          const effectivePressure = pressure ?? pressureOf(previous)
           const wantsSlot =
             hostAllowsStart &&
-            ((startsSlots && takeable > 0 && slotRoom(previous, (pressure ?? pressureOf(previous)).weekly, input.host)) ||
+            ((startsSlots && takeable > 0 && slotRoom(previous, effectivePressure.weekly, input.host, effectivePressure.budgetRung ?? effectivePressure.weekly?.rung ?? null)) ||
               // argus#1171: at no_new_slots only an efficiency:orchestrator start is allowed, and only one runs at a time.
               (level === 'no_new_slots' && takeableExempt > 0 && budgetExemptRunning() === 0))
           if (wantsSlot) {
@@ -3341,7 +3346,7 @@ export function openStore(options: StoreOptions) {
           projected_week_end_percent: weekly?.projectedEnd ?? null,
           reserve_percent: weekly?.reservePercent ?? null,
           effective_slot_cap: effectiveCapOf(cap, weekly, budgetRung),
-          ...slotCapShown(cap, weekly),
+          ...slotCapShown(cap, weekly, budgetRung),
           ...budgetOverrideShown(weekly),
           budget_exempt_repos: exemptReposOf(row),
           budget_exempt_issues: exemptIssuesOfDirectives(),
