@@ -1,0 +1,159 @@
+#!/usr/bin/env node
+import { join, resolve } from 'node:path'
+import { parseArgs } from 'node:util'
+
+import { ghIssueCreator, fileTicket } from './github.js'
+import { openIndex, rebuildIndex } from './index-db.js'
+import { rankTickets } from './rank.js'
+import { startService } from './service.js'
+import { listTickets, newTicketId, writeTicket } from './store.js'
+import { TICKET_TYPES, type TicketType } from './ticket.js'
+
+const USAGE = `usage: ticket <command> [options]
+
+  new <title> --repo <owner/repo> --type <${TICKET_TYPES.join('|')}> [--body <text>]
+  rank                     print the pick order with each score breakdown (reads the files)
+  rebuild                  rebuild the index database from the files
+  file <id>                file a ticket to GitHub and write its issue URL back
+  serve [--host H] [--port P]   read-only index service (needs a rebuilt index)
+
+Options for every command:
+  --dir <folder>   ticket folder (default: $TICKET_DIR)
+  --db <file>      index database (default: <folder>/../index.db, or $TICKET_INDEX)
+`
+
+const ticketDirFrom = (value: string | undefined): string => {
+  const folder = value ?? process.env['TICKET_DIR']
+  if (!folder) throw new Error('no ticket folder: pass --dir or set TICKET_DIR')
+  return resolve(folder)
+}
+
+const indexPathFrom = (value: string | undefined, ticketDir: string): string => {
+  if (value) return resolve(value)
+  if (process.env['TICKET_INDEX']) return resolve(process.env['TICKET_INDEX'])
+  return join(ticketDir, '..', 'index.db')
+}
+
+const isTicketType = (value: string): value is TicketType =>
+  (TICKET_TYPES as readonly string[]).includes(value)
+
+const runNew = async (argv: string[]): Promise<void> => {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: {
+      dir: { type: 'string' },
+      repo: { type: 'string' },
+      type: { type: 'string' },
+      body: { type: 'string' },
+    },
+  })
+  const title = positionals.join(' ').trim()
+  if (title === '') throw new Error('new needs a title')
+  if (!values.repo) throw new Error('new needs --repo <owner/repo>')
+  if (!values.type || !isTicketType(values.type)) throw new Error(`new needs --type ${TICKET_TYPES.join('|')}`)
+
+  const ticketDir = ticketDirFrom(values.dir)
+  const id = newTicketId(title)
+  await writeTicket(ticketDir, {
+    ticket: {
+      id,
+      title,
+      repo: values.repo,
+      type: values.type,
+      state: 'open',
+      created: new Date().toISOString().slice(0, 10),
+      pinned: false,
+      held: false,
+      unblocks: [],
+      blocked_by: [],
+    },
+    body: values.body ?? '',
+    extra: {},
+  })
+  process.stdout.write(`${id}\n`)
+}
+
+const runRank = async (argv: string[]): Promise<void> => {
+  const { values } = parseArgs({ args: argv, options: { dir: { type: 'string' } } })
+  const files = await listTickets(ticketDirFrom(values.dir))
+  const ranked = rankTickets(
+    files.map((file) => file.ticket),
+    new Date(),
+  )
+  if (ranked.length === 0) {
+    process.stdout.write('nothing to pick\n')
+    return
+  }
+  ranked.forEach((entry, index) => {
+    const parts = entry.breakdown.filter((line) => line.points > 0).map((line) => `${line.factor} ${line.points}`)
+    const pin = entry.ticket.pinned ? ' [pinned]' : ''
+    process.stdout.write(`${index + 1}. ${entry.ticket.id}${pin} score ${entry.score} (${parts.join(', ') || 'no points'})\n`)
+  })
+}
+
+const runRebuild = async (argv: string[]): Promise<void> => {
+  const { values } = parseArgs({
+    args: argv,
+    options: { dir: { type: 'string' }, db: { type: 'string' } },
+  })
+  const ticketDir = ticketDirFrom(values.dir)
+  const dbPath = indexPathFrom(values.db, ticketDir)
+  const count = await rebuildIndex({ ticketDir, dbPath, now: new Date() })
+  process.stdout.write(`indexed ${count} pickable ticket(s) into ${dbPath}\n`)
+}
+
+const runFile = async (argv: string[]): Promise<void> => {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { dir: { type: 'string' } },
+  })
+  const id = positionals[0]
+  if (!id) throw new Error('file needs a ticket id')
+  const ticketDir = ticketDirFrom(values.dir)
+  const url = await fileTicket({ ticketDir, id, create: ghIssueCreator })
+  process.stdout.write(`${url}\n`)
+}
+
+const runServe = async (argv: string[]): Promise<void> => {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      dir: { type: 'string' },
+      db: { type: 'string' },
+      host: { type: 'string', default: '127.0.0.1' },
+      port: { type: 'string', default: '3760' },
+    },
+  })
+  const ticketDir = ticketDirFrom(values.dir)
+  const dbPath = indexPathFrom(values.db, ticketDir)
+  openIndex(dbPath).close()
+  startService({ dbPath, host: values.host ?? '127.0.0.1', port: Number(values.port) })
+  process.stdout.write(`ticket index service on ${values.host}:${values.port}\n`)
+}
+
+const main = async (): Promise<void> => {
+  const [command, ...rest] = process.argv.slice(2)
+  switch (command) {
+    case 'new':
+      return runNew(rest)
+    case 'rank':
+      return runRank(rest)
+    case 'rebuild':
+      return runRebuild(rest)
+    case 'file':
+      return runFile(rest)
+    case 'serve':
+      return runServe(rest)
+    default:
+      process.stdout.write(USAGE)
+      if (command !== undefined && command !== '--help') process.exitCode = 2
+  }
+}
+
+main().catch((error: unknown) => {
+  const message = error instanceof Error ? error.message : String(error)
+  process.stderr.write(`ticket: ${message}\n`)
+  process.exitCode = 1
+})
