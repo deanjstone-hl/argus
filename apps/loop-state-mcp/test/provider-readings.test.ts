@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 
 import { MIGRATIONS } from '../src/store.js'
 import { AFK_THREAD, MIGRATION_TEST_TIMEOUT_MS, MINUTE, TOKENS, tempDbPath, world } from './helpers.js'
-import { DAY, HOUR, LADDER_RESERVE, WEEK, base } from './ladder-world.js'
+import { DAY, HOUR, LADDER_RESERVE, WEEK, base, ladderWorld } from './ladder-world.js'
 
 /**
  * Per-provider weekly readings, provider on slot_start, drop-out, return after reset (probe once),
@@ -383,8 +383,8 @@ describe('budget rung follows the worst provider still in routing (Decision 11)'
   })
 })
 
-describe('Claude full stop stops everything (Decision 11)', () => {
-  it('stops all providers when Claude weekly pace exceeds 1.5 (gate_only), even if Codex is calm', async () => {
+describe('Claude full stop stops Claude, not a provider that spends no Claude quota (Decision 11, argus#270)', () => {
+  it('refuses a Claude start but starts Codex when Claude weekly pace exceeds 1.5 (gate_only), Codex calm', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
     await afk.ok('status_tick', {
@@ -402,12 +402,14 @@ describe('Claude full stop stops everything (Decision 11)', () => {
     expect(pressure.level).toBe('gate_only')
     expect(pressure.effective_slot_cap).toBe(0)
 
-    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
+    const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]?.text).toMatch(/gate_only/)
+    // argus#270: Codex spends no Claude quota, so the full stop leaves it in routing.
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })).isError).toBeFalsy()
   })
 
-  it('stops all providers when Claude weekly allowance is spent (90% used with default 10% reserve)', async () => {
+  it('refuses a Claude start but starts Codex when Claude weekly allowance is spent (90% used with default 10% reserve)', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
     const nearReset = new Date(clock.now() + 2 * HOUR).toISOString()
@@ -423,10 +425,11 @@ describe('Claude full stop stops everything (Decision 11)', () => {
     const { pressure } = await afk.ok('status_read')
     expect(pressure.budget_rung).toBe('gate_only')
     expect(pressure.level).toBe('gate_only')
-    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBe(true)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'claude' })).isError).toBe(true)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })).isError).toBeFalsy()
   })
 
-  it('stops all providers when Claude 5-hour window hits gate_only (>= 95%), while window no_new_slots (86%) still allows Codex', async () => {
+  it('refuses a Claude start but starts Codex at window gate_only (>= 95%), as at window no_new_slots (86%)', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
     await afk.ok('status_tick', {
@@ -452,7 +455,8 @@ describe('Claude full stop stops everything (Decision 11)', () => {
       },
     })
     expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'gate_only', budget_rung: 'gate_only' })
-    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })).isError).toBe(true)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#3', thread_id: 'w3', provider: 'claude' })).isError).toBe(true)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'codex' })).isError).toBeFalsy()
   })
 })
 
@@ -596,5 +600,82 @@ describe('no-provider slot_start defaults to Claude (argus#252)', () => {
     expect(after.providers.claude.rung).toBe('no_new_slots')
     expect(after.providers.claude.pace).toBeGreaterThan(1.2)
     expect(after.providers.claude.pace).toBeLessThan(1.25)
+  })
+})
+
+/**
+ * argus#270: the owner's standing entry (10 Dec 2026 19:20 AEDT, directives) leaves slots and children on
+ * Codex, OpenCode, Kiro and Antigravity outside the Claude gates: they start at any Claude rung, bounded by
+ * their own provider limits, the gates and the directives slot cap. The global rung follows the worst
+ * provider still in routing (argus#229), so before this a held Claude no_new_slots refused a start that
+ * spends no Claude quota.
+ */
+describe('a start that names a non-Claude provider is gated by its own rung, not Claude\'s (argus#270)', () => {
+  const A = 'deanjstone-hl/argus#1'
+  const B = 'deanjstone-hl/argus#2'
+  const C = 'deanjstone-hl/argus#3'
+  const PR = 'https://github.com/deanjstone-hl/argus/pull/270'
+
+  /**
+   * A world with Claude's rung held at no_new_slots (pace 1.4 engages it, 1.22 holds it inside the
+   * hysteresis band and is under the 1.25 drop-out, so Claude is in routing again) and Antigravity
+   * in routing at pace 0.4.
+   */
+  async function heldClaudeRung() {
+    const w = await ladderWorld()
+    const antigravity = { provider_readings: { antigravity: readingAtPace(w.clock.now(), 0.4) } }
+    await w.afk.ok('status_tick', w.tick(1.4, { slot_cap: 2, ...antigravity }))
+    await w.afk.ok('status_tick', w.tick(1.22, { slot_cap: 2, ...antigravity }))
+    return { ...w, antigravity }
+  }
+
+  it('starts an antigravity slot while Claude holds no_new_slots, and still refuses a Claude start', async () => {
+    const { afk } = await heldClaudeRung()
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.budget_rung).toBe('no_new_slots')
+    expect(pressure.providers.claude).toMatchObject({ rung: 'no_new_slots', in_routing: true })
+    expect(pressure.providers.antigravity).toMatchObject({ rung: 'normal', in_routing: true })
+    expect(pressure.effective_slot_cap).toBe(0)
+
+    const started = await afk.ok('slot_start', { issue: A, thread_id: 'w1', provider: 'antigravity' })
+    expect(started.slot).toMatchObject({ issue: A, provider: 'antigravity', state: 'running' })
+
+    // A start that names Claude, or names no provider, is a Claude worker still bounded by the rung.
+    for (const start of [
+      { issue: B, thread_id: 'w2', provider: 'claude' },
+      { issue: C, thread_id: 'w3' },
+    ]) {
+      const refused = await afk.call('slot_start', start)
+      expect(refused.isError, JSON.stringify(start)).toBe(true)
+      expect(refused.content[0]?.text).toMatch(/pressure is no_new_slots/)
+    }
+  })
+
+  it('counts a non-Claude start against the directives slot cap, not Claude\'s zeroed effective cap', async () => {
+    const { afk } = await heldClaudeRung()
+
+    expect((await afk.call('slot_start', { issue: A, thread_id: 'w1', provider: 'antigravity' })).isError).toBeFalsy()
+    expect((await afk.call('slot_start', { issue: B, thread_id: 'w2', provider: 'antigravity' })).isError).toBeFalsy()
+
+    const third = await afk.call('slot_start', { issue: C, thread_id: 'w3', provider: 'antigravity' })
+    expect(third.isError).toBe(true)
+    expect(third.content[0]?.text).toMatch(/effective slot cap 2 is reached \(2 running\)/)
+  })
+
+  it('resumes a handed-over antigravity slot while Claude holds no_new_slots', async () => {
+    const { as, afk, tick, antigravity } = await heldClaudeRung()
+    const worker = await as('worker')
+    const aquila = await as('direction')
+    await afk.ok('status_tick', tick(0.5, { slot_cap: 2, ...antigravity }))
+    expect((await afk.call('slot_start', { issue: A, thread_id: 'w1', provider: 'antigravity' })).isError).toBeFalsy()
+    await worker.ok('slot_await_ci', { issue: A, thread_id: 'w1', ref: PR })
+    await afk.ok('status_tick', tick(1.4, { slot_cap: 2, ...antigravity }))
+    await afk.ok('status_tick', tick(1.22, { slot_cap: 2, ...antigravity }))
+    expect((await afk.ok('status_read')).pressure.budget_rung).toBe('no_new_slots')
+
+    const result = await aquila.ok('slot_resume_ci', { issue: A, note: 'checks red: test' })
+
+    expect(result).toMatchObject({ resumed: true, slot: { issue: A, state: 'running' } })
   })
 })
