@@ -80,6 +80,9 @@ export const TOOL_ROLES = {
   owner_turn: ['direction'],
   owner_thread_set: ['direction'],
   away_note: ['direction'],
+  relay_append: ['direction'],
+  relay_read: ['afk', 'direction'],
+  relay_drain: ['afk', 'direction'],
   outage_observe: ['direction'],
   ledger_read: ['direction'],
   directives_read: ['afk', 'direction'],
@@ -445,6 +448,15 @@ export interface AwayNote {
   issue: string | null
 }
 
+/** One line of the relay queue (argus#228): what the homelab chat left for the WSL2 tick. */
+export interface RelayEntry {
+  id: number
+  at: string
+  from_thread_id: string
+  text: string
+  issue: string | null
+}
+
 export interface Outage {
   reason: string
   opened_at: string
@@ -754,6 +766,20 @@ export const MIGRATIONS = [
   `
   ALTER TABLE provider_readings ADD COLUMN probe_recorded_at INTEGER;
   `,
+  // argus#228: the relay queue. The homelab owner chat appends while WSL2 is away; the WSL2 tick reads
+  // and drains on return. Drained rows stay (with who drained them) until a later cleanup; reads skip them.
+  `
+  CREATE TABLE relay_queue (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    at             INTEGER NOT NULL,
+    from_thread_id TEXT NOT NULL,
+    text           TEXT NOT NULL,
+    issue          TEXT,
+    drained_at     INTEGER,
+    drained_by     TEXT
+  );
+  CREATE INDEX relay_queue_pending ON relay_queue (drained_at, id);
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -1010,6 +1036,14 @@ function toChild(row: Row): Child {
 
 const toAwayNote = (row: Row): AwayNote => ({ at: iso(Number(row.at)), text: String(row.text), issue: optionalText(row.issue) })
 
+const toRelayEntry = (row: Row): RelayEntry => ({
+  id: Number(row.id),
+  at: iso(Number(row.at)),
+  from_thread_id: String(row.from_thread_id),
+  text: String(row.text),
+  issue: optionalText(row.issue),
+})
+
 const toOutage = (row: Row): Outage => ({
   reason: String(row.reason),
   opened_at: iso(Number(row.opened_at)),
@@ -1108,6 +1142,9 @@ export function openStore(options: StoreOptions) {
       thread_id = excluded.thread_id, set_at = excluded.set_at`)
   const selectOwnerThreadLastTurn = db.prepare('SELECT MAX(last_turn_at) AS last_turn_at FROM owner_threads WHERE thread_id = ?')
   const touchOwnerThreadTurn = db.prepare('UPDATE owner_threads SET last_turn_at = ? WHERE thread_id = ?')
+  const insertRelay = db.prepare('INSERT INTO relay_queue (at, from_thread_id, text, issue) VALUES (?, ?, ?, ?)')
+  const selectPendingRelay = db.prepare('SELECT * FROM relay_queue WHERE drained_at IS NULL ORDER BY id')
+  const drainRelayEntry = db.prepare('UPDATE relay_queue SET drained_at = ?, drained_by = ? WHERE id = ? AND drained_at IS NULL')
   const selectLastEvent = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM events')
   const countSlots = db.prepare('SELECT state, COUNT(*) AS n FROM slots GROUP BY state')
   const countHolding = db.prepare("SELECT COUNT(*) AS n FROM slots WHERE holds_place = 1 AND state != 'running'")
@@ -2512,7 +2549,11 @@ export function openStore(options: StoreOptions) {
    * a split tick) counts too; it is no activity of the holder, so it does not touch it.
    * Runs first in the caller's transaction. Returns a warning when the check was skipped.
    */
-  function requireDirectionLease(role: Role, callerThreadId: string | undefined, tool: 'owner_turn' | 'directives_set' | 'owner_thread_set' = 'owner_turn'): string | null {
+  function requireDirectionLease(
+    role: Role,
+    callerThreadId: string | undefined,
+    tool: 'owner_turn' | 'directives_set' | 'owner_thread_set' | 'relay_append' = 'owner_turn',
+  ): string | null {
     if (callerThreadId === undefined || callerThreadId === '') {
       // A new tool has no charter to wait for: only owner_turn, which shipped without the id, gets the grace.
       if (tool !== 'owner_turn' || options.requireCallerThread) {
@@ -2530,7 +2571,14 @@ export function openStore(options: StoreOptions) {
     if (tool === 'owner_turn' && isOwnerThread(callerThreadId)) return null
     record('lease_conflict', role, null, callerThreadId, { role, holder, tool }, 'direction')
     const who = holder === null ? 'no thread holds the direction lease' : `the direction lease is held by ${holder}`
-    const only = tool === 'owner_turn' ? 'records an owner turn' : tool === 'owner_thread_set' ? 'registers the owner thread' : 'sets the directives'
+    const only =
+      tool === 'owner_turn'
+        ? 'records an owner turn'
+        : tool === 'owner_thread_set'
+          ? 'registers the owner thread'
+          : tool === 'relay_append'
+            ? 'appends to the relay queue'
+            : 'sets the directives'
     throw new LeaseRefused(`${who}, not ${callerThreadId}: ${tool} is refused. Only the orchestrator thread ${only}.`)
   }
 
@@ -3556,6 +3604,73 @@ export function openStore(options: StoreOptions) {
         record('lease_conflict', role, null, caller, { role, holder, tool, reason: 'owner_thread_write' }, 'direction')
         const who = holder === null ? 'no thread holds the direction lease' : `the direction lease is held by ${holder}`
         throw new LeaseRefused(`${who}, not ${caller}: ${tool} is refused. ${caller} is the registered owner chat; it calls owner_turn and makes no other loop-state write.`)
+      })
+    },
+
+    /**
+     * argus#228: append one line to the relay queue, for the WSL2 tick to read and drain on return.
+     * The direction lease holder may append, and so may a registered owner chat (either host: the
+     * homelab chat is the one expected to use it while WSL2 is away). No owner presence is required:
+     * the chat often queues the line after the owner's turn that prompted it has ended. A stray
+     * direction thread is refused as owner_turn refuses it, naming the holder. The append is a loop
+     * event, so the tick gates report it and a returned tick wakes for it.
+     */
+    relayAppend(role: Role, input: { text: string; issue?: string; caller_thread_id?: string }): { entry: RelayEntry } {
+      permit(role, 'relay_append')
+      requireText(input.text, 'text')
+      if (input.issue !== undefined) requireIssue(input.issue)
+      return write(() => {
+        const caller = input.caller_thread_id
+        if (caller === undefined || caller === '' || !isOwnerThread(caller)) requireDirectionLease(role, caller, 'relay_append')
+        const at = now()
+        const inserted = insertRelay.run(at, caller as string, input.text, input.issue ?? null)
+        const id = Number(inserted.lastInsertRowid)
+        record('relay_appended', role, input.issue ?? null, caller as string, { id })
+        return { entry: { id, at: iso(at), from_thread_id: caller as string, text: input.text, issue: input.issue ?? null } }
+      })
+    },
+
+    /** argus#228: the pending relay lines, oldest first. A read drains nothing. */
+    relayRead(role: Role): { relay: RelayEntry[] } {
+      permit(role, 'relay_read')
+      return { relay: (selectPendingRelay.all() as Row[]).map(toRelayEntry) }
+    },
+
+    /**
+     * argus#228: drain relay lines the caller has acted on: all pending, or the `ids` named (unknown
+     * and already-drained ids drain nothing). Only the holder of the caller's own role lease drains,
+     * so the homelab chat cannot empty the queue before the WSL2 tick sees it; a non-holder is
+     * refused naming the holder, as a slot write is. Returns the drained ids, oldest first.
+     */
+    relayDrain(role: Role, input: { ids?: number[]; caller_thread_id?: string }): { drained: number[] } {
+      permit(role, 'relay_drain')
+      const ids = input.ids ?? []
+      for (const id of ids) {
+        if (!Number.isInteger(id) || id < 1) throw new Refused(`relay_drain ids must be positive whole numbers, got ${JSON.stringify(id)}`)
+      }
+      return write(() => {
+        const caller = input.caller_thread_id
+        if (caller === undefined || caller === '') {
+          throw new Refused(`relay_drain must name your own thread as caller_thread_id: the ${role} lease is checked against it`)
+        }
+        const of = role as TickingRole
+        const holder = holderOf(of)
+        if (holder !== caller) {
+          record('lease_conflict', role, null, caller, { role: of, holder, tool: 'relay_drain' }, 'direction')
+          const who = holder === null ? `no thread holds the ${of} lease` : `the ${of} lease is held by ${holder}`
+          throw new LeaseRefused(`${who}, not ${caller}: relay_drain is refused. Only the ${of} lease holder drains the relay queue.`)
+        }
+        touchHolder(of, caller)
+        const wanted = input.ids === undefined ? null : new Set(ids)
+        const drained: number[] = []
+        for (const row of selectPendingRelay.all() as Row[]) {
+          const id = Number(row.id)
+          if (wanted !== null && !wanted.has(id)) continue
+          drainRelayEntry.run(now(), caller, id)
+          drained.push(id)
+        }
+        if (drained.length > 0) record('relay_drained', role, null, caller, { ids: drained })
+        return { drained }
       })
     },
 

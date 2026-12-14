@@ -33,6 +33,8 @@ const SAMPLES: Record<SelfNamingTool, Record<string, unknown>> = {
   owner_turn: {},
   owner_thread_set: { host: 'wsl2', thread_id: 'thread-owner-chat' },
   directives_set: { record: { cadence_minutes: 30, max_slots: 2, repo_holds: [], take_next: [], ordering: [] }, reason: 'fork', expected_version: 0 },
+  relay_append: { text: 'a forked line' },
+  relay_drain: {},
 }
 
 /** Tools whose `thread_id` names another thread than the caller, so it is not checked against the header. */
