@@ -3,7 +3,7 @@
 The loop-state MCP: one SQLite db behind typed tools, shared by the two orchestrator threads
 (the AFK backlog loop and Aquila) and the AFK loop's worker threads. It holds **slots**,
 **loop status**, each orchestrator role's **lease**, **Aquila's ledger** and the AFK **directives**, answers the
-**quiet-tick gate**, and rebuilds slots from GitHub. Nothing reaches the db except through
+**quiet-tick gate**, holds the **relay queue** the homelab owner chat leaves lines on while WSL2 is away (argus#228), and rebuilds slots from GitHub. Nothing reaches the db except through
 these tools, and the tool layer enforces who may write what.
 
 Spec: [argus-config#662](https://github.com/deanjstone/argus-config/issues/662); build map
@@ -33,7 +33,9 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | `directives_read` | ✓ | ✓ | |
 | `directives_set` | | ✓ (the `direction` lease holder, or the registered owner chat within 30 minutes of its own `owner_turn`) | |
 | `lease_move`, `lease_release` | | ✓ | |
-| `owner_thread_set` | | ✓ (the `direction` lease holder with the owner present, or the host's registered owner chat within 30 minutes of its own `owner_turn`) | |
+| `owner_thread_set` | | ✓ (the `direction` lease holder with the owner present, the host's registered owner chat within 30 minutes of its own `owner_turn`, or `failover: true` for homelab once the holder has been silent 20 minutes, argus#228) | |
+| `relay_append` | | ✓ (the `direction` lease holder, or a registered owner chat) | |
+| `relay_read`, `relay_drain` | ✓ (`relay_drain`: the lease holder only) | ✓ (same) | |
 | `child_start`, `child_close`, `owner_turn`, `away_note`, `outage_observe`, `ledger_read` | | ✓ | |
 
 ## Slots
@@ -514,7 +516,7 @@ registers a successor.
   (the owner chat quotes the owner in it), and schema validation, whose error goes back to the chat listing every
   problem. The write is the chat's, not activity of the holder, and its `set_by` is the chat's thread. The tick
   thread's path is as it was.
-- Every other write from the owner thread (all but `owner_turn`, `directives_set` and, for its own host, `owner_thread_set`) is refused, naming the holder, with a `lease_conflict` event
+- Every other write from the owner thread (all but `owner_turn`, `directives_set`, `relay_append` (argus#228) and, for its own host, `owner_thread_set`) is refused, naming the holder, with a `lease_conflict` event
   (`detail.reason: owner_thread_write`) for the holder's next gate: `tick_gate`, `status_tick`, `slot_*`,
   `lease_*`, `child_*`, `away_note` and `outage_observe`. The server tells the
   owner thread by the `X-T3-Thread-Id` header and by any `thread_id` or `caller_thread_id` the call names, so a
@@ -596,6 +598,48 @@ and `/wake/check` are all per role, and the thread is the same id in each. Pinne
   successor primary of both roles, but only once both moves are done. A `lease_move` made
   while a standby holds the lease (instead of `lease_reclaim`) also rewrites the primary, after
   which the old primary can no longer reclaim. Failover and reclaim never rewrite it.
+
+## The relay queue and failover registration (argus#228)
+
+When WSL2 is away the homelab owner chat takes over talking to the owner (config#2102's probe
+opens and registers it). What it decides must reach the WSL2 tick on return, so the queue lives
+here, in loop-state:
+
+- **`relay_append { text, issue?, caller_thread_id }`** (direction): one line for the returning
+  tick. The direction lease holder may append, and so may a registered owner chat of either host;
+  any other direction thread is refused naming the holder, as `owner_turn` refuses it. No owner
+  presence is required: the chat queues a line after the owner's turn that prompted it has ended.
+  An append is a `relay_appended` loop event, so the tick gates report it and a returned tick
+  wakes for it.
+- **`relay_read`** (afk, direction): the pending lines, oldest first, each
+  `{ id, at, from_thread_id, text, issue }`. A read drains nothing.
+- **`relay_drain { ids?, caller_thread_id }`** (afk, direction): mark lines acted on as drained,
+  all pending or the ids named (unknown and already-drained ids drain nothing); answers the
+  drained ids. Only the holder of the caller's own role lease drains, so the homelab chat cannot
+  empty the queue before the WSL2 tick sees it. A tick reads, acts, then drains by id: a tick
+  that stops in between leaves the line for the next one.
+
+**Registering the homelab chat by the failover script.** `owner_thread_set` gains
+`failover: true`, for `host: homelab` only: the script (direction token, no lease, no
+registration, owner possibly absent) registers the chat once the direction holder has been
+silent 20 minutes (`FAILOVER_REGISTER_SILENCE_MS`, owner decision 2; last seen is its last tick
+or work, as liveness counts it), or when nobody holds the direction lease. A fresh wake to the
+holder still inside its ack window refuses it (its tick run may have started, argus#114). No
+presence check applies on this path, and a refusal records no event, so the script can poll.
+Without the flag nothing changes: the holder-plus-presence and self-handover paths are as before,
+and `failover: true` for `wsl2` is refused.
+
+**Refusing `lease_failover` without an owner override (item 3, opt-in).** With
+`LOOP_STATE_REQUIRE_FAILOVER_OVERRIDE=1` on the server, `lease_failover` is refused unless a
+live `allow_lease_failover` override (`true` only, time-boxed like the others) is on the
+directives record. It ships off by default, deliberately: the gate belongs at the cutover that
+retires the standby tick in favour of chat registration, when the probe is live; turned on
+before that, it would strand orchestration with no takeover path at all. argus-config's
+directives check and `directives_effective.py` must accept the key before a record carrying it
+is written. `wake_check` still answers `failover` as before; the refusal names the override.
+
+Schema version 26 adds the `relay_queue` table (drained rows stay, with who drained them).
+Rolling back the code leaves it unused.
 
 ## Server-decided ticks: `POST /wake/check`
 
@@ -830,11 +874,12 @@ LOOP_STATE_TOKENS='afk=…,direction=…,worker=…' node apps/loop-state-mcp/di
 | `LOOP_STATE_PORT` | `3791` |
 | `LOOP_STATE_CADENCE_MINUTES` | `30` |
 | `LOOP_STATE_PROMOTION_TOKEN` | unset: `POST /events/promoted` and `POST /wake/request` refuse everyone. Set: at least 24 characters, and not a role token |
+| `LOOP_STATE_REQUIRE_FAILOVER_OVERRIDE` | unset: `lease_failover` behaves as before. `1`: refused unless a live `allow_lease_failover` override is set (argus#228 item 3) |
 
 `GET /healthz` is open. `/mcp` is Streamable HTTP, stateless, behind the bearer token.
 The db runs in WAL mode; schema versions live in `PRAGMA user_version`, and a later version
 is appended to `MIGRATIONS` in `src/store.ts`, never edited in place. Version 23 drops the
-`ledger_notified` table the retired push tool kept (argus#94).
+`ledger_notified` table the retired push tool kept (argus#94). Version 26 adds `relay_queue` (argus#228).
 
 ## Test
 
