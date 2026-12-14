@@ -27,6 +27,11 @@ export const DEFAULT_CADENCE_MS = 30 * 60_000
 export const DEFAULT_GRACE_MS = 5 * 60_000
 /** A thread woken by POST /wake/check must answer with a model tick within this, or it is stalled (argus#831). */
 export const WAKE_ACK_MS = 10 * 60_000
+/**
+ * argus#228 (owner decision 2): the homelab chat may be registered by the failover script once
+ * the direction lease holder has been silent (no tick, no work) for this long.
+ */
+export const FAILOVER_REGISTER_SILENCE_MS = 20 * 60_000
 /** The primary is woken anyway once the model has recorded no tick for this long, however quiet the loop is. */
 export const HEARTBEAT_MS = 4 * 60 * 60_000
 /**
@@ -2602,6 +2607,44 @@ export function openStore(options: StoreOptions) {
     }
   }
 
+  /**
+   * argus#228: failover registration of the homelab owner chat, by the failover script when WSL2
+   * cannot be reached. The script holds the direction token but no lease and no registration, and
+   * the owner may be absent, so neither the holder path nor the presence check can apply. What
+   * gates it instead: homelab only, a named caller, and the direction holder silent
+   * FAILOVER_REGISTER_SILENCE_MS (20 min, owner decision 2) with no fresh wake outstanding for it
+   * (argus#114: a poller back from an outage has started its tick run). A refusal here records no
+   * event: the script polls, and a lease_conflict per poll would wake Aquila's gate for nothing.
+   */
+  function requireFailoverRegistration(host: string, callerThreadId: string | undefined): void {
+    if (host !== 'homelab') {
+      throw new Refused(`failover registration is for the homelab owner chat only (the host is ${host}): the wsl2 owner chat is registered by the direction holder with the owner present, as before`)
+    }
+    if (callerThreadId === undefined || callerThreadId === '') {
+      throw new Refused(`owner_thread_set with failover must name your own thread as caller_thread_id`)
+    }
+    const lease = selectLease.get('direction') as Row | undefined
+    if (lease === undefined) return
+    const holder = String(lease.thread_id)
+    const seen = holderSeen('direction', lease)
+    const wakeRow = selectWake.get('direction', holder) as Row | undefined
+    if (wakeRow !== undefined && wakeRow.pending_since != null) {
+      const since = Number(wakeRow.pending_since)
+      if (since > seen && now() - since < WAKE_ACK_MS) {
+        throw new Refused(
+          `${holder} has been silent since ${iso(seen)} but its tick run started ${Math.floor((now() - since) / 60_000)} min ago ` +
+            `(wake "${String(wakeRow.last_reason)}" sent at ${iso(since)}, after the silence began): failover registration waits until that wake has gone unanswered for ${WAKE_ACK_MS / 60_000} min`,
+        )
+      }
+    }
+    const silentMs = now() - seen
+    if (silentMs < FAILOVER_REGISTER_SILENCE_MS) {
+      throw new Refused(
+        `the direction lease is held by ${holder}, last seen ${iso(seen)} (${Math.floor(silentMs / 60_000)} min ago): failover registration of the homelab owner chat needs ${FAILOVER_REGISTER_SILENCE_MS / 60_000} min of silence from it`,
+      )
+    }
+  }
+
   const selectDirectives = db.prepare('SELECT * FROM directives WHERE version = ?')
   const selectCurrentDirectives = db.prepare('SELECT * FROM directives ORDER BY version DESC LIMIT 1')
   const selectDirectivesHistory = db.prepare('SELECT version, set_at, set_by, source, reason FROM directives ORDER BY version DESC')
@@ -3563,15 +3606,22 @@ export function openStore(options: StoreOptions) {
      * chat, which asks the old one), within 30 minutes of its own owner_turn. A chat registered for another host
      * is no such caller and is refused as any non-holder is.
      */
-    ownerThreadSet(role: Role, input: { host: string; thread_id: string; caller_thread_id?: string }): { owner_threads: Record<Host, string | null> } {
+    ownerThreadSet(
+      role: Role,
+      input: { host: string; thread_id: string; caller_thread_id?: string; failover?: boolean },
+    ): { owner_threads: Record<Host, string | null> } {
       permit(role, 'owner_thread_set')
       requireHost(input.host)
       requireText(input.thread_id, 'thread_id')
       return write(() => {
         const caller = input.caller_thread_id
         const current = optionalText((selectOwnerThreadByHost.get(input.host) as Row | undefined)?.thread_id)
+        let viaFailover = false
         if (caller !== undefined && caller !== '' && caller !== holderOf('direction') && caller === current) {
           requireOwnerChatPresent(caller, 'the owner chat changes')
+        } else if (input.failover === true && caller !== holderOf('direction')) {
+          requireFailoverRegistration(input.host, caller)
+          viaFailover = true
         } else {
           requireDirectionLease(role, caller, 'owner_thread_set')
           const presence = ownerPresence()
@@ -3582,7 +3632,12 @@ export function openStore(options: StoreOptions) {
         }
         const previous = current
         upsertOwnerThread.run(input.host, input.thread_id, now())
-        recordLedger('owner_thread_set', input.caller_thread_id as string, { host: input.host, thread_id: input.thread_id, previous })
+        recordLedger('owner_thread_set', input.caller_thread_id as string, {
+          host: input.host,
+          thread_id: input.thread_id,
+          previous,
+          ...(viaFailover ? { failover: true } : {}),
+        })
         return { owner_threads: this.leaseRead(role).owner_threads as Record<Host, string | null> }
       })
     },
