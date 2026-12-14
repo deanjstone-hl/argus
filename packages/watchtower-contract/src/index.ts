@@ -186,6 +186,16 @@ export type GithubRunnerDetail = {
   labels: string[]
 }
 
+// The per-repo runner listing (`github-runners:list:<repo>`): every runner
+// GitHub has registered for the repo, from
+// GET /repos/{owner}/{repo}/actions/runners. The set is GitHub's, not
+// configuration's, so an idle or offline JIT runner (`jit-<repo>-<hex>`) is
+// listed without being named anywhere.
+export type GithubRunnersDetail = {
+  repo: string
+  runners: GithubRunnerDetail[]
+}
+
 // What watchtower-usage-shim's GET /host reports about the machine it runs
 // on (WSL2 on LNV-LGN5): raw facts only. The collector decides the status.
 export type HostDumpDirReport = {

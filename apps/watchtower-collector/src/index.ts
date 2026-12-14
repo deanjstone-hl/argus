@@ -5,7 +5,13 @@ import { createSyncthingAdapter, type SyncthingTls } from './adapters/syncthing.
 import { createCloudflareAdapter } from './adapters/cloudflare.js'
 import { createEndpointAdapters, createTlsAdapters, PUBLIC_ENDPOINTS, PUBLIC_HOSTS } from './adapters/endpoints.js'
 import { createWorkerTrafficAdapters, createWorkerTrafficSource } from './adapters/worker-traffic.js'
-import { createGithubRunnerAdapters, createRunnerSource, parseRunnerList } from './adapters/github-runners.js'
+import {
+  createGithubRunnerAdapters,
+  createRunnerListingAdapters,
+  createRunnerSource,
+  parseRunnerList,
+  parseRunnerRepos,
+} from './adapters/github-runners.js'
 import { createSupabaseProjectAdapter } from './adapters/supabase-projects.js'
 import { createSupabaseUsageAdapters } from './adapters/supabase-usage.js'
 import { createD1Adapter, parseD1Databases } from './adapters/d1.js'
@@ -148,11 +154,15 @@ if (supabaseMgmtToken) {
 const githubOwner = process.env.GITHUB_OWNER ?? 'deanjstone-hl'
 const githubRunnersToken = process.env.GITHUB_RUNNERS_TOKEN
 const githubRunners = parseRunnerList(process.env.GITHUB_RUNNERS)
-if (githubRunnersToken && githubRunners.length > 0) {
+// Every registered runner per repo, named or not (argus#276): a JIT runner
+// exists only from mint to its one job, so no name list can hold it.
+const githubRunnerRepos = parseRunnerRepos(process.env.GITHUB_RUNNER_REPOS)
+if (githubRunnersToken && (githubRunners.length > 0 || githubRunnerRepos.length > 0)) {
   const source = createRunnerSource({ owner: githubOwner, token: githubRunnersToken })
-  adapters.push(...createGithubRunnerAdapters(source, githubRunners))
+  if (githubRunners.length > 0) adapters.push(...createGithubRunnerAdapters(source, githubRunners))
+  if (githubRunnerRepos.length > 0) adapters.push(...createRunnerListingAdapters(source, githubRunnerRepos))
 } else {
-  console.warn('[collector] GITHUB_RUNNERS_TOKEN/GITHUB_RUNNERS not set, skipping github runner adapters')
+  console.warn('[collector] GITHUB_RUNNERS_TOKEN/GITHUB_RUNNERS/GITHUB_RUNNER_REPOS not set, skipping github runner adapters')
 }
 
 // Main CI per backlog repo and the runner queue wait (argus#685). Both read
