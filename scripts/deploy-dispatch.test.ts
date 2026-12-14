@@ -23,7 +23,8 @@ const DEPLOY_REF = "github.ref == 'refs/heads/deploy'";
 // How many workflows had a push-to-deploy trigger when this guard was written. A parse
 // that finds fewer has stopped seeing them, which would pass every case below vacuously.
 // 10 since argus#78 took the push trigger off watchtower-deploy.yml (the Pages dashboard is retired).
-const KNOWN_DEPLOY_WORKFLOWS = 10;
+// 9 since release.yml was removed (deanjstone-hl/config#1979): the deploy push cuts no version.
+const KNOWN_DEPLOY_WORKFLOWS = 9;
 
 interface Job {
   name: string;
