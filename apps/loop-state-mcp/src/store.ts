@@ -1393,6 +1393,34 @@ export function openStore(options: StoreOptions) {
     return map
   }
 
+  /**
+   * argus#237: a start on a provider that publishes no quota figure is that provider's probe. The
+   * server records the reading a hand-added `{"out_until": null}` used to carry, so the provider
+   * counts in routing from the start that named it and the loop routes more work to it with no
+   * reading in the tick. A provider that has reported a quota figure keeps Decision 13's gate: its
+   * probe is a start, but only a figure clears `needs_probe`.
+   */
+  function recordStartProbe(provider: string, at: number): void {
+    if (provider === CLAUDE_PROVIDER) return
+    const stored = (selectProviderReadings.all() as Row[]).find((row) => String(row.provider) === provider)
+    const used = stored?.used_percent
+    const windowUsed = stored?.window_used_percent
+    if ((used !== null && used !== undefined) || (windowUsed !== null && windowUsed !== undefined)) return
+    const merged = storedProvidersMap([{ provider, outUntil: null, probed: true, recordedAt: at }], null, at).get(provider)
+    if (merged === undefined) return
+    upsertProviderReading.run(
+      merged.provider,
+      merged.used,
+      merged.resetsAt,
+      merged.windowUsed,
+      merged.windowResetsAt,
+      merged.recordedAt,
+      merged.outUntil,
+      merged.reservePercent,
+      merged.probedAt,
+    )
+  }
+
   function evaluateProvider(
     reading: StoredProviderReading,
     at: number,
@@ -1499,6 +1527,23 @@ export function openStore(options: StoreOptions) {
     const ignored = weeklyBudgetIgnored()
     const map = storedProvidersMap(overlay, claudeWeekly, at)
     if (map.size === 0) return { statuses: {}, multiProvider: false, rung: null, level: null }
+    // argus#237: a read window says Claude itself can take work, so Claude counts beside the recorded
+    // providers even with no weekly figure and no stored reading. Without this, every recorded provider
+    // being out answered no_new_slots while Claude was in routing (ignore_weekly_budget live, readings
+    // for Codex and Antigravity only, nothing for OpenCode).
+    if (!map.has(CLAUDE_PROVIDER) && windowLevel !== 'unknown') {
+      map.set(CLAUDE_PROVIDER, {
+        provider: CLAUDE_PROVIDER,
+        used: null,
+        resetsAt: null,
+        windowUsed: null,
+        windowResetsAt: null,
+        recordedAt: at,
+        probedAt: null,
+        outUntil: null,
+        reservePercent: DEFAULT_RESERVE_PERCENT,
+      })
+    }
     const statuses: Record<string, ProviderStatus> = {}
     for (const [name, reading] of map) {
       statuses[name] = evaluateProvider(reading, at, windowLevel, claudeWeekly, ignored)
@@ -2590,6 +2635,8 @@ export function openStore(options: StoreOptions) {
         const detail: Record<string, unknown> = {}
         if (budgetExempt) detail.budget_exempt = true
         if (normalizedProvider !== undefined) detail.provider = normalizedProvider
+        // argus#237: the start is the reading for a provider that publishes no quota figure.
+        if (normalizedProvider !== undefined) recordStartProbe(normalizedProvider, at)
         record('slot_started', role, issue, threadId, Object.keys(detail).length > 0 ? detail : undefined)
         return withWarning(toShownSlot(selectSlot.get(issue) as Row), warning)
       })
