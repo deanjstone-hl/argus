@@ -2436,13 +2436,21 @@ export function openStore(options: StoreOptions) {
    *
    * argus#73: a live `lift_budget_rung` override lifts a budget rung of no_opus or no_new_slots (not gate_only):
    * the effective cap becomes the override's, and a start that names a model must name one the override allows.
+   *
+   * argus#270: the owner's standing entry (10 Dec 2026 19:20 AEDT) leaves slots and children on Codex, OpenCode,
+   * Kiro and Antigravity outside the Claude gates. A start that names one of them is gated by that provider's own
+   * rung, its readings and the directives slot cap; the global level (the worst provider still in routing,
+   * argus#229), the zeroed effective cap and the override's model list bind only a Claude start.
    */
   function requireRoomForSlot(host: Host, issue: string, budgetExempt: boolean, model?: string, provider?: string) {
     const status = selectStatus.get('afk') as Row | undefined
     const pressure = status ? pressureOf(status) : null
     const standing = standingOf(issue, budgetExempt, exemptionsNow(status))
     const { listed } = standing
-    if (pressure !== null) {
+    // A start with no provider is a Claude worker by default (argus#252).
+    const effectiveProvider = provider ?? CLAUDE_PROVIDER
+    const claudeStart = effectiveProvider === CLAUDE_PROVIDER
+    if (pressure !== null && claudeStart) {
       // argus#1171: an efficiency:orchestrator start goes through no_new_slots, never gate_only. argus#60: a listed issue goes through both.
       if ((pressure.level === 'gate_only' && !listed) || (pressure.level === 'no_new_slots' && !budgetExempt && !listed)) {
         throw new Refused(`pressure is ${pressure.level}: no new slot starts until it eases${liftEndedNote(pressure.weekly)}`)
@@ -2454,8 +2462,6 @@ export function openStore(options: StoreOptions) {
       }
     }
     // argus#229 / argus#252: per-provider drop-out and probe-once routing gate.
-    // A start with no provider is a Claude worker by default.
-    const effectiveProvider = provider ?? CLAUDE_PROVIDER
     if (!budgetExempt && !listed) {
       const windowLevel = pressure?.windowLevel ?? 'unknown'
       const rawWeekly = status ? weeklyOf(status) : null
@@ -2474,6 +2480,10 @@ export function openStore(options: StoreOptions) {
                   : `5-hour window is ${windowLevel}`
         throw new Refused(`provider ${effectiveProvider} is out of routing: ${why}`)
       }
+      // argus#270: a non-Claude start is gated by that provider's own rung, never by the worst provider's.
+      if (!claudeStart && providerStatus !== undefined && rungIndex(providerStatus.rung) >= rungIndex('no_new_slots')) {
+        throw new Refused(`provider ${effectiveProvider} is at ${providerStatus.rung}: no new slot starts on it until it eases`)
+      }
       // Decision 13: with no reading or after a reset, one small job probes a non-Claude provider before more is routed.
       if (effectiveProvider !== CLAUDE_PROVIDER && !weeklyBudgetIgnored() && (providerStatus === undefined || providerStatus.needs_probe)) {
         const runningOnProvider = placedSlots(exemptionsNow(status)).filter((slot) => slot.provider === effectiveProvider && slot.issue !== issue).length
@@ -2483,7 +2493,7 @@ export function openStore(options: StoreOptions) {
       }
     }
     if (!status || !pressure) return
-    const refusal = capRefusal(status, pressure, host, issue, standing)
+    const refusal = capRefusal(status, pressure, host, issue, standing, claudeStart)
     if (refusal !== null) throw new Refused(refusal)
   }
 
@@ -2491,8 +2501,12 @@ export function openStore(options: StoreOptions) {
    * Why the caps leave no running room for `issue`, or null. The cap half of requireRoomForSlot,
    * which argus-config#1169's resume from awaiting_ci uses alone: the worker is already running
    * work, so pressure does not stop it, only the caps do.
+   *
+   * argus#270: the weekly rung zeroes the effective cap and the Claude allowance spends it, so that
+   * figure binds a Claude start only. A start or a resume on a non-Claude provider counts against
+   * the directives slot cap with the pace bonus, its own provider limits being its bound.
    */
-  function capRefusal(status: Row, pressure: Pressure, host: Host, issue: string, standing: Standing): string | null {
+  function capRefusal(status: Row, pressure: Pressure, host: Host, issue: string, standing: Standing, claudeStart: boolean): string | null {
     const running = placedSlots(exemptionsNow(status))
     // argus#87: flagged and listed share one running place; either kind waits while the other runs.
     if (standing.budgetExempt) {
@@ -2505,7 +2519,9 @@ export function openStore(options: StoreOptions) {
     }
     const capped = running.filter((slot) => slot.standing.capped)
     const totalCap = status.slot_cap === null ? null : Number(status.slot_cap)
-    const cap = effectiveCapOf(totalCap, pressure.weekly, pressure.budgetRung ?? pressure.weekly?.rung ?? null)
+    const cap = claudeStart
+      ? effectiveCapOf(totalCap, pressure.weekly, pressure.budgetRung ?? pressure.weekly?.rung ?? null)
+      : bonusCapOf(totalCap, pressure.weekly)
     if (cap !== null && capped.length >= cap) return `the effective slot cap ${cap} is reached (${capped.length} running)`
     const hostCap = hostCapsOf(status)?.[host]
     const onHost = capped.filter((slot) => slot.host === host).length
@@ -2891,7 +2907,14 @@ export function openStore(options: StoreOptions) {
         const status = selectStatus.get('afk') as Row | undefined
         const refusal =
           status && !reportOnly
-            ? capRefusal(status, pressureOf(status), String(row.host) as Host, issue, standingOfRow(row, exemptionsNow(status)))
+            ? capRefusal(
+                status,
+                pressureOf(status),
+                String(row.host) as Host,
+                issue,
+                standingOfRow(row, exemptionsNow(status)),
+                String(row.provider ?? CLAUDE_PROVIDER) === CLAUDE_PROVIDER,
+              )
             : null
         const state = refusal === null ? 'running' : 'ready'
         // A red resume of a handed-over slot clears the flag: the worker fixes the PR and hands over again.

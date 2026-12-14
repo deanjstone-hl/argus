@@ -121,7 +121,7 @@ const tickInput = {
   provider_readings: z
     .record(z.string(), providerReadingSchema)
     .optional()
-    .describe('Per-provider weekly and short-window readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25, under 10% left, or until out_until; budget rung follows the worst provider still in routing; Claude full stop (gate_only) stops everything.'),
+    .describe('Per-provider weekly and short-window readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25, under 10% left, or until out_until; budget rung follows the worst provider still in routing; Claude full stop (gate_only) stops Claude starts, not a start on a non-Claude provider (argus#270).'),
   status_card: statusCardSchema
     .optional()
     .describe('Status card figures written by Ops Manager for the hub (argus#230). Omitted, the last stored card carries forward so the hub can show the last figures during an outage. Chat context size is never stored here.'),
@@ -249,7 +249,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
           provider: z
             .string()
             .optional()
-            .describe('The provider running the worker (e.g. claude, codex, antigravity). Refused if that provider is out of routing (pace > 1.25, under 10% left, or out_until active), if Claude is at full stop, or if a non-Claude provider needs a probe and already runs one probe slot.'),
+            .describe('The provider running the worker (e.g. claude, codex, antigravity). Refused if that provider is out of routing (pace > 1.25, under 10% left, or out_until active) or at its own no_new_slots/gate_only rung, if Claude is at full stop and the start names Claude or no provider, or if a non-Claude provider needs a probe and already runs one probe slot. A non-Claude start is not bounded by the Claude rung or cap (argus#270).'),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
@@ -351,7 +351,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       {
         title: 'Resume an awaiting_ci slot',
         description:
-          "When an awaiting_ci slot's checks have finished (green or red), move it back: running if the effective total cap and its host's cap have room, else ready, where it waits for a free slot like an un-parked one. Pressure does not stop it. Returns resumed false and the reason for ready. Pass report_only: true for a green trunk slot that has nothing left to build, only a Resolution to post: it skips the total, effective and host caps and always goes to running (refused unless note starts with \"checks green\"; a red resume stays capped). Then wake the worker in its own thread; run the memory gate first. Never merge the worker's PR.",
+          "When an awaiting_ci slot's checks have finished (green or red), move it back: running if the effective total cap and its host's cap have room, else ready, where it waits for a free slot like an un-parked one. A slot that named a non-Claude provider counts against the directives total cap, not the Claude rung's cut (argus#270). Pressure does not stop it. Returns resumed false and the reason for ready. Pass report_only: true for a green trunk slot that has nothing left to build, only a Resolution to post: it skips the total, effective and host caps and always goes to running (refused unless note starts with \"checks green\"; a red resume stays capped). Then wake the worker in its own thread; run the memory gate first. Never merge the worker's PR.",
         inputSchema: {
           issue,
           note: z.string().optional().describe('The checks result, one line: "checks green" or "checks red: <job>".'),
