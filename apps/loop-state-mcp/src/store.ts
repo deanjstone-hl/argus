@@ -2,7 +2,9 @@ import { DatabaseSync, type SQLInputValue } from 'node:sqlite'
 
 import { applyDirectivesPatch, diffDirectives, type DirectivesChange } from './directive-patch.js'
 import {
+  type BudgetLiftScope,
   budgetExemptIssues,
+  budgetLiftScopeLive,
   budgetRungLift,
   directivesProblems,
   ignoreWeeklyBudgetLive,
@@ -870,6 +872,13 @@ export type BudgetRung = 'normal' | (typeof BUDGET_EDGES)[number]['rung']
 const rungIndex = (rung: BudgetRung) => PRESSURE_LEVELS.indexOf(rung)
 const isBudgetRung = (value: unknown): value is BudgetRung => value === 'normal' || BUDGET_EDGES.some((edge) => edge.rung === value)
 
+/** argus-config/1772: whether `issue`, or the `map` it is a child of, is in a live budget lift's scope. Names compare as GitHub names do. */
+const inBudgetLiftScope = (scope: BudgetLiftScope, issue: string, map: string | undefined): boolean =>
+  scope.issues.some((listed) => issueKey(listed) === issueKey(issue)) ||
+  (map !== undefined && scope.maps.some((listed) => issueKey(listed) === issueKey(map)))
+
+const listOrNone = (refs: string[]): string => (refs.length > 0 ? refs.join(', ') : 'none')
+
 export interface Weekly {
   used: number
   resetsAt: number
@@ -1700,6 +1709,25 @@ export function openStore(options: StoreOptions) {
     return row === undefined ? null : budgetRungLift(JSON.parse(String(row.record)), now())
   }
 
+  /** argus-config/1772: the time-live `budget_lift_scope` on the current record, or null when none is live. */
+  function budgetLiftScopeOfDirectives(): BudgetLiftScope | null {
+    const row = selectCurrentDirectives.get() as Row | undefined
+    return row === undefined ? null : budgetLiftScopeLive(JSON.parse(String(row.record)), now())
+  }
+
+  /**
+   * argus-config/1772: whether a live lift is what lets the budget rung through. While `ignore_weekly_budget` is live
+   * that is a rung above normal on the last tick's row (the ladder itself is skipped); otherwise it is a
+   * `lift_budget_rung` lifting the weekly rung now (see `liftOf`).
+   */
+  function budgetLiftIsLifting(status: Row, weekly: Weekly | null): boolean {
+    const row = selectCurrentDirectives.get() as Row | undefined
+    if (row !== undefined && ignoreWeeklyBudgetLive(JSON.parse(String(row.record)), now())) {
+      return isBudgetRung(status.budget_rung) && status.budget_rung !== 'normal'
+    }
+    return liftOf(weekly) !== null
+  }
+
   /**
    * argus#73: the override as it applies to `weekly`, or null. It lifts only a budget rung of no_opus or no_new_slots
    * (never normal, where there is nothing to lift, nor gate_only), of a week still running, and only while the week
@@ -2442,7 +2470,7 @@ export function openStore(options: StoreOptions) {
    * rung, its readings and the directives slot cap; the global level (the worst provider still in routing,
    * argus#229), the zeroed effective cap and the override's model list bind only a Claude start.
    */
-  function requireRoomForSlot(host: Host, issue: string, budgetExempt: boolean, model?: string, provider?: string) {
+  function requireRoomForSlot(host: Host, issue: string, budgetExempt: boolean, model?: string, provider?: string, map?: string) {
     const status = selectStatus.get('afk') as Row | undefined
     const pressure = status ? pressureOf(status) : null
     const standing = standingOf(issue, budgetExempt, exemptionsNow(status))
@@ -2450,10 +2478,17 @@ export function openStore(options: StoreOptions) {
     // A start with no provider is a Claude worker by default (argus#252).
     const effectiveProvider = provider ?? CLAUDE_PROVIDER
     const claudeStart = effectiveProvider === CLAUDE_PROVIDER
-    if (pressure !== null && claudeStart) {
+    if (status !== undefined && pressure !== null && claudeStart) {
       // argus#1171: an efficiency:orchestrator start goes through no_new_slots, never gate_only. argus#60: a listed issue goes through both.
       if ((pressure.level === 'gate_only' && !listed) || (pressure.level === 'no_new_slots' && !budgetExempt && !listed)) {
         throw new Refused(`pressure is ${pressure.level}: no new slot starts until it eases${liftEndedNote(pressure.weekly)}`)
+      }
+      // argus-config/1772: a live budget_lift_scope confines a lift that is what lets this start through to its issues and maps.
+      const scope = budgetLiftScopeOfDirectives()
+      if (scope !== null && budgetLiftIsLifting(status, pressure.weekly) && !inBudgetLiftScope(scope, issue, map)) {
+        throw new Refused(
+          `${issue} is outside the budget lift scope (budget_lift_scope: issues ${listOrNone(scope.issues)}, maps ${listOrNone(scope.maps)}): the lift starts only those`,
+        )
       }
       // argus#73: while a lift_budget_rung override is what lifts the rung, only its worker models start.
       const lift = liftOf(pressure.weekly)
@@ -2720,12 +2755,14 @@ export function openStore(options: StoreOptions) {
       budgetExempt = false,
       model?: string,
       provider?: string,
+      map?: string,
     ): SlotWrite {
       permit(role, 'slot_start')
       requireIssue(named)
       requireText(threadId, 'thread_id')
       requireHost(host)
       const normalizedProvider = provider === undefined ? undefined : requireProvider(provider)
+      const normalizedMap = map === undefined ? undefined : requireIssue(map)
       return write(() => {
         const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_start', { caller_thread_id: callerThreadId }, issue, null)
@@ -2735,7 +2772,7 @@ export function openStore(options: StoreOptions) {
         if (existing?.state === 'merged') throw new Refused(`${issue} is merged: its PR has merged, so it waits only to be closed (slot_close)`)
         // argus-config#1688: a ready slot that kept its place goes back to running with the same worker, no cap check.
         const keepsPlace = existing?.state === 'ready' && Number(existing.holds_place) === 1 && existing.thread_id === threadId
-        if (existing?.state !== 'running' && !keepsPlace) requireRoomForSlot(host, issue, budgetExempt, model, normalizedProvider)
+        if (existing?.state !== 'running' && !keepsPlace) requireRoomForSlot(host, issue, budgetExempt, model, normalizedProvider, normalizedMap)
         if (existing) {
           if (existing.state === 'parked') throw new Refused(`${issue} is parked: it resumes only after Aquila un-parks it`)
           if (existing.state === 'running') {
