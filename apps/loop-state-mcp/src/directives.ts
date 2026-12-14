@@ -202,6 +202,7 @@ const KEY_RULES = {
   overrides: { record: overrides },
   pace_slot_bonus: { record: paceBonusCheck },
   ignore_weekly_budget: { override: (value, key) => unless(value === true, `${key} must be true`) },
+  allow_lease_failover: { override: (value, key) => unless(value === true, `${key} must be true`) },
   lift_budget_rung: { override: liftCheck },
   standing_orders: { record: standingOrders },
   owner_quiet_hours: { record: ownerQuietHoursCheck },
@@ -315,6 +316,11 @@ export function maxSlotsOverrideLive(record: unknown, atMs: number): boolean {
 /** argus-config#1573: whether a live `ignore_weekly_budget` override is in `record` at `atMs`. */
 export function ignoreWeeklyBudgetLive(record: unknown, atMs: number): boolean {
   return liveOverrides(record, 'ignore_weekly_budget', atMs).length > 0
+}
+
+/** argus#228: whether a live `allow_lease_failover` override is in `record` at `atMs`. */
+export function leaseFailoverAllowedLive(record: unknown, atMs: number): boolean {
+  return liveOverrides(record, 'allow_lease_failover', atMs).length > 0
 }
 
 /** One standing order (argus#72): what the owner ordered, in their words, when, and optionally until when. */

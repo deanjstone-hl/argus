@@ -82,6 +82,9 @@
   "ignore_weekly_budget": [
     "override"
   ],
+  "allow_lease_failover": [
+    "override"
+  ],
   "lift_budget_rung": [
     "override"
   ],
