@@ -347,6 +347,14 @@ effect and ends with no new tick otherwise, as `ignore_weekly_budget` does, and 
 rung now). argus-config's directives check and `directives_effective.py` must accept the key before a record
 carrying it is written.
 
+**Scoping a budget lift** ([argus-config/1772](https://github.com/deanjstone-hl/argus-config/issues/1772), [argus/99](https://github.com/deanjstone-hl/argus/issues/99)).
+The directives' `overrides` accept `{key: budget_lift_scope, value: {maps, issues}, until, reason}`: `maps` and `issues` are lists of
+`owner/repo#N` (both keys present, at least one non-empty, no other field). While it is live and a lift is what lets the budget
+rung through (`ignore_weekly_budget` over a rung an earlier tick stored above normal, or a `lift_budget_rung` lifting the weekly
+rung now), `slot_start` refuses a Claude start whose issue is not in `issues` and whose `map` is not in `maps`. A child of a map
+is admitted by passing `map` (its parent, as the tick reads it from GitHub); loop-state takes that as given. The refusal names the
+scope. With no live scope the lift applies to every issue, as before. With several live entries the scopes are merged (their union).
+
 **The pace-gated third slot** ([argus#64](https://github.com/deanjstone/argus/issues/64), owner 22 Nov 2026: "Max slots to 3 when
 pace is less than x1.00"). The directives accept `pace_slot_bonus: {below_pace, total_cap}`: `below_pace` is a positive
 number, `total_cap` a positive integer at least `max_slots`, and no other field. While it is set, the server counts slots
