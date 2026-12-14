@@ -17,7 +17,7 @@ This repo uses [Conventional Commits](https://www.conventionalcommits.org/) to d
 
 ## Versioning model — per-package + monorepo
 
-This repo has **independent version tracks per package**, each released automatically when the owner promotes `main` to `deploy` (the `deploy` push runs `release.yml`; a merge to `main` cuts no version, and a promotion holding only `chore`/`docs`/`ci` commits cuts none):
+This repo has **independent version tracks per package**. No CI job cuts a version any more: the `Release` workflow was removed (deanjstone-hl/config#1979), so a promotion to `deploy` deploys and tags nothing.
 
 - **`@argus/agent-cli`** (`apps/agent-cli`) — tagged `@argus/agent-cli@X.Y.Z`. Bumps only when a commit touches files under `apps/agent-cli/`.
 - **`@argus/agent-engine`** (`apps/agent-engine`) — tagged `@argus/agent-engine@X.Y.Z`. Bumps only when a commit touches files under `apps/agent-engine/`.

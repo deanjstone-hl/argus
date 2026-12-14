@@ -104,7 +104,7 @@ re-resolved), so it carried its own lockfile, `nested` CI entry and release-list
 [`deanjstone/email`](https://github.com/deanjstone/email) ([#1073](https://github.com/deanjstone/argus/issues/1073))
 and was removed from this tree by [#1173](https://github.com/deanjstone/argus/issues/1173); its history
 remains reachable in this repo's commit graph. No package carries its own nested workspace now: the `nested`
-machinery in `scripts/ci.sh`, `scripts/ci-changes.ts` and `release.yml` stays, with an empty list, for the next one.
+machinery in `scripts/ci.sh`, `scripts/ci-changes.ts` stays, with an empty list, for the next one.
 
 ## Commands
 

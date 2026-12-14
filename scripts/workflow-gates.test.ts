@@ -111,18 +111,6 @@ describe("ecosystem skills workflow", () => {
   });
 });
 
-describe("vendored release scripts (argus#1190)", () => {
-  it("fails on a hand-edited copy, on every push and pull request", () => {
-    expect(ci).toMatch(/\n  pull_request:\n    branches: \[main\]\n/);
-    const start = ci.indexOf("\n  release-scripts:\n");
-    expect(start).toBeGreaterThan(-1);
-    const block = ci.slice(start, ci.indexOf("\n  # ", start + 1));
-    expect(block).not.toMatch(/\n    if:/);
-    expect(block).not.toMatch(/\n    needs:/);
-    expect(block).toContain("run: bash scripts/ci/release-scripts-check.sh");
-  });
-});
-
 // argus#65 (argus-config#1586, map #1591): a push to main runs the tests its change touches, the
 // whole suite runs once a day, and the deploy push runs no suite at all.
 describe("CI cost: scoped pushes and one daily full run", () => {

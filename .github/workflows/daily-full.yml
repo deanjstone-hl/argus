@@ -1,11 +1,9 @@
 name: Daily full
 
-# The daily full run (argus#65, argus-config#1595, map #1591): the other half of the Release
-# gate. A push to main runs only the tests its change touches, and a push to `deploy` runs no
-# suite. scripts/ci/release-gate.sh passes a release when main's CI is green on the promoted
-# SHA (a scoped run counts) and the latest completed run of THIS file is green and under 24
-# hours old. A red or stale run blocks promotion until it is fixed: rerun it, or dispatch this
-# workflow, once the cause is fixed.
+# The daily full run (argus#65, argus-config#1595, map #1591): the whole suite on main, daily.
+# A push to main runs only the tests its change touches, and a push to `deploy` runs no suite.
+# No release gate reads this run any more (deanjstone-hl/config#1979 removed the Release workflow).
+# A red run is fixed, then rerun or dispatched like any other.
 #
 # It calls ci.yml with no `--changed`: ci.yml scopes only a pull request and a push, and this
 # run's event is `schedule` or `workflow_dispatch`, so every job runs whole. The job named

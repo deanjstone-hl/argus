@@ -155,16 +155,3 @@ jobs:
 
       - name: CI (${{ matrix.package }})
         run: scripts/ci.sh nested ${{ matrix.package }}
-
-  # The release scripts in scripts/ci are vendored from argus-config and synced, never edited
-  # here (argus#1190, argus-config#1269): this fails a push or pull request that hand-edited a
-  # copy. Its own job, with no `needs:` or `if:`, so it runs on every push and pull request
-  # whatever Changes decides.
-  release-scripts:
-    name: Release scripts
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Release scripts match their lock
-        run: bash scripts/ci/release-scripts-check.sh
