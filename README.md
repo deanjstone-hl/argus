@@ -129,7 +129,10 @@ Cloudflare deploys runs on `ubuntu-latest` and reads no secret but the read-only
 in any workflow a pull request starts. The only jobs on the owner's hosts (`[self-hosted,
 homelab, deploy]` and `[self-hosted, wsl2-deploy]`) are in workflows that only a push to
 `deploy` (or a dispatch, which needs write access) starts. `scripts/public-safe.test.ts` pins
-this. See `docs/deploy-branch.md`, *Runners*, and `docs/public-cutover.md` for the fresh-history cutover
+this. The rules live in `scripts/public-safe-rules.ts`, which any public repository can run on its
+own workflow directory with no dependency beyond Node 22: `node scripts/public-safe-rules.ts
+[workflows-dir]` prints each violation and exits 1 (exit 2 when the directory is missing). See
+`docs/deploy-branch.md`, *Runners*, and `docs/public-cutover.md` for the fresh-history cutover
 (`scripts/owner-steps/1207.sh`) and the private values, which live in Bitwarden Secrets Manager as
 `ARGUS_<KEY>`.
 

@@ -4,159 +4,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
+import { checkWorkflows, code, onKeys } from "./public-safe-rules.ts";
 
-// What keeps this repository safe to publish (argus#1207, map homelab#478; the models are
-// deanjstone/sys-admin tests/bats/scripts/public-safe.bats and deanjstone/skills
-// tests/test_public_safe.py).
-//
-// The repository goes public through a fresh-history cutover, so a pull request from a fork
-// runs its workflows on this repository's behalf and every file is world-readable. These
-// tests pin the rules:
-//   - jobs run on GitHub-hosted `ubuntu-latest`; the only other runners allowed are
-//     `[self-hosted, homelab, deploy]` and `[self-hosted, wsl2-deploy]`, and only in a workflow
-//     that a push to `deploy` (or a dispatch, which needs write access) alone starts, in a job
-//     that refuses any other ref (GitHub, secure use of Actions: self-hosted runners "should
-//     almost never be used for public repositories"; the fork-approval policy does not stop a
-//     fork's pull request reaching one);
-//   - no `pull_request_target`, no secret in a pull-request workflow beyond the read-only token;
-//   - no value in an Actions secret (argus#59): a workflow reads GITHUB_TOKEN and the one
-//     Secrets Manager token BWS_ACCESS_TOKEN, handed only to bitwarden/sm-action pinned by a full
-//     commit SHA, which reads the values from the `actions` project of Secrets Manager. The one
-//     exception is SKILLS_READ_TOKEN (see skillsReadTokenException);
-//   - no private value in the tree (scripts/scrub-scan.sh).
-// Workflows are read as text, as in deploy-branch.test.ts, so no YAML parser is needed. Any
-// value that looks private is built at run time, so this file holds none.
+// What keeps this repository safe to publish (argus#1207, map homelab#478). The rules live in
+// public-safe-rules.ts, a dependency-free checker any public repository can run on its own
+// workflow directory; this file pins them against this repository's workflows and against
+// planted breaches, and runs the checker's command line.
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const workflows = join(root, ".github", "workflows");
 const haveGitleaks = ["gitleaks", "jq"].every((tool) => spawnSync("sh", ["-c", `command -v ${tool}`]).status === 0);
+const rulesScript = join(root, "scripts", "public-safe-rules.ts");
 
-// argus#59: SKILLS_READ_TOKEN is the one repository secret a workflow may still read. It is a
-// fine-grained PAT for the two private repositories the ecosystem-skills check reads; it is not
-// set (the check skips), so there is no Secrets Manager key, and no id, to map until the owner
-// issues the token. Delete this exception when ecosystem-skills.yml reads it through sm-action.
-const skillsReadTokenException = { workflow: "ecosystem-skills.yml", secret: "SKILLS_READ_TOKEN" };
-
-const smActionPin = /uses:\s*bitwarden\/sm-action@[0-9a-f]{40}(?:\s+#.*)?$/;
-
-// Every `secrets.X` a workflow reads, and whether each use of BWS_ACCESS_TOKEN is the access_token
-// input of a bitwarden/sm-action step pinned by a full SHA.
-function secretProblems(name: string, text: string): string[] {
-  const problems: string[] = [];
-  const lines = code(text).split("\n");
-  lines.forEach((line, index) => {
-    for (const match of line.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) {
-      const secret = match[1];
-      if (secret === "GITHUB_TOKEN") continue;
-      if (secret === "BWS_ACCESS_TOKEN") {
-        const inputLine = /^\s+access_token:\s*\$\{\{ secrets\.BWS_ACCESS_TOKEN \}\}\s*$/.test(line);
-        // The `with:` block of the step: back to the `- ` that opens it must hold the pinned `uses:`.
-        let start = index;
-        while (start > 0 && !/^\s+- /.test(lines[start])) start -= 1;
-        const step = lines.slice(start, index + 1).join("\n");
-        const pinned = step.split("\n").some((stepLine) => smActionPin.test(stepLine.replace(/^\s+- /, "  ")));
-        if (!inputLine || !pinned) problems.push(`${name}: BWS_ACCESS_TOKEN used other than as the access_token of a bitwarden/sm-action step pinned by a full commit SHA`);
-      } else if (!(name === skillsReadTokenException.workflow && secret === skillsReadTokenException.secret)) {
-        problems.push(`${name}: reads the repository secret ${secret} (read it from Secrets Manager through sm-action)`);
-      }
-    }
-  });
-  return problems;
-}
-
-const allowedSelfHosted = ["[self-hosted, homelab, deploy]", "[self-hosted, wsl2-deploy]"];
-
-// The file without comment lines, so a comment may name what a workflow avoids.
-const code = (text: string): string =>
-  text
-    .split("\n")
-    .filter((line) => !/^\s*#/.test(line))
-    .join("\n");
-
-// The top-level keys under `on:` (push, pull_request, ...).
-function onKeys(text: string): string[] {
-  const keys: string[] = [];
-  let inOn = false;
-  for (const line of code(text).split("\n")) {
-    if (/^on:/.test(line)) {
-      inOn = true;
-      continue;
-    }
-    if (inOn && /^\S/.test(line)) inOn = false;
-    const match = /^ {2}([A-Za-z_]+):/.exec(line);
-    if (inOn && match) keys.push(match[1]);
-  }
-  return keys;
-}
-
-// The `branches:` list of the push trigger, e.g. "[deploy]".
-function pushBranches(text: string): string {
-  const lines = code(text).split("\n");
-  const start = lines.findIndex((line) => /^ {2}push:/.test(line));
-  if (start === -1) return "";
-  for (const line of lines.slice(start + 1)) {
-    if (/^ {2}\S/.test(line) || /^\S/.test(line)) break;
-    const match = /^ {4}branches: (.+)$/.exec(line);
-    if (match) return match[1].trim();
-  }
-  return "";
-}
-
-// The `if:` lines of every job whose runs-on is one of the self-hosted label sets.
-function selfHostedJobsRefuseOtherRefs(text: string): boolean {
-  const blocks = code(text).split(/\n {2}(?=[A-Za-z0-9_-]+:\n)/);
-  return blocks
-    .filter((block) => /runs-on: \[self-hosted/.test(block))
-    .every((block) => /\n {4}if: .*github\.ref == 'refs\/heads\/deploy'/.test(`\n${block}`));
-}
-
-// One line per violation of the rules above; empty when the directory passes.
-// A pull-request workflow either grants contents: read at the top, or grants nothing at the top
-// and states read-only permissions on each job (frontend#236; argus-config#1788 needs pull-requests: read).
-function pullRequestPermissionsOk(text: string): boolean {
-  if (/^permissions:\n {2}contents: read$/m.test(text)) return true;
-  if (!/^permissions: \{\}$/m.test(text)) return false;
-  const jobBlocks = [...text.matchAll(/^ {4}permissions:\n((?: {6}.*\n?)+)/gm)].map((match) => match[1]);
-  return jobBlocks.length > 0 && jobBlocks.every((block) =>
-    block.split("\n").filter(Boolean).every((line) => /^ {6}(contents|pull-requests): read$/.test(line)));
-}
-
-function checkWorkflows(dir: string): string[] {
-  const problems: string[] = [];
-  for (const name of readdirSync(dir).filter((file) => file.endsWith(".yml"))) {
-    const text = readFileSync(join(dir, name), "utf8");
-    const body = code(text);
-    if (/pull_request_target/.test(body)) problems.push(`${name}: pull_request_target`);
-    if (/CI_RUNS_ON|vars\.[A-Z_]*RUNS_ON|runner\.environment/.test(body)) {
-      problems.push(`${name}: a runner-selecting variable or runner.environment test`);
-    }
-    if (/uses:\s*deanjstone\//.test(body)) problems.push(`${name}: uses an action or workflow from a repository of the owner`);
-    problems.push(...secretProblems(name, text));
-
-    const keys = onKeys(text);
-    const runners = [...body.matchAll(/^\s*runs-on:\s*(.*\S)\s*$/gm)].map((match) => match[1]);
-    if (runners.length === 0) problems.push(`${name}: no runs-on`);
-    for (const runner of runners) {
-      if (runner === "ubuntu-latest") continue;
-      if (!allowedSelfHosted.includes(runner)) {
-        problems.push(`${name}: runs-on '${runner}'`);
-        continue;
-      }
-      const onlyDeployPush = keys.every((key) => key === "push" || key === "workflow_dispatch") && pushBranches(text) === "[deploy]";
-      if (!onlyDeployPush) problems.push(`${name}: a self-hosted job in a workflow that a push to deploy alone does not start`);
-      if (!selfHostedJobsRefuseOtherRefs(text)) problems.push(`${name}: a self-hosted job that does not refuse a ref other than deploy`);
-    }
-
-    if (keys.includes("pull_request")) {
-      const secrets = [...body.matchAll(/secrets\.([A-Za-z0-9_]+)/g)].map((match) => match[1]).filter((secret) => secret !== "GITHUB_TOKEN");
-      if (secrets.length > 0) problems.push(`${name}: a pull-request workflow reads a secret`);
-      if (!pullRequestPermissionsOk(body)) {
-        problems.push(`${name}: a pull-request workflow without top-level permissions: contents: read, or per-job read-only permissions`);
-      }
-    }
-  }
-  return problems;
-}
+const header = "name: x\n";
+const hosted = "jobs:\n  a:\n    runs-on: ubuntu-latest\n";
 
 const scratch: string[] = [];
 afterEach(() => {
@@ -171,6 +32,38 @@ function planted(files: Record<string, string>): string {
   }
   return dir;
 }
+
+describe("the public-safe command line", () => {
+  const runChecker = (dir?: string) =>
+    spawnSync(process.execPath, dir === undefined ? [rulesScript] : [rulesScript, dir], { encoding: "utf8" });
+
+  it("passes a clean workflow directory with exit 0", () => {
+    const dir = planted({ "ok.yml": `${header}on:\n  push:\n    branches: [main]\n${hosted}` });
+    const result = runChecker(dir);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toContain("public-safe: pass (1 workflows)");
+  });
+
+  it("fails a breaching workflow with exit 1, printing the file and the rule", () => {
+    const dir = planted({ "bad.yml": `${header}on:\n  pull_request_target:\n${hosted}` });
+    const result = runChecker(dir);
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain("bad.yml: pull_request_target");
+    expect(result.stdout).toContain("public-safe: fail (1 findings)");
+  });
+
+  it("exits 2 when the directory does not exist", () => {
+    const result = runChecker(join(root, "no-such-workflows-dir"));
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("no such directory");
+  });
+
+  it("checks this repository's workflows by default", () => {
+    const result = runChecker();
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toMatch(/^public-safe: pass \(\d+ workflows\)$/m);
+  });
+});
 
 describe("the workflows in this repository", () => {
   it("are there to check", () => {
@@ -215,8 +108,6 @@ describe("the workflows in this repository", () => {
 });
 
 describe("the workflow checker itself: each rule fails on a planted breach", () => {
-  const header = "name: x\n";
-  const hosted = "jobs:\n  a:\n    runs-on: ubuntu-latest\n";
   it("rejects pull_request_target", () => {
     const dir = planted({ "bad.yml": `${header}on:\n  pull_request_target:\n${hosted}` });
     expect(checkWorkflows(dir).join("\n")).toContain("pull_request_target");
