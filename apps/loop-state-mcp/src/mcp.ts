@@ -655,11 +655,15 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       {
         title: 'Register the owner chat',
         description:
-          "Register the owner chat of a host (argus#54), for the split tick: the tick thread holds the direction lease and this thread is the owner's, so the owner chat can call owner_turn for presence while it holds nothing. Refused unless your thread holds the direction lease and the owner is present (owner_turn within the last 30 minutes, not stepped away), or your thread is that host's current owner chat and its own owner_turn was within the last 30 minutes (argus#71: a self-handover. The owner starts the new chat, the new chat asks the old one, and the old one calls this naming the new chat as thread_id). One thread per host: a new call replaces the host's, and a replacement starts with no owner_turn of its own. lease_move, lease_release, lease_failover and lease_reclaim leave it alone; lease_read shows it as owner_threads. A registered owner thread is refused on every other write but directives_set (argus#70) and this one for its own host, naming the lease holder.",
+          "Register the owner chat of a host (argus#54), for the split tick: the tick thread holds the direction lease and this thread is the owner's, so the owner chat can call owner_turn for presence while it holds nothing. Refused unless your thread holds the direction lease and the owner is present (owner_turn within the last 30 minutes, not stepped away), or your thread is that host's current owner chat and its own owner_turn was within the last 30 minutes (argus#71: a self-handover. The owner starts the new chat, the new chat asks the old one, and the old one calls this naming the new chat as thread_id), or failover: true for host homelab (argus#228: the failover script registers the homelab chat once the direction holder has been silent 20 minutes with no fresh wake outstanding; no owner presence is required then). One thread per host: a new call replaces the host's, and a replacement starts with no owner_turn of its own. lease_move, lease_release, lease_failover and lease_reclaim leave it alone; lease_read shows it as owner_threads. A registered owner thread is refused on every other write but directives_set (argus#70), relay_append (argus#228) and this one for its own host, naming the lease holder.",
         inputSchema: {
           host: hostField.describe("The host whose owner chat this is: wsl2 or homelab."),
           thread_id: threadId.describe("The owner chat's T3 thread id."),
           caller_thread_id: z.string().describe('Your own T3 thread id. Required: the direction lease is checked against it.'),
+          failover: z
+            .boolean()
+            .optional()
+            .describe('argus#228: true only from the failover script registering the homelab owner chat while the direction holder is silent 20 minutes. Homelab only; refused otherwise.'),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       },
