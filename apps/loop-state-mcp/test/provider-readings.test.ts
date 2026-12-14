@@ -249,18 +249,74 @@ describe('return after reset and probe-once (Decision 13)', () => {
     expect((await afk.ok('status_read')).pressure.providers.opencode.needs_probe).toBe(true)
   })
 
-  it('probes once for a non-Claude provider with no reading yet, while Claude keeps today behaviour', async () => {
+  it('a start on a provider with no quota figure is its probe: it counts in routing and the next start needs no reading', async () => {
     const { as } = world()
     const afk = await as('afk')
     await afk.ok('status_tick', { ...base, slot_cap: 3 })
 
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'antigravity' })).isError).toBeFalsy()
-    const secondAg = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'antigravity' })
-    expect(secondAg.isError).toBe(true)
-    expect(secondAg.content[0]?.text).toMatch(/probe|fresh reading/i)
+    expect((await afk.ok('status_read')).pressure.providers.antigravity).toMatchObject({ in_routing: true, needs_probe: false })
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'antigravity' })).isError).toBeFalsy()
 
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#3', thread_id: 'w3', provider: 'claude' })).isError).toBeFalsy()
-    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#4', thread_id: 'w4', provider: 'claude' })).isError).toBeFalsy()
+    const beyondCap = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#4', thread_id: 'w4', provider: 'claude' })
+    expect(beyondCap.isError).toBe(true)
+    expect(beyondCap.content[0]?.text).toMatch(/cap/i)
+  })
+})
+
+describe('provider routing without a hand-added reading (argus#237)', () => {
+  it('keeps Claude in routing on its window alone when every recorded provider is out', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    const out = new Date(clock.now() + HOUR).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 3,
+      provider_readings: { codex: { out_until: out }, antigravity: { out_until: out } },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.codex).toMatchObject({ in_routing: false, out_reason: 'retry_after' })
+    expect(pressure.providers.antigravity).toMatchObject({ in_routing: false, out_reason: 'retry_after' })
+    expect(pressure.providers.claude).toMatchObject({ in_routing: true, used_percent: null, out_reason: null })
+    expect(pressure.level).toBe('normal')
+    expect(pressure.effective_slot_cap).toBe(3)
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'opencode' })).isError).toBeFalsy()
+  })
+
+  it('records the probe a start on a provider with no quota figure carries, so more work routes to it', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 3,
+      provider_readings: { codex: { out_until: new Date(clock.now() + HOUR).toISOString() } },
+    })
+    expect((await afk.ok('status_read')).pressure.providers.opencode).toBeUndefined()
+
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'opencode' })).isError).toBeFalsy()
+    expect((await afk.ok('status_read')).pressure.providers.opencode).toMatchObject({
+      in_routing: true,
+      out_reason: null,
+      needs_probe: false,
+    })
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#2', thread_id: 'w2', provider: 'opencode' })).isError).toBeFalsy()
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#3', thread_id: 'w3', provider: 'opencode' })).isError).toBeFalsy()
+  })
+
+  it('still refuses a start on a provider that is out, and records no probe for it', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 3,
+      provider_readings: { opencode: { out_until: new Date(clock.now() + HOUR).toISOString() } },
+    })
+    const outStart = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'opencode' })
+    expect(outStart.isError).toBe(true)
+    expect(outStart.content[0]?.text).toMatch(/out of routing/i)
+    expect((await afk.ok('status_read')).pressure.providers.opencode).toMatchObject({ in_routing: false, out_reason: 'retry_after' })
   })
 })
 
