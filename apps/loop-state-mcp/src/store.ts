@@ -6,6 +6,7 @@ import {
   budgetRungLift,
   directivesProblems,
   ignoreWeeklyBudgetLive,
+  leaseFailoverAllowedLive,
   maxSlotsOverrideLive,
   paceSlotBonus,
   type BudgetRungLift,
@@ -149,6 +150,12 @@ export interface StoreOptions {
    * Off by default: a caller whose headersHelper does not send it yet is accepted, as before.
    */
   requireThreadHeader?: boolean
+  /**
+   * argus#228 item 3: refuse lease_failover unless a live `allow_lease_failover` override is on
+   * the directives record. Off by default; turned on at the cutover that replaces lease failover
+   * with homelab chat registration, so it never strands the loop before that exists.
+   */
+  requireFailoverOverride?: boolean
   /** Where the missing-header notice goes. Default console.warn. */
   warn?: (message: string) => void
 }
@@ -1664,6 +1671,12 @@ export function openStore(options: StoreOptions) {
   function weeklyBudgetIgnored(): boolean {
     const row = selectCurrentDirectives.get() as Row | undefined
     return row !== undefined && ignoreWeeklyBudgetLive(JSON.parse(String(row.record)), now())
+  }
+
+  /** argus#228 item 3: whether a live `allow_lease_failover` override is on the current record. */
+  function leaseFailoverAllowedNow(): boolean {
+    const row = selectCurrentDirectives.get() as Row | undefined
+    return row !== undefined && leaseFailoverAllowedLive(JSON.parse(String(row.record)), now())
   }
 
   /**
@@ -3293,6 +3306,12 @@ export function openStore(options: StoreOptions) {
       return write(() => {
         const row = heldBy(of, input.from_thread_id)
         if (row.thread_id === input.to_thread_id) throw new Refused(`${input.to_thread_id} already holds the ${of} lease`)
+        if (options.requireFailoverOverride === true && !leaseFailoverAllowedNow()) {
+          throw new Refused(
+            `lease_failover is refused: the owner has not allowed it (no live allow_lease_failover override on the directives record). ` +
+              `The homelab owner chat is registered by the failover script instead (argus#228); set the override to allow a lease failover again.`,
+          )
+        }
         const { missed, lastSeen } = holderMissed(of, row)
         const unanswered = wakeUnanswered(of, String(row.thread_id))
         if (missed < 2) {

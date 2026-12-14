@@ -568,7 +568,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       {
         title: 'Fail a lease over to a standby',
         description:
-          "A homelab standby takes a role's lease while its holder is stalled (2+ missed ticks: its host is offline and cannot retire first). Refused while the holder is alive or only late. The primary is kept, so the primary takes it back with lease_reclaim. The afk role may fail over only the afk lease.",
+          "A homelab standby takes a role's lease while its holder is stalled (2+ missed ticks: its host is offline and cannot retire first). Refused while the holder is alive or only late. The primary is kept, so the primary takes it back with lease_reclaim. The afk role may fail over only the afk lease. When LOOP_STATE_REQUIRE_FAILOVER_OVERRIDE is on (argus#228), refused unless a live allow_lease_failover override is on the directives record: the homelab owner chat takeover replaces lease failover then.",
         inputSchema: handover,
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },

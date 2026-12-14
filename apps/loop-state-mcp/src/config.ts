@@ -14,6 +14,8 @@ export interface Config {
   requireCallerThread: boolean
   /** Refuse an identity call that sends no X-T3-Thread-Id (argus#51). Off until every caller's headersHelper sends it. */
   requireThreadHeader: boolean
+  /** argus#228 item 3: refuse lease_failover unless a live allow_lease_failover override is set. Off by default. */
+  requireFailoverOverride: boolean
 }
 
 const MIN_PROMOTION_TOKEN_LENGTH = 24
@@ -50,5 +52,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     promotionToken,
     requireCallerThread: env['LOOP_STATE_REQUIRE_CALLER_THREAD'] === '1',
     requireThreadHeader: env['LOOP_STATE_REQUIRE_THREAD_HEADER'] === '1',
+    requireFailoverOverride: env['LOOP_STATE_REQUIRE_FAILOVER_OVERRIDE'] === '1',
   }
 }
