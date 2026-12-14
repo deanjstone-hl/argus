@@ -1,4 +1,4 @@
-import type { GithubRunnerDetail } from '@argus/watchtower-contract'
+import type { GithubRunnerDetail, GithubRunnersDetail } from '@argus/watchtower-contract'
 import { CheckError, type Adapter, type HealthResult } from '../adapter.js'
 
 // One card per self-hosted runner, read from GitHub's runners API rather
@@ -9,6 +9,7 @@ const INTERVAL_MS = 60_000
 // Shorter than the poll interval, so all of one repo's runners share a
 // single request per poll and the next poll always refetches.
 const CACHE_MS = 30_000
+const LISTING_PREFIX = 'github-runners:list:'
 
 export interface RunnerTarget {
   repo: string
@@ -110,5 +111,48 @@ export function createGithubRunnerAdapters(source: RunnerSource, runners: Runner
     intervalMs: INTERVAL_MS,
     failureStatus: 'unreachable',
     check: () => checkRunner(source, target),
+  }))
+}
+
+// GITHUB_RUNNER_REPOS: comma-separated repo names (bare, under GITHUB_OWNER).
+// No runner is named here: the listing reports whatever GitHub has registered
+// for the repo, which is the only way an idle or offline JIT runner appears.
+export function parseRunnerRepos(value: string | undefined): string[] {
+  const repos = (value ?? '')
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((repo) => {
+      if (repo.includes('/')) throw new Error(`GITHUB_RUNNER_REPOS entry "${repo}" must be a repo name, not repo/runner`)
+      return repo
+    })
+  return [...new Set(repos)]
+}
+
+async function checkRepoListing(source: RunnerSource, repo: string): Promise<HealthResult> {
+  const runners = await source.listRunners(repo)
+  const detail: GithubRunnersDetail = {
+    repo,
+    // GitHub's own list, in its order: a runner configured nowhere is still here.
+    runners: runners.map((runner) => ({
+      repo,
+      name: runner.name,
+      online: runner.status === 'online',
+      busy: runner.busy === true,
+      version: runner.version ?? null,
+      labels: (runner.labels ?? []).map((label) => label.name),
+    })),
+  }
+  const offline = detail.runners.filter((runner) => !runner.online)
+  return { status: offline.length === 0 ? 'healthy' : 'degraded', detail }
+}
+
+export function createRunnerListingAdapters(source: RunnerSource, repos: string[]): Adapter[] {
+  return repos.map((repo) => ({
+    key: `${LISTING_PREFIX}${repo}`,
+    host: 'github-runners',
+    intervalMs: INTERVAL_MS,
+    failureStatus: 'unreachable',
+    check: () => checkRepoListing(source, repo),
   }))
 }

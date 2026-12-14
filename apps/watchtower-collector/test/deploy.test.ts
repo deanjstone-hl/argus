@@ -205,6 +205,22 @@ describe('deploy.sh D1 write flag (argus#66)', () => {
   })
 })
 
+describe('deploy.sh GITHUB_RUNNER_REPOS (argus#276)', () => {
+  const envFile = () => path.join(home, '.config', 'argus', 'watchtower-collector.env')
+
+  it('writes the repos of GITHUB_RUNNERS, deduplicated, so the listing names no runner', async () => {
+    await runDeploy({ GITHUB_RUNNERS: 'argus/homelab,argus/homelab-2,context/homelab-context' })
+
+    expect(await readFile(envFile(), 'utf8')).toMatch(/^GITHUB_RUNNER_REPOS=argus,context$/m)
+  })
+
+  it('lets the environment set the repos to list', async () => {
+    await runDeploy({ GITHUB_RUNNER_REPOS: 'argus,sys-admin' })
+
+    expect(await readFile(envFile(), 'utf8')).toMatch(/^GITHUB_RUNNER_REPOS=argus,sys-admin$/m)
+  })
+})
+
 describe('deploy.sh default SYSTEMD_UNITS (argus#112)', () => {
   const envFile = () => path.join(home, '.config', 'argus', 'watchtower-collector.env')
 

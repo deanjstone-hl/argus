@@ -198,9 +198,64 @@ runners' repos — the runners API is behind that permission. `deploy.sh` reads 
 secret `watchtower-github-runners-token`; while that is missing the runner cards are not
 registered.
 
-`GITHUB_OWNER` is the owner of every repo in `GITHUB_RUNNERS` and `CI_REPOS`. `deploy.sh` writes
-`GITHUB_OWNER=deanjstone-hl` (the repos moved there), and the collector's default is the same. A
-change takes effect on the next deploy, which re-renders the env file.
+### The per-repo listing (argus#276)
+
+`GITHUB_RUNNER_REPOS` lists bare repo names under `GITHUB_OWNER`; `deploy.sh` sets it to the
+repos of `GITHUB_RUNNERS`, deduplicated, and it can be overridden on its own. Each repo gets a
+`github-runners:list:<repo>` card from the same `GET /repos/{owner}/{repo}/actions/runners`,
+listing **every** runner GitHub has registered for it, in GitHub's order. The set is GitHub's,
+not configuration's: an idle or offline JIT runner (`jit-<repo>-<hex>`), which exists only from
+its creation to its one job, is listed without being named anywhere. No runner needs a
+`GITHUB_RUNNERS` entry to appear here.
+
+The payload, so the ops hub's Runners view (and the dashboard) can read it — one row per check,
+`status` as below, and every `runners` entry shaped like a `github-runner:<repo>/<name>` detail:
+
+```json
+{
+  "service_key": "github-runners:list:argus",
+  "host": "github-runners",
+  "status": "degraded",
+  "detail": {
+    "repo": "argus",
+    "runners": [
+      {
+        "repo": "argus",
+        "name": "homelab",
+        "online": true,
+        "busy": true,
+        "version": "2.337.0",
+        "labels": ["self-hosted", "Linux", "X64", "homelab"]
+      },
+      {
+        "repo": "argus",
+        "name": "jit-argus-1a2b3c",
+        "online": false,
+        "busy": false,
+        "version": "2.330.0",
+        "labels": ["self-hosted", "Linux", "X64", "jit"]
+      }
+    ]
+  }
+}
+```
+
+| State | Meaning |
+|---|---|
+| `healthy` | GitHub answered, and every runner it lists is online. A repo with no runners is healthy with `runners: []` |
+| `degraded` | GitHub answered and at least one listed runner is offline (the detail carries all of them), or it refused the token |
+| `unreachable` | GitHub did not answer |
+
+`repo` is the bare name from `GITHUB_RUNNER_REPOS`; `name` is GitHub's runner name, which is
+unique within a repo. Nothing is fetched per runner: one listing request serves the whole repo,
+shared with its `github-runner:` cards. These cards stay alongside the named ones until the hub's
+Runners view reads the listing (the switch is in `deanjstone-hl/ops-hub`), so a repo can appear
+in both forms meanwhile.
+
+`GITHUB_OWNER` is the owner of every repo in `GITHUB_RUNNERS`, `GITHUB_RUNNER_REPOS` and
+`CI_REPOS`. `deploy.sh` writes `GITHUB_OWNER=deanjstone-hl` (the repos moved there), and the
+collector's default is the same. A change takes effect on the next deploy, which re-renders the
+env file.
 
 ## Homelab load and memory
 

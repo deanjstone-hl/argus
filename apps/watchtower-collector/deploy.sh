@@ -109,6 +109,10 @@ SYSTEMD_UNITS="${SYSTEMD_UNITS:-agent-engine.service,ops-hub.service,watchtower-
 GITHUB_OWNER="${GITHUB_OWNER:-deanjstone-hl}"
 # Self-hosted Actions runners on homelab, as repo/runner (under GITHUB_OWNER).
 GITHUB_RUNNERS="${GITHUB_RUNNERS:-argus/homelab,argus/homelab-2,argus-config/homelab-argus-config,atto1/homelab-atto1,budget/homelab-budget,context/homelab-context,homelab/homelab-homelab,myargus/homelab-myargus,neocortex/homelab-neocortex,pocketfm_downloader/homelab-pocketfm_downloader,scriptable-private/homelab-scriptable-private,slate-reader/homelab-slate-reader,sys-admin/homelab-sys-admin}"
+# Repos whose every registered runner gets a listing card (argus#276), bare
+# names under GITHUB_OWNER. No runner is named: that listing reports the JIT
+# runners GITHUB_RUNNERS cannot. Defaults to the repos of GITHUB_RUNNERS.
+GITHUB_RUNNER_REPOS="${GITHUB_RUNNER_REPOS:-$(tr ',' '\n' <<<"$GITHUB_RUNNERS" | cut -d/ -f1 | awk '!seen[$0]++' | paste -sd, -)}"
 # Repos whose main CI gets a card: the backlog repos, as argus-config's
 # backlog-labels.py lists them when it can run here, else this snapshot of
 # its 2026-10-16 output.
@@ -212,6 +216,7 @@ chmod 600 "$ENV_FILE"
   [[ -n "$NOTICE_BOARD_TOKEN" ]] && echo "NOTICE_BOARD_TOKEN=${NOTICE_BOARD_TOKEN}"
   echo "GITHUB_OWNER=${GITHUB_OWNER}"
   echo "GITHUB_RUNNERS=${GITHUB_RUNNERS}"
+  echo "GITHUB_RUNNER_REPOS=${GITHUB_RUNNER_REPOS}"
   [[ -n "$GITHUB_RUNNERS_TOKEN" ]] && echo "GITHUB_RUNNERS_TOKEN=${GITHUB_RUNNERS_TOKEN}"
   [[ -n "$GITHUB_ACTIONS_TOKEN" ]] && echo "GITHUB_ACTIONS_TOKEN=${GITHUB_ACTIONS_TOKEN}"
   echo "CI_REPOS=${CI_REPOS}"

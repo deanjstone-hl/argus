@@ -1,7 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { runCheck } from '../poller.js'
-import { createGithubRunnerAdapters, createRunnerSource, parseRunnerList } from './github-runners.js'
+import {
+  createGithubRunnerAdapters,
+  createRunnerListingAdapters,
+  createRunnerSource,
+  parseRunnerList,
+  parseRunnerRepos,
+} from './github-runners.js'
 
 vi.mock('../record-check.js', () => ({ recordCheck: vi.fn() }))
 
@@ -123,5 +129,125 @@ describe('github runner adapters', () => {
     }) as typeof fetch
     const [first] = adapters(fetchImpl)
     expect((await runCheck(first!)).status).toBe('unreachable')
+  })
+})
+
+describe('parseRunnerRepos', () => {
+  it('reads bare repo names, dropping blanks and duplicates', () => {
+    expect(parseRunnerRepos('argus, argus-config,,argus')).toEqual(['argus', 'argus-config'])
+  })
+
+  it('reads no repos from an unset or blank value', () => {
+    expect(parseRunnerRepos(undefined)).toEqual([])
+    expect(parseRunnerRepos(' ')).toEqual([])
+  })
+
+  it('rejects a repo/runner pair, which the listing replaces', () => {
+    expect(() => parseRunnerRepos('argus/homelab')).toThrow(/repo name/)
+  })
+})
+
+describe('github runner listing adapters', () => {
+  const repos = ['argus', 'context']
+  // A JIT runner exists only from mint to its one job, so no config can name it.
+  const JIT = {
+    name: 'jit-argus-1a2b3c',
+    status: 'offline',
+    busy: false,
+    version: '2.330.0',
+    labels: [{ name: 'self-hosted' }],
+  }
+
+  function adapters(fetchImpl: typeof fetch, now = () => 0) {
+    const source = createRunnerSource({ owner: 'deanjstone-hl', token: 'gh-token', fetch: fetchImpl, now })
+    return createRunnerListingAdapters(source, repos)
+  }
+
+  it('makes one card per repo, keyed by the repo and grouped under github-runners', () => {
+    const [argus, context] = adapters(respond({}).fetchImpl)
+    expect(argus?.key).toBe('github-runners:list:argus')
+    expect(context?.key).toBe('github-runners:list:context')
+    expect(argus?.host).toBe('github-runners')
+    expect(argus?.failureStatus).toBe('unreachable')
+  })
+
+  it('lists every runner GitHub has registered, a JIT runner no configuration names included', async () => {
+    const [argus] = adapters(respond({ argus: { runners: [...ARGUS.runners, JIT] } }).fetchImpl)
+    expect(await runCheck(argus!)).toEqual({
+      status: 'degraded',
+      detail: {
+        repo: 'argus',
+        runners: [
+          {
+            repo: 'argus',
+            name: 'homelab',
+            online: true,
+            busy: true,
+            version: '2.337.0',
+            labels: ['self-hosted', 'Linux', 'X64', 'homelab'],
+          },
+          {
+            repo: 'argus',
+            name: 'homelab-2',
+            online: true,
+            busy: true,
+            version: '2.337.0',
+            labels: ['self-hosted', 'Linux', 'X64', 'homelab'],
+          },
+          {
+            repo: 'argus',
+            name: 'jit-argus-1a2b3c',
+            online: false,
+            busy: false,
+            version: '2.330.0',
+            labels: ['self-hosted'],
+          },
+        ],
+      },
+    })
+  })
+
+  it('is healthy with every runner online, and names the offline ones in the detail', async () => {
+    const [argus] = adapters(respond({ argus: { runners: [JIT] } }).fetchImpl)
+    const offline = await runCheck(argus!)
+    expect(offline.status).toBe('degraded')
+    expect(offline.detail).toMatchObject({ repo: 'argus', runners: [{ name: 'jit-argus-1a2b3c', online: false }] })
+
+    const [online] = adapters(respond({ argus: ARGUS }).fetchImpl)
+    expect((await runCheck(online!)).status).toBe('healthy')
+  })
+
+  it('is healthy with an empty list for a repo with no runners', async () => {
+    const [argus] = adapters(respond({ argus: { total_count: 0, runners: [] } }).fetchImpl)
+    expect(await runCheck(argus!)).toEqual({ status: 'healthy', detail: { repo: 'argus', runners: [] } })
+  })
+
+  it('reads each repo once per poll, so one repo refusing the token leaves the other reporting', async () => {
+    const calls: string[] = []
+    const fetchImpl = (async (url: string | URL | Request) => {
+      calls.push(String(url))
+      if (String(url).includes('/context/')) {
+        return new Response('{"message":"Resource not accessible by personal access token"}', { status: 403 })
+      }
+      return new Response(JSON.stringify(ARGUS), { status: 200 })
+    }) as typeof fetch
+    const [argus, context] = adapters(fetchImpl)
+    expect((await runCheck(argus!)).status).toBe('healthy')
+    const refused = await runCheck(context!)
+    expect(refused.status).toBe('degraded')
+    expect(JSON.stringify(refused)).toMatch(/403/)
+    expect(JSON.stringify(refused)).not.toMatch(/gh-token/)
+    expect(calls).toEqual([
+      'https://api.github.com/repos/deanjstone-hl/argus/actions/runners?per_page=100',
+      'https://api.github.com/repos/deanjstone-hl/context/actions/runners?per_page=100',
+    ])
+  })
+
+  it('reports a network failure as unreachable', async () => {
+    const fetchImpl = (async () => {
+      throw new Error('getaddrinfo ENOTFOUND api.github.com')
+    }) as typeof fetch
+    const [argus] = adapters(fetchImpl)
+    expect((await runCheck(argus!)).status).toBe('unreachable')
   })
 })
