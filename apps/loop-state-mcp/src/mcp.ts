@@ -171,6 +171,9 @@ export const SELF_THREAD_ARG = {
   owner_turn: 'caller_thread_id',
   owner_thread_set: 'caller_thread_id',
   away_note: null,
+  relay_append: 'caller_thread_id',
+  relay_read: null,
+  relay_drain: 'caller_thread_id',
   outage_observe: null,
   ledger_read: null,
   directives_read: null,
@@ -182,7 +185,7 @@ export const SELF_THREAD_ARG = {
  * owner_thread_set). The wrapper does not refuse them as an owner thread's write; the store checks the chat's own
  * owner_turn for the last two.
  */
-const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set(['owner_turn', 'directives_set', 'owner_thread_set'])
+const OWNER_CHAT_TOOLS: ReadonlySet<string> = new Set(['owner_turn', 'directives_set', 'owner_thread_set', 'relay_append'])
 
 /** One server per request: the transport is stateless, and the caller's role differs per request. */
 export function createMcpServer(store: Store, role: Role, threadHeader?: string): McpServer {
@@ -676,6 +679,55 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       guarded((args) => store.awayNote(role, args)),
+    )
+  }
+
+  if (offered('relay_append')) {
+    server.registerTool(
+      'relay_append',
+      {
+        title: 'Append to the relay queue',
+        description:
+          "Queue one line for the WSL2 tick to act on (argus#228): the homelab owner chat leaves decisions and orders here while WSL2 is away, and the tick reads and drains them on return. The direction lease holder may append, and so may a registered owner chat (owner_thread_set); any other direction thread is refused, naming the holder. Always pass caller_thread_id (your own thread id). An append is a loop event, so the tick gates report it.",
+        inputSchema: {
+          text: z.string().describe('One line for the returning tick: the decision or order, in the owner\'s words where it matters.'),
+          issue: issue.optional().describe('The issue the line concerns, when there is one.'),
+          caller_thread_id: z.string().describe('Your own T3 thread id. Required: checked against the direction lease (or the owner-thread registry).'),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      },
+      guarded((args) => store.relayAppend(role, args)),
+    )
+  }
+
+  if (offered('relay_read')) {
+    server.registerTool(
+      'relay_read',
+      {
+        title: 'Read the relay queue',
+        description:
+          'The pending relay lines, oldest first (argus#228). Reading drains nothing: drain with relay_drain only after acting on a line, so a tick that stops in between leaves it for the next one.',
+        inputSchema: {},
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      },
+      guarded(() => store.relayRead(role)),
+    )
+  }
+
+  if (offered('relay_drain')) {
+    server.registerTool(
+      'relay_drain',
+      {
+        title: 'Drain relay lines',
+        description:
+          'Mark relay lines you have acted on as drained (argus#228). Omit ids to drain every pending line, or name the ids you acted on. Only the holder of your role\'s lease may drain, naming itself as caller_thread_id: the owner chat cannot empty the queue before the WSL2 tick sees it. Returns the drained ids.',
+        inputSchema: {
+          ids: z.array(z.number().int().min(1)).optional().describe('The entry ids to drain. Omitted drains all pending. Unknown or already-drained ids drain nothing.'),
+          caller_thread_id: z.string().describe('Your own T3 thread id. Required: checked against your role\'s lease.'),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      },
+      guarded((args) => store.relayDrain(role, args)),
     )
   }
 
