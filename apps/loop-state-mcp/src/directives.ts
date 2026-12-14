@@ -159,6 +159,25 @@ const hostGates: Check = (value, key, maxSlots) => {
   })
 }
 
+/** argus-config/1772: the fields a `budget_lift_scope` names, and the only ones it may carry. */
+const LIFT_SCOPE_FIELDS: string[] = ['maps', 'issues']
+
+const issueRefList = (value: unknown): boolean => Array.isArray(value) && value.every((ref) => typeof ref === 'string' && ISSUE_REF.test(ref))
+
+const budgetLiftScopeCheck: Check = (value, key) => {
+  if (!isMapping(value)) return [`${key} must be a mapping of maps and issues`]
+  const extra = Object.keys(value).filter((field) => !LIFT_SCOPE_FIELDS.includes(field))
+  const shape = [
+    ...unless(extra.length === 0, `${key}: unknown field: ${extra.sort().join(', ')}`),
+    ...LIFT_SCOPE_FIELDS.filter((field) => !issueRefList(value[field])).map((field) => `${key}.${field} must be a list of owner/repo#N`),
+  ]
+  if (shape.length > 0) return shape
+  return unless(
+    LIFT_SCOPE_FIELDS.some((field) => (value[field] as string[]).length > 0),
+    `${key} must name at least one non-empty list: maps or issues`,
+  )
+}
+
 const overrides: Check = (value, key, maxSlots) => {
   if (value === null) return []
   if (!Array.isArray(value)) return [`${key} must be a list`]
@@ -204,6 +223,7 @@ const KEY_RULES = {
   ignore_weekly_budget: { override: (value, key) => unless(value === true, `${key} must be true`) },
   allow_lease_failover: { override: (value, key) => unless(value === true, `${key} must be true`) },
   lift_budget_rung: { override: liftCheck },
+  budget_lift_scope: { override: budgetLiftScopeCheck },
   standing_orders: { record: standingOrders },
   owner_quiet_hours: { record: ownerQuietHoursCheck },
 } satisfies Record<string, KeyRule>
@@ -316,6 +336,25 @@ export function maxSlotsOverrideLive(record: unknown, atMs: number): boolean {
 /** argus-config#1573: whether a live `ignore_weekly_budget` override is in `record` at `atMs`. */
 export function ignoreWeeklyBudgetLive(record: unknown, atMs: number): boolean {
   return liveOverrides(record, 'ignore_weekly_budget', atMs).length > 0
+}
+
+/** argus-config/1772: the issues and maps a live budget lift is confined to, each as owner/repo#N. */
+export interface BudgetLiftScope {
+  maps: string[]
+  issues: string[]
+}
+
+/**
+ * argus-config/1772: the union of the live `budget_lift_scope` entries in `record` at `atMs`, or null when none
+ * is live (the lift then applies to every issue, as before).
+ */
+export function budgetLiftScopeLive(record: unknown, atMs: number): BudgetLiftScope | null {
+  const scopes = liveOverrides(record, 'budget_lift_scope', atMs).map(({ value }) => value as Mapping)
+  if (scopes.length === 0) return null
+  return {
+    maps: [...new Set(scopes.flatMap((scope) => scope['maps'] as string[]))],
+    issues: [...new Set(scopes.flatMap((scope) => scope['issues'] as string[]))],
+  }
 }
 
 /** argus#228: whether a live `allow_lease_failover` override is in `record` at `atMs`. */
