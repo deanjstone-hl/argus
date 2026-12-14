@@ -547,131 +547,6 @@ describe("the wiring", () => {
 
   // argus#1066 (argus-config#1048): a version is cut when the owner promotes, one per push
   // to `deploy`, never by a merge to `main`.
-  describe("release workflow", () => {
-    const release = read(".github/workflows/release.yml");
-    const header = release.split("\njobs:")[0];
-    // Comments explain the wiring and name the things it avoids; the checks read YAML only.
-    const yaml = release
-      .split("\n")
-      .filter(line => !line.trim().startsWith("#"))
-      .join("\n");
-
-    it("runs on a push to deploy and a dispatch, and no longer on main", () => {
-      expect(header).toContain("branches: [deploy]");
-      expect(header).not.toContain("branches: [main]");
-      expect(header).toContain("workflow_dispatch:");
-    });
-
-    it("does not use workflow_run, which makes GITHUB_REF the default branch", () => {
-      expect(yaml).not.toContain("workflow_run");
-    });
-
-    it("refuses a dispatch from any ref but deploy", () => {
-      expect(yaml).toContain("if: github.ref == 'refs/heads/deploy'");
-    });
-
-    // Two jobs (argus#65, argus-config#1595, rule #1167): `gate` asks whether anything would ship and
-    // then whether main's CI on the SHA and the daily full run are green; `release` needs it. No
-    // suite runs on the deploy push. A promotion of only chore/docs/ci commits runs no gate and cuts
-    // no version.
-    const job = (name: string): string => {
-      const order = ["gate", "release"];
-      const from = yaml.indexOf(`\n  ${name}:`);
-      const next = order.slice(order.indexOf(name) + 1).map(other => yaml.indexOf(`\n  ${other}:`)).find(at => at > from);
-      return yaml.slice(from, next ?? yaml.length);
-    };
-    const folded = (text: string): string => text.replace(/\s+/g, " ");
-
-    it("has gate and release jobs, and no job that runs a suite", () => {
-      const jobs = [...yaml.slice(yaml.indexOf("\njobs:")).matchAll(/^ {2}([\w-]+):$/gm)].map(match => match[1]);
-      expect(jobs).toEqual(["gate", "release"]);
-      expect(yaml).not.toMatch(/run: scripts\/ci\.sh/);
-      expect(yaml).not.toContain("release-proof");
-    });
-
-    it("tests first in a job named for what it proves, and releases only if it passes", () => {
-      const gate = job("gate");
-      const releaseJob = job("release");
-      expect(gate).toContain("name: Test before release (main CI plus the daily full run)");
-      expect(gate).toContain("if: github.ref == 'refs/heads/deploy'");
-      expect(releaseJob).toMatch(/\n {4}needs: gate\n/);
-      expect(releaseJob).toContain("name: Release\n");
-      expect(releaseJob).toContain("github.ref == 'refs/heads/deploy'");
-    });
-
-    // argus#1168: a promotion with nothing releasable costs no test and no version.
-    it("asks scripts/ci/release-needed.sh first, from a full-history checkout", () => {
-      const gate = job("gate");
-      expect(gate).toMatch(/uses: actions\/checkout@v4\n {8}with:\n {10}fetch-depth: 0\n/);
-      expect(gate).toMatch(/id: anything\n {8}run: bash scripts\/ci\/release-needed\.sh\n/);
-      expect(gate.indexOf("release-needed.sh")).toBeLessThan(gate.indexOf("release-gate.sh"));
-      expect(gate).toContain("release: ${{ steps.anything.outputs.release }}");
-    });
-
-    it("skips the gate and the release when nothing is releasable", () => {
-      expect(folded(job("gate"))).toContain("if: steps.anything.outputs.release == 'true' run: bash scripts/ci/release-gate.sh");
-      expect(folded(job("release"))).toContain("needs.gate.outputs.release == 'true'");
-    });
-
-    // argus#65: main's CI on the exact promoted SHA (a scoped run counts) plus a daily full run
-    // under 24 hours old. The vendored script hard-codes nothing, so the workflow names what is
-    // this repo's: the CI workflow, the daily workflow file and the job that reports the verdict.
-    it("runs scripts/ci/release-gate.sh with this repo's workflow names", () => {
-      const gate = job("gate");
-      const step = gate.slice(gate.indexOf("bash scripts/ci/release-gate.sh"));
-      expect(step).toMatch(/env:\n {10}GH_TOKEN: \$\{\{ github\.token \}\}\n/);
-      expect(step).toMatch(/RELEASE_GATE_CI_WORKFLOW: CI\n/);
-      expect(step).toMatch(/RELEASE_GATE_DAILY_WORKFLOW: daily-full\.yml\n/);
-      expect(step).toMatch(/RELEASE_GATE_DAILY_JOBS: Daily full suite passed\n/);
-      expect(gate).toMatch(/permissions:\n {6}contents: read\n {6}actions: read\n/);
-    });
-
-    it("vendors the release scripts: a lock beside them names the argus-config source", () => {
-      const lock = read("scripts/ci/release-scripts.lock");
-      expect(lock).toMatch(/^source deanjstone(-hl)?\/(argus-config|config) [0-9a-f]{40}$/m);
-      for (const name of ["release-gate.sh", "release-proof.sh", "release-scripts-check.sh", "release-with-retry.sh"]) {
-        expect(lock).toMatch(new RegExp(`^[0-9a-f]{64}  ${name}$`, "m"));
-      }
-    });
-
-    it("releases only after the gate passed", () => {
-      const releaseJob = folded(job("release"));
-      expect(releaseJob).toContain("needs: gate");
-      expect(releaseJob).toContain("needs.gate.outputs.release == 'true'");
-      expect(releaseJob).not.toContain("needs.test");
-    });
-
-    it("releases only the SHA the gate vouched for", () => {
-      expect(yaml).toContain('"$(git rev-parse HEAD)" == "${GITHUB_SHA}"');
-      expect(yaml).toContain("steps.tested.outputs.current == 'true'");
-    });
-
-    it("checks out and fast-forwards deploy, not main", () => {
-      expect(yaml).toContain("ref: deploy");
-      expect(yaml).toContain("git pull --ff-only origin deploy");
-      // The proof step names main in prose; nothing may check main out or pull from it.
-      expect(yaml).not.toMatch(/ref: main|origin main|origin\/main/);
-    });
-
-    it("does not filter on the push's commit list, which holds 20 commits at most", () => {
-      expect(yaml).not.toContain("github.event.commits");
-      expect(yaml).not.toContain("github.event.forced");
-    });
-
-    it("queues releases in one group and never cancels one", () => {
-      expect(yaml).toMatch(/concurrency:\n {2}group: release\n {2}cancel-in-progress: false/);
-    });
-
-    it("releases every track, nested workspaces included", () => {
-      const tracks = [...readdirSync(join(root, "apps")).map(name => `apps/${name}`), ...readdirSync(join(root, "packages")).map(name => `packages/${name}`)]
-        .filter(dir => existsSync(join(root, dir, ".releaserc.json")))
-        .sort();
-      expect(tracks.length).toBeGreaterThanOrEqual(6);
-      const listed = [...yaml.matchAll(/^ {12}((?:apps|packages)\/[\w-]+)$/gm)].map(match => match[1]).sort();
-      expect(listed).toEqual(tracks);
-    });
-  });
-
   // argus#1168 (argus-config#1167): a release or asset created from `main` is finalised
   // before the owner's Approve. The ecosystem manifest asset is published on promotion too.
   describe("ecosystem-release workflow", () => {
@@ -780,7 +655,6 @@ describe("deploy workflows that need no host run on GitHub-hosted runners", () =
     "watchtower-deploy-worker.yml",
     "watchtower-deploy.yml",
     "ecosystem-release.yml",
-    "release.yml",
   ];
   const hostDeploys = [
     "loop-state-mcp-deploy.yml",

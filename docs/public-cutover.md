@@ -60,7 +60,7 @@ approval settings". Hence the rules below.
    whose triggers are a push to `deploy` and `workflow_dispatch` (which needs write access),
    in a job whose `if:` refuses any ref but `refs/heads/deploy`. Those are the nine `*-deploy.yml`
    workflows that run `deploy.sh` against a unit on a host. The pull request dry run of the three
-   homelab units is `deploy-dry-run.yml`, hosted. `ci.yml`, `release.yml`, the two Cloudflare
+   homelab units is `deploy-dry-run.yml`, hosted. `ci.yml`, the two Cloudflare
    deploys and `ecosystem-release.yml` are hosted.
 2. No `pull_request_target`; no `CI_RUNS_ON` or `runner.environment`; no action or workflow from
    a repository of the owner; no `BWS_ACCESS_TOKEN`.

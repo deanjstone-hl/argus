@@ -111,22 +111,9 @@ bash scripts/bws-store-secret.sh --dry-run   # same variables; says create or re
 - Work on a branch in a worktree under `~/.t3/worktrees/argus/`; `~/repos/argus` is the deploy
   copy and is never edited. Open a PR to `main`; the owner's convention is a squash merge.
 - Commits and PR titles are [Conventional Commits](CONTRIBUTING.md). Merging to `main` runs CI and
-  deploys nothing and publishes no release. Versions are cut on promotion: the push to `deploy`
-  runs `release.yml`, which first checks that the promotion carries a feat, fix, perf, revert
-  or breaking change (`scripts/ci/release-needed.sh`), then runs the gate
-  (`scripts/ci/release-gate.sh`: `main`'s CI is green on the exact promoted SHA, a scoped run
-  counts, and the latest `daily-full.yml` run is green and under 24 hours old) and then runs
-  semantic-release (one version track per package). No test suite runs on the `deploy` push. A
-  red or stale daily run blocks the release until it is fixed: rerun or dispatch `Daily full`,
-  then run `Release` again. A promotion of only chore/docs/ci commits deploys, runs no gate and
-  cuts no version. The `ecosystem` release asset is
-  published on the `deploy` push too (`ecosystem-release.yml`).
-- The release scripts in `scripts/ci/` (`release-gate.sh`, plus `release-proof.sh`,
-  `release-with-retry.sh`, `release-scripts-check.sh` and `release-scripts.lock`) are vendored from
-  argus-config (`scripts/sync-release-scripts.sh`) and are synced, never edited here. `release.yml`
-  passes this repo's differences to `release-gate.sh` as `RELEASE_GATE_*` env, and the `Release
-  scripts` CI job runs `release-scripts-check.sh` on every push and pull request, failing on a
-  hand-edited copy. argus-config tests the script bodies.
+  deploys nothing and publishes no release. The push to `deploy` deploys and cuts no version: the
+  `Release` workflow and its release scripts are removed (deanjstone-hl/config#1979). The `ecosystem`
+  release asset is still published on the `deploy` push (`ecosystem-release.yml`).
 - The PR template asks for a README line. A change to setup, commands, config, env or deploy
   must update the relevant README, or say in the PR why it needs none. The README guard check
   (`.github/workflows/readme-guard.yml`) enforces it.
@@ -137,7 +124,7 @@ Production deploys only from the `deploy` branch, fast-forwarded to a commit alr
 Pushing `deploy` runs the per-target workflows in `.github/workflows/*-deploy*.yml` (Cloudflare
 Workers and Pages, and `deploy.sh` on the homelab or WSL2 deploy runner).
 
-This repository is public, so CI is hosted-first: every job in `ci.yml`, `release.yml` and the
+This repository is public, so CI is hosted-first: every job in `ci.yml` and the
 Cloudflare deploys runs on `ubuntu-latest` and reads no secret but the read-only `GITHUB_TOKEN`
 in any workflow a pull request starts. The only jobs on the owner's hosts (`[self-hosted,
 homelab, deploy]` and `[self-hosted, wsl2-deploy]`) are in workflows that only a push to
