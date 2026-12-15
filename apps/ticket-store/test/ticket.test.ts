@@ -50,9 +50,15 @@ describe('serializeTicket', () => {
     expect(parseTicket(text).extra).toEqual({ owner_note: 'keep me' })
   })
 
-  it('refuses a record over the 32 KB limit', () => {
+  it('accepts a 93 KB ticket with its full comment thread', () => {
+    const { ticket } = parseTicket(SAMPLE)
+    const body = 'x'.repeat(93 * 1024)
+    expect(() => serializeTicket({ ticket, body, extra: {} })).not.toThrow()
+  })
+
+  it('refuses a record over the 128 KB limit', () => {
     const { ticket } = parseTicket(SAMPLE)
     const huge = 'x'.repeat(MAX_RECORD_BYTES + 1)
-    expect(() => serializeTicket({ ticket, body: huge, extra: {} })).toThrow(/32 KB/)
+    expect(() => serializeTicket({ ticket, body: huge, extra: {} })).toThrow(/128 KB/)
   })
 })
