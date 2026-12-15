@@ -23,6 +23,8 @@ const LIFT_FIELDS = ['slots', 'models', 'weekly_ceiling_percent']
 /** argus#73: the worker models a `lift_budget_rung` override may allow; Opus is never one of them. */
 const LIFT_MODELS = ['sonnet', 'haiku'] as const
 const PACE_BONUS_FIELDS = ['below_pace', 'total_cap']
+const WORKER_MODEL_FIELDS = ['model', 'until']
+const WORKER_MODELS = ['sonnet', 'haiku'] as const
 
 const QUIET_WINDOW = /^([01]\d|2[0-3]):([0-5]\d)-([01]\d|2[0-3]):([0-5]\d)$/
 const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
@@ -133,6 +135,18 @@ const paceBonusCheck: Check = (value, key, maxSlots) => {
   return []
 }
 
+const workerModelDefaultCheck: Check = (value, key) => {
+  if (!isMapping(value)) return [`${key} must be a mapping of model and until`]
+  const extra = Object.keys(value).filter((field) => !WORKER_MODEL_FIELDS.includes(field))
+  if (extra.length > 0) return [`${key} has unknown field: ${extra.sort().join(', ')}`]
+  const missing = WORKER_MODEL_FIELDS.filter((field) => !(field in value))
+  if (missing.length > 0) return missing.map((field) => `${key} needs ${field}`)
+  return [
+    ...unless((WORKER_MODELS as readonly unknown[]).includes(value['model']), `${key} model must be sonnet or haiku`),
+    ...unless(untilMs(value['until']) !== null, `${key} until must be ${DATE_TIME_SHAPE}`),
+  ]
+}
+
 const repoHolds: Check = (value, key) =>
   Array.isArray(value)
     ? value.flatMap((hold, index) => {
@@ -210,6 +224,7 @@ const KEY_RULES = {
   },
   awaiting_ci_cap: { record: (value, key) => unless(isInteger(value) && value >= 0, `${key} must be a non-negative integer`) },
   w1_cap: { record: positiveInteger },
+  worker_model_default: { record: workerModelDefaultCheck },
   host_caps: { record: hostCaps, override: hostCaps },
   host_gates: { record: hostGates },
   trunk_repos: { record: listOf(REPO_NAME, 'owner/repo') },

@@ -21,6 +21,7 @@ const SAMPLES: Record<DirectiveKey, Partial<Record<KeyPlace, unknown>>> = {
   reserve_percent: { record: 10 },
   awaiting_ci_cap: { record: 3 },
   w1_cap: { record: 20 },
+  worker_model_default: { record: { model: 'haiku', until: UNTIL } },
   host_caps: { record: { wsl2: 1 }, override: { wsl2: 1 } },
   host_gates: { record: { wsl2: { max_load: 4 } } },
   trunk_repos: { record: ['o/r'] },
@@ -84,6 +85,52 @@ describe('w1_cap is a record key: a positive whole number, absent means no cap',
 
   it.each([0, -1, 2.5, '20', null, true])('refuses %s', (value) => {
     expect(directivesProblems({ ...MINIMAL, w1_cap: value })).toEqual([expect.stringMatching(/w1_cap must be a positive integer/)])
+  })
+})
+
+describe('worker_model_default is a record key: {model: "haiku" | "sonnet", until: ISO date-time with offset}', () => {
+  it.each(['haiku', 'sonnet'])('accepts model %s with a valid until', (model) => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: { model, until: UNTIL } })).toEqual([])
+  })
+
+  it('accepts absence', () => {
+    expect(directivesProblems({ ...MINIMAL })).toEqual([])
+  })
+
+  it.each(['opus', 'gpt-4', '', 42, null])('refuses bad model %s', (model) => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: { model, until: UNTIL } })).toEqual([
+      expect.stringMatching(/worker_model_default model must be sonnet or haiku/),
+    ])
+  })
+
+  it('refuses a missing until', () => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: { model: 'haiku' } })).toEqual([
+      expect.stringMatching(/worker_model_default needs until/),
+    ])
+  })
+
+  it('refuses a missing model', () => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: { until: UNTIL } })).toEqual([
+      expect.stringMatching(/worker_model_default needs model/),
+    ])
+  })
+
+  it.each(['2026-12-03', '2026-12-03T00:00:00', 'not-a-date', '', null])('refuses an invalid until %s', (until) => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: { model: 'haiku', until } })).toEqual([
+      expect.stringMatching(/worker_model_default until must be an ISO date-time with an offset/),
+    ])
+  })
+
+  it('refuses unknown fields', () => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: { model: 'haiku', until: UNTIL, extra: 1 } })).toEqual([
+      expect.stringMatching(/worker_model_default has unknown field: extra/),
+    ])
+  })
+
+  it.each(['haiku', null, [], 123])('refuses non-mapping value %s', (value) => {
+    expect(directivesProblems({ ...MINIMAL, worker_model_default: value })).toEqual([
+      expect.stringMatching(/worker_model_default must be a mapping of model and until/),
+    ])
   })
 })
 
