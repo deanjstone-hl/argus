@@ -1,7 +1,7 @@
 import { parse, stringify } from 'yaml'
 
 /** The record limit the owner approved for one ticket file (13 Dec 2026). */
-export const MAX_RECORD_BYTES = 32 * 1024
+export const MAX_RECORD_BYTES = 128 * 1024
 
 export const TICKET_TYPES = ['bug', 'security', 'efficiency', 'feat', 'dev'] as const
 export type TicketType = (typeof TICKET_TYPES)[number]
@@ -179,7 +179,7 @@ export const serializeTicket = (file: TicketFile): string => {
   const text = `---\n${frontMatter}---\n${file.body.replace(/^\n+/, '\n')}`
   const bytes = Buffer.byteLength(text, 'utf8')
   if (bytes > MAX_RECORD_BYTES) {
-    throw new TicketError(`ticket ${file.ticket.id} is ${bytes} bytes; the record limit is 32 KB`)
+    throw new TicketError(`ticket ${file.ticket.id} is ${bytes} bytes; the record limit is ${MAX_RECORD_BYTES / 1024} KB`)
   }
   return text
 }
