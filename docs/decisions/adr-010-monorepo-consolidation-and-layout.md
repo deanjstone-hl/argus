@@ -3,10 +3,11 @@ title: ADR-010 — Monorepo Consolidation; apps/ vs packages/ Placement Rule
 status: accepted
 date: 2026-08-17
 supersedes: ADR-007
-summary: "ADR-010: argus is the consolidated monorepo; apps/ vs packages/ placement rule"
+summary: "ADR-010: apps/ vs packages/ placement rule; amended 2026-12-06 for focused public repos with direct deploy"
 read_when:
   - adding or moving a package
   - deciding between apps/ and packages/
+  - deciding whether new work belongs in argus or a standalone public repo
 ---
 
 # ADR-010: Monorepo Consolidation; `apps/` vs `packages/` Placement Rule
@@ -45,7 +46,10 @@ use opposite schemes (`mcp-server` vs `email-mcp`) in different top-level direct
 belongs in this repo unless it has a genuine reason to be standalone (a different account, a
 public OSS surface, or a hard licensing boundary). The three related repos in `AGENTS.md`
 (`argus-config`, `sys-admin`) stay separate because they are machine configuration, not product
-code — the boundary ADR-003 already draws.
+code — the boundary ADR-003 already draws. *Amended 2026-12-06
+([argus/283](https://github.com/deanjstone-hl/argus/issues/283)): the consolidated monorepo is
+no longer the intended end state; product families split into focused public repos that each
+deploy directly. See the amendment at the end.*
 
 **2. Placement rule:**
 
@@ -78,3 +82,27 @@ tool surfaces take a `<domain>-mcp` suffix. Concretely this renames `apps/mcp-se
   hostname (`memory.myargus.cc`) or its MCP tool namespace (`claude-memory`).
 - Future subtree merges answer two independent questions: deployable-or-library (this ADR) and
   nested-workspace-or-flat (`AGENTS.md`, "Subtree-merged packages").
+
+## Amendment, 2026-12-06: focused public repos with direct deploy
+
+**Owner decision (6 Dec 2026, 16:07 AEDT; [argus/283](https://github.com/deanjstone-hl/argus/issues/283), Refs deanjstone/private#5).**
+Decision 1 ("the consolidated monorepo is the intended end state") is amended. Rather than
+holding all product families inside `argus`, product code splits into focused public
+repositories organized by product line (`agent-loop`, `agent-guardrails`, `agent-memory`,
+`jit-runners`, `ops-console`, `apps`, `machine-room`, plus standalone `skills`, `provably`,
+`budget`, `frontend`, and `wiki`), and `argus` no longer takes new product work by default.
+
+**Direct deploy for every public repo.** Every public repository deploys itself directly
+through the `jit-dispatcher` deploy-only lane (`[self-hosted, homelab, deploy]` on `push`
+to `deploy`, `workflow_dispatch`, or `schedule`), matching the companion amendment to
+homelab ADR-008 ([homelab/568](https://github.com/deanjstone-hl/homelab/issues/568)).
+Non-deploy jobs — pull requests above all — stay on GitHub-hosted runners (`ubuntu-latest`).
+Deploy workflows pass no `BWS_ACCESS_TOKEN`; each repository's host-side `deploy.sh` reads
+Bitwarden Secrets Manager (BWS) on the host.
+
+**Rollback.** Revert on `main` and promote via the ops-hub promotion card, or dispatch at an
+earlier `deploy` SHA from the hub rollback card. Never force-push `deploy`.
+
+**What stays in force.** Decision 2 (`apps/*` vs `packages/*` placement rule) and Decision 3
+(domain-based naming and the `<domain>-mcp` suffix) remain in force for `argus` and for any
+multi-package public repository.

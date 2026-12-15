@@ -18,6 +18,6 @@ read_when:
 | [ADR-007](decisions/adr-007-split-argus-into-focused-repos.md) | Split Argus Monorepo into Focused Repositories | superseded by ADR-010 |
 | [ADR-008](decisions/adr-008-pnpm-global-cli-tools.md) | pnpm Standard with Global CLI Tool Installs | accepted (canonical cross-project copy) |
 | [ADR-009](decisions/adr-009-claude-adapter-stays-cli-based.md) | Claude Adapters Stay CLI-Based; Reject Vercel AI SDK and Direct API Migration | accepted |
-| [ADR-010](decisions/adr-010-monorepo-consolidation-and-layout.md) | Monorepo Consolidation; apps/ vs packages/ Placement Rule | accepted |
+| [ADR-010](decisions/adr-010-monorepo-consolidation-and-layout.md) | Monorepo Consolidation; apps/ vs packages/ Placement Rule | accepted (amended 2026-12-06: focused public repos with direct deploy) |
 | [ADR-011](decisions/adr-011-rolling-wave-backlog.md) | Manage the Ecosystem Backlog with Rolling Waves | accepted |
 | [ADR-012](decisions/adr-012-shared-inbox-on-vendored-mailroom.md) | Shared Inbox Moves to mail.myargus.cc on a Vendored Mailroom | accepted |
