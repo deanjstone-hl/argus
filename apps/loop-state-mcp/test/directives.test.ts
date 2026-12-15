@@ -478,3 +478,35 @@ describe('directives_set: patch', () => {
     expect(result.changes.map((c: any) => [c.key, c.change])).toEqual(Object.keys(MINIMAL).sort().map((key) => [key, 'added']))
   })
 })
+
+describe('directives_set: worker_model_default', () => {
+  it('stores a valid worker_model_default and refuses a bad model or missing until', async () => {
+    const aquila = await ownerPresent(world())
+    const valid = { model: 'haiku', until: '2026-12-02T21:00:00Z' }
+    const saved = (await aquila.ok('directives_set', {
+      record: { ...MINIMAL, worker_model_default: valid },
+      reason: 'haiku trial',
+      expected_version: 0,
+      caller_thread_id: AQUILA_THREAD,
+    })) as any
+    expect(saved.directives.record.worker_model_default).toEqual(valid)
+
+    const badModel = await aquila.call('directives_set', {
+      record: { ...MINIMAL, worker_model_default: { model: 'opus', until: '2026-12-02T21:00:00Z' } },
+      reason: 'bad model',
+      expected_version: 1,
+      caller_thread_id: AQUILA_THREAD,
+    })
+    expect(badModel.isError).toBe(true)
+    expect(text(badModel)).toMatch(/worker_model_default model must be sonnet or haiku/)
+
+    const missingUntil = await aquila.call('directives_set', {
+      record: { ...MINIMAL, worker_model_default: { model: 'sonnet' } },
+      reason: 'missing until',
+      expected_version: 1,
+      caller_thread_id: AQUILA_THREAD,
+    })
+    expect(missingUntil.isError).toBe(true)
+    expect(text(missingUntil)).toMatch(/worker_model_default needs until/)
+  })
+})

@@ -167,6 +167,10 @@ kept; nothing edits or deletes one.
 means no cap. Only the record accepts it (no `host_gates` or override form). `tick-prep` in
 argus-config reads it ([argus-config#1398](https://github.com/deanjstone-hl/argus-config/issues/1398)).
 
+`worker_model_default` is an optional record key: `{model: "haiku" | "sonnet", until: <ISO date-time>}`
+setting the default worker model while `until` is ahead. Only the record accepts it (no `host_gates`
+or override form). `launch-slot.sh` in argus-config reads it ([argus-config#1835](https://github.com/deanjstone-hl/argus-config/issues/1835)).
+
 - `directives_read` returns the current version with the record, who set it, when and why. Pass
   `version` for an older one, `history` for the summary of every version, newest first.
   `directives` is null until one is set or imported.

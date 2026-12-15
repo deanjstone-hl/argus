@@ -48,6 +48,9 @@
   "w1_cap": [
     "record"
   ],
+  "worker_model_default": [
+    "record"
+  ],
   "host_caps": [
     "record",
     "override"
