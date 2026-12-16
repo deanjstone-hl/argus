@@ -428,14 +428,6 @@ describe("the wiring", () => {
         deploy: "bash apps/watchtower-usage-shim/deploy.sh\n",
         readBack: "watchtower-usage-shim.service",
       },
-      {
-        app: "t3-peer-mcp",
-        file: "t3-peer-mcp-wsl2-deploy.yml",
-        paths: ["apps/t3-peer-mcp/**"],
-        install: "pnpm install --frozen-lockfile --filter @argus/t3-peer-mcp...",
-        deploy: "bash apps/t3-peer-mcp/deploy.sh\n",
-        readBack: ".argus/t3-peer-mcp/dist",
-      },
     ];
 
     for (const target of targets) {
@@ -498,10 +490,6 @@ describe("the wiring", () => {
       });
     }
 
-    it("loads the WSL2 half of t3-peer-mcp beside, not instead of, the homelab workflow", () => {
-      expect(read(".github/workflows/t3-peer-mcp-deploy.yml")).toContain("runs-on: [self-hosted, homelab, deploy]");
-      expect(read(".github/workflows/t3-peer-mcp-wsl2-deploy.yml")).not.toContain("homelab");
-    });
   });
 
   // Every deploy.sh is either run by a deploy-branch workflow or named here with the reason
@@ -659,7 +647,6 @@ describe("deploy workflows that need no host run on GitHub-hosted runners", () =
   const hostDeploys = [
     "loop-state-mcp-deploy.yml",
     "watchtower-collector-deploy.yml",
-    "t3-peer-mcp-deploy.yml",
   ];
 
   for (const file of hosted) {

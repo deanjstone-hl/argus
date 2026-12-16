@@ -1,7 +1,7 @@
 name: Deploy dry run
 
 # What the pull request used to run as the `dry-run` job of each host deploy workflow
-# (loop-state-mcp, t3-peer-mcp, watchtower-collector): the deploy script parses and the
+# (loop-state-mcp, watchtower-collector): the deploy script parses and the
 # package builds. It changes nothing. It lives apart from those workflows because they hold
 # a job on the owner's host and only a push to `deploy` may start them (argus#1207); this
 # one runs on a GitHub-hosted runner and reads no secret.
@@ -10,7 +10,6 @@ on:
     branches: [main]
     paths:
       - "apps/loop-state-mcp/**"
-      - "apps/t3-peer-mcp/**"
       - "apps/watchtower-collector/**"
       - ".github/workflows/deploy-dry-run.yml"
 
@@ -31,8 +30,6 @@ jobs:
         include:
           - app: loop-state-mcp
             package: "@argus/loop-state-mcp"
-          - app: t3-peer-mcp
-            package: "@argus/t3-peer-mcp"
           - app: watchtower-collector
             package: "@argus/watchtower-collector"
     steps:
