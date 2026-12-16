@@ -4,7 +4,7 @@ import { parseArgs } from 'node:util'
 
 import { ghIssueCreator, fileTicket } from './github.js'
 import { openIndex, rebuildIndex } from './index-db.js'
-import { rankTickets } from './rank.js'
+import { rankTicketFiles, rankTickets, type PickContext } from './rank.js'
 import { startService } from './service.js'
 import { listTickets, newTicketId, writeTicket } from './store.js'
 import { TICKET_TYPES, type TicketType } from './ticket.js'
@@ -12,7 +12,8 @@ import { TICKET_TYPES, type TicketType } from './ticket.js'
 const USAGE = `usage: ticket <command> [options]
 
   new <title> --repo <owner/repo> --type <${TICKET_TYPES.join('|')}> [--body <text>]
-  rank                     print the pick order with each score breakdown (reads the files)
+  rank [--json] [--running-bugs N] [--running-repo owner/repo]...
+                           print the pick order with each score breakdown (reads the files)
   rebuild                  rebuild the index database from the files
   file <id>                file a ticket to GitHub and write its issue URL back
   serve [--host H] [--port P]   read-only index service (needs a rebuilt index)
@@ -74,12 +75,40 @@ const runNew = async (argv: string[]): Promise<void> => {
   process.stdout.write(`${id}\n`)
 }
 
+const parseRunningBugs = (raw: string | undefined): number => {
+  if (raw === undefined) return 0
+  const parsed = Number(raw)
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`--running-bugs must be a non-negative integer, got "${raw}"`)
+  }
+  return parsed
+}
+
 const runRank = async (argv: string[]): Promise<void> => {
-  const { values } = parseArgs({ args: argv, options: { dir: { type: 'string' } } })
-  const files = await listTickets(ticketDirFrom(values.dir))
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      dir: { type: 'string' },
+      json: { type: 'boolean', default: false },
+      'running-bugs': { type: 'string' },
+      'running-repo': { type: 'string', multiple: true },
+    },
+  })
+  const ticketDir = ticketDirFrom(values.dir)
+  const context: PickContext = {
+    runningBugs: parseRunningBugs(values['running-bugs']),
+    runningRepos: values['running-repo'] ?? [],
+  }
+  const files = await listTickets(ticketDir)
+  if (values.json) {
+    const records = rankTicketFiles(files, { ticketDir, now: new Date(), context })
+    process.stdout.write(`${JSON.stringify(records, null, 2)}\n`)
+    return
+  }
   const ranked = rankTickets(
     files.map((file) => file.ticket),
     new Date(),
+    context,
   )
   if (ranked.length === 0) {
     process.stdout.write('nothing to pick\n')

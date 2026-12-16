@@ -69,4 +69,29 @@ describe('rebuildIndex', () => {
       index.close()
     }
   })
+
+  it('stores issue URL, issue_ref and slot_key for both filed and store-only tickets', async () => {
+    await put({ id: 'filed-aaaaaa', type: 'security', state: 'filed', issue: 'https://github.com/deanjstone/argus/issues/42' })
+    await put({ id: 'store-bbbbbb', type: 'bug' })
+    await rebuildIndex({ ticketDir: dir, dbPath, now: NOW })
+
+    const index = openIndex(dbPath)
+    try {
+      const rows = index.rank()
+      expect(rows[0]).toMatchObject({
+        id: 'filed-aaaaaa',
+        issue: 'https://github.com/deanjstone/argus/issues/42',
+        issue_ref: 'deanjstone/argus#42',
+        slot_key: 'deanjstone/argus#42',
+      })
+      expect(rows[1]).toMatchObject({
+        id: 'store-bbbbbb',
+        issue: null,
+        issue_ref: null,
+        slot_key: 'ticket:store-bbbbbb',
+      })
+    } finally {
+      index.close()
+    }
+  })
 })

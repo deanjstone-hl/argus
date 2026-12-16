@@ -1,12 +1,14 @@
 import { DatabaseSync } from 'node:sqlite'
 import { rename, rm } from 'node:fs/promises'
 
+import { ticketIssueRef, ticketSlotKey } from './issue-ref.js'
 import { rankTickets, type PickContext } from './rank.js'
 import { listTickets } from './store.js'
 
 export interface IndexRow {
   position: number
   id: string
+  slot_key: string
   title: string
   repo: string
   type: string
@@ -15,6 +17,8 @@ export interface IndexRow {
   score: number
   /** JSON array of {factor, points}. */
   breakdown: string
+  issue: string | null
+  issue_ref: string | null
 }
 
 export interface OpenIndex {
@@ -26,13 +30,16 @@ const SCHEMA = `
   CREATE TABLE ranked (
     position INTEGER PRIMARY KEY,
     id TEXT NOT NULL UNIQUE,
+    slot_key TEXT NOT NULL,
     title TEXT NOT NULL,
     repo TEXT NOT NULL,
     type TEXT NOT NULL,
     state TEXT NOT NULL,
     pinned INTEGER NOT NULL,
     score INTEGER NOT NULL,
-    breakdown TEXT NOT NULL
+    breakdown TEXT NOT NULL,
+    issue TEXT,
+    issue_ref TEXT
   );
 `
 
@@ -60,12 +67,13 @@ export const rebuildIndex = async (options: {
   try {
     db.exec(SCHEMA)
     const insert = db.prepare(
-      'INSERT INTO ranked (position, id, title, repo, type, state, pinned, score, breakdown) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO ranked (position, id, slot_key, title, repo, type, state, pinned, score, breakdown, issue, issue_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     ranked.forEach((entry, index) => {
       insert.run(
         index + 1,
         entry.ticket.id,
+        ticketSlotKey(entry.ticket),
         entry.ticket.title,
         entry.ticket.repo,
         entry.ticket.type,
@@ -73,6 +81,8 @@ export const rebuildIndex = async (options: {
         entry.ticket.pinned ? 1 : 0,
         entry.score,
         JSON.stringify(entry.breakdown),
+        entry.ticket.issue ?? null,
+        ticketIssueRef(entry.ticket),
       )
     })
   } finally {
@@ -85,7 +95,7 @@ export const rebuildIndex = async (options: {
 export const openIndex = (dbPath: string): OpenIndex => {
   const db = new DatabaseSync(dbPath, { readOnly: true })
   const select = db.prepare(
-    'SELECT position, id, title, repo, type, state, pinned, score, breakdown FROM ranked ORDER BY position',
+    'SELECT position, id, slot_key, title, repo, type, state, pinned, score, breakdown, issue, issue_ref FROM ranked ORDER BY position',
   )
   return {
     rank: () =>
