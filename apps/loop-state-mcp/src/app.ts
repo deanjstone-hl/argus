@@ -45,6 +45,7 @@ const wakeCheckBody = z
     takeable: z.number().int().min(0).optional(),
     takeable_exempt: z.number().int().min(0).optional(),
     host_gates_ok: z.boolean().optional(),
+    settled_in_script: z.boolean().optional(),
   })
   .strict()
 
