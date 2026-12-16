@@ -550,7 +550,6 @@ describe('no-provider slot_start defaults to Claude (argus#252)', () => {
     })
     clock.advance(2 * MINUTE)
 
-    // Tick with Claude pace 1.43 (out on pace) while opencode is unread/in-routing.
     const tick = {
       ...base,
       slot_cap: 2,
@@ -564,28 +563,23 @@ describe('no-provider slot_start defaults to Claude (argus#252)', () => {
     const { pressure } = await afk.ok('status_read')
     // Global rung stays normal because the in-routing provider (opencode) is normal.
     expect(pressure.budget_rung).toBe('normal')
-    // Claude is out on pace.
     expect(pressure.providers.claude).toMatchObject({
       in_routing: false,
       out_reason: 'pace',
     })
     expect(pressure.providers.claude.pace).toBeGreaterThan(1.25)
-    // Claude's own rung survives (pace 1.43 => no_new_slots on the ladder).
     expect(pressure.providers.claude.rung).toBe('no_new_slots')
-    // Unread provider is in routing.
     expect(pressure.providers.opencode).toMatchObject({
       in_routing: true,
       needs_probe: true,
       rung: 'normal',
     })
 
-    // A no-provider slot_start is a Claude worker and must be refused.
     const refused = await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1' })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]?.text).toMatch(/claude/i)
     expect(refused.content[0]?.text).toMatch(/out of routing|pace/i)
 
-    // Hysteresis survives: a follow-up tick in the hysteresis band keeps Claude's rung.
     clock.advance(30 * MINUTE)
     const hysteresisTick = {
       ...base,
@@ -641,7 +635,6 @@ describe('a start that names a non-Claude provider is gated by its own rung, not
     const started = await afk.ok('slot_start', { issue: A, thread_id: 'w1', provider: 'antigravity' })
     expect(started.slot).toMatchObject({ issue: A, provider: 'antigravity', state: 'running' })
 
-    // A start that names Claude, or names no provider, is a Claude worker still bounded by the rung.
     for (const start of [
       { issue: B, thread_id: 'w2', provider: 'claude' },
       { issue: C, thread_id: 'w3' },

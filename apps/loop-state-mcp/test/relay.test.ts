@@ -36,7 +36,6 @@ describe('the relay queue (argus#228)', () => {
     const read = await afk.ok('relay_read')
     expect(read.relay).toEqual([appended.entry])
 
-    // A read does not drain: a second read sees the same line.
     expect((await afk.ok('relay_read')).relay).toEqual([appended.entry])
 
     const drained = await afk.ok('relay_drain', { caller_thread_id: AFK_THREAD })
@@ -122,7 +121,6 @@ describe('the relay queue (argus#228)', () => {
     expect(drained.drained).toEqual([first.id, second.id])
     expect((await afk.ok('relay_read')).relay).toEqual([third])
 
-    // A drained id again, and an unknown one, drain nothing more.
     expect((await afk.ok('relay_drain', { ids: [first.id, 9999], caller_thread_id: AFK_THREAD })).drained).toEqual([])
     expect((await afk.ok('relay_read')).relay).toEqual([third])
   })
