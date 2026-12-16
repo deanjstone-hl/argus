@@ -7,10 +7,12 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 // tests/test_public_safe.py). Reusable: any public repository runs the same check on its own
 // workflow directory, with no dependency beyond Node 22:
 //
-//   node scripts/public-safe-rules.ts [workflows-dir]
+//   node scripts/public-safe-rules.ts [--no-bws-token] [workflows-dir]
 //
 // It prints one line per violation and exits 1; with no violation it prints a pass line and
-// exits 0. The default directory is this repository's .github/workflows.
+// exits 0. The default directory is this repository's .github/workflows. Pass --no-bws-token to
+// fail a workflow that names BWS_ACCESS_TOKEN at all (the strict mode for public repositories
+// that have moved to direct deploy; self-hosted rules stay unchanged).
 //
 // The repository goes public through a fresh-history cutover, so a pull request from a fork
 // runs its workflows on this repository's behalf and every file is world-readable. These
@@ -64,16 +66,27 @@ export function onKeys(text: string): string[] {
   return keys;
 }
 
+export interface CheckWorkflowsOptions {
+  forbidBwsToken?: boolean;
+}
+
 // Every `secrets.X` a workflow reads, and whether each use of BWS_ACCESS_TOKEN is the access_token
-// input of a bitwarden/sm-action step pinned by a full commit SHA.
-function secretProblems(name: string, text: string): string[] {
+// input of a bitwarden/sm-action step pinned by a full commit SHA (or forbidden outright when
+// forbidBwsToken is set).
+function secretProblems(name: string, text: string, options: CheckWorkflowsOptions = {}): string[] {
   const problems: string[] = [];
   const lines = code(text).split("\n");
   lines.forEach((line, index) => {
+    let reportedBwsOnLine = false;
     for (const match of line.matchAll(/secrets\.([A-Za-z0-9_]+)/g)) {
       const secret = match[1];
       if (secret === "GITHUB_TOKEN") continue;
       if (secret === "BWS_ACCESS_TOKEN") {
+        if (options.forbidBwsToken) {
+          problems.push(`${name}: BWS_ACCESS_TOKEN is forbidden`);
+          reportedBwsOnLine = true;
+          continue;
+        }
         const inputLine = /^\s+access_token:\s*\$\{\{ secrets\.BWS_ACCESS_TOKEN \}\}\s*$/.test(line);
         // The `with:` block of the step: back to the `- ` that opens it must hold the pinned `uses:`.
         let start = index;
@@ -84,6 +97,9 @@ function secretProblems(name: string, text: string): string[] {
       } else if (!(name === skillsReadTokenException.workflow && secret === skillsReadTokenException.secret)) {
         problems.push(`${name}: reads the repository secret ${secret} (read it from Secrets Manager through sm-action)`);
       }
+    }
+    if (options.forbidBwsToken && !reportedBwsOnLine && /\bBWS_ACCESS_TOKEN\b/.test(line)) {
+      problems.push(`${name}: BWS_ACCESS_TOKEN is forbidden`);
     }
   });
   return problems;
@@ -122,7 +138,7 @@ function pullRequestPermissionsOk(text: string): boolean {
 
 // One line per violation of the rules above, each naming its workflow file; empty when the
 // directory passes.
-export function checkWorkflows(dir: string): string[] {
+export function checkWorkflows(dir: string, options: CheckWorkflowsOptions = {}): string[] {
   const problems: string[] = [];
   for (const name of readdirSync(dir).filter((file) => file.endsWith(".yml"))) {
     const text = readFileSync(join(dir, name), "utf8");
@@ -132,7 +148,7 @@ export function checkWorkflows(dir: string): string[] {
       problems.push(`${name}: a runner-selecting variable or runner.environment test`);
     }
     if (/uses:\s*deanjstone\//.test(body)) problems.push(`${name}: uses an action or workflow from a repository of the owner`);
-    problems.push(...secretProblems(name, text));
+    problems.push(...secretProblems(name, text, options));
 
     const keys = onKeys(text);
     const runners = [...body.matchAll(/^\s*runs-on:\s*(.*\S)\s*$/gm)].map((match) => match[1]);
@@ -159,16 +175,41 @@ export function checkWorkflows(dir: string): string[] {
   return problems;
 }
 
-// Command-line entry: node scripts/public-safe-rules.ts [workflows-dir]
+// Command-line entry: node scripts/public-safe-rules.ts [--no-bws-token] [workflows-dir]
 const isEntryPoint = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 if (isEntryPoint) {
-  const dir = process.argv[2] ?? join(root, ".github", "workflows");
+  let forbidBwsToken = false;
+  let dirArg: string | undefined;
+  let endOfOptions = false;
+  for (const arg of process.argv.slice(2)) {
+    if (!endOfOptions && arg === "--") {
+      endOfOptions = true;
+      continue;
+    }
+    if (!endOfOptions && arg === "--no-bws-token") {
+      forbidBwsToken = true;
+      continue;
+    }
+    if (!endOfOptions && arg.startsWith("-")) {
+      console.error(`public-safe: unknown option: ${arg}`);
+      console.error("usage: node scripts/public-safe-rules.ts [--no-bws-token] [workflows-dir]");
+      process.exit(2);
+    }
+    if (dirArg !== undefined) {
+      console.error(`public-safe: unexpected argument: ${arg}`);
+      console.error("usage: node scripts/public-safe-rules.ts [--no-bws-token] [workflows-dir]");
+      process.exit(2);
+    }
+    dirArg = arg;
+  }
+
+  const dir = dirArg ?? join(root, ".github", "workflows");
   if (!existsSync(dir)) {
     console.error(`public-safe: no such directory: ${dir}`);
     process.exit(2);
   }
   const workflowCount = readdirSync(dir).filter((file) => file.endsWith(".yml")).length;
-  const problems = checkWorkflows(dir);
+  const problems = checkWorkflows(dir, { forbidBwsToken });
   if (problems.length === 0) {
     console.log(`public-safe: pass (${workflowCount} workflows)`);
     process.exit(0);
