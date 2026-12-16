@@ -673,6 +673,14 @@ is a 400.
 `{ "wake": bool, "reason": "…", "recorded": bool }`, and the route writes no event, so polling
 never wakes either gate.
 
+**Settled in script** ([argus#265](https://github.com/deanjstone-hl/argus/issues/265)). A client that answers a wake
+without a model turn posts the same check with `settled_in_script: true`. On the lease holder's primary path a routine
+wake (`changed:*`, `outage_*`, `pending_approvals`, `free_slot`, `unanswered`) is then not raised: the pending wake is
+cleared and the quiet tick is recorded as the client's (`last_tick_recorded_by: client`), so the thread is not
+counted as stalled and `missed_ticks` counts from that record. The answer is `{ "wake": false, "reason": "settled:<reason>", "recorded": true }`.
+`heartbeat`, `first_tick`, `reclaim`, `wake_requested:*`, and every standby row still go to a model tick, since a
+script cannot take a lease or answer an owner's request.
+
 | Caller | Situation | `wake` | `reason` |
 |---|---|---|---|
 | `wsl2` holder | the `tick_gate` comparison is unchanged, no outage edge, and (afk) no free slot with `takeable > 0` | false, quiet tick recorded by the client (`recorded: true`) | `quiet` |

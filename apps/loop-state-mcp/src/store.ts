@@ -381,6 +381,12 @@ export interface WakeCheckInput {
    * start. `false` stops `free_slot` waking, since the thread could not start the slot. Left out reads as true.
    */
   host_gates_ok?: boolean
+  /**
+   * argus#265: the client settled this check's wake in script, without a model turn. Set only on the holder's primary
+   * path: a routine wake (changed, outage, approvals, free slot, unanswered) is then cleared and recorded as a client
+   * tick instead of raised. A heartbeat, a first tick, a lease move and an owner's wake request still go to a model.
+   */
+  settled_in_script?: boolean
 }
 
 export interface WakeResult {
@@ -3276,18 +3282,25 @@ export function openStore(options: StoreOptions) {
         // Aquila (`promoted_followup`) only when the flagged issue has an owner step waiting.
         const pressure = resolvePressure(input, previous)
         const flipPending = pressureFlipPending(`${of}:${input.thread_id}`, previous, pressure)
+        /** argus#265: a routine wake, or one the client settled in script (cleared, and recorded as its quiet tick). */
+        const answer = (reason: string): WakeResult => {
+          if (input.settled_in_script !== true) return wake(reason)
+          acknowledgeWake(of, input.thread_id)
+          writeTick(of, input, quietTickValues(previous, input, flipPending ? null : pressure), 'client')
+          return { wake: false, reason: `settled:${reason}`, recorded: true }
+        }
         const reasons = compareTick(of, previous, input, queue, pressure).reasons.filter(
           (reason) => !isWakeNoise(reason) && !(reason === 'pressure' && flipPending),
         )
-        if (reasons.length > 0) return wake(`changed:${reasons.join(',')}`)
+        if (reasons.length > 0) return answer(`changed:${reasons.join(',')}`)
 
         if (of === 'direction') {
           const outageOpen = selectOpenOutage.get() !== undefined
           const afkStalled = livenessState('afk') === 'stalled'
-          if (afkStalled !== outageOpen) return wake(afkStalled ? 'outage_opened' : 'outage_closed')
+          if (afkStalled !== outageOpen) return answer(afkStalled ? 'outage_opened' : 'outage_closed')
         } else {
           // A worker blocked on an approval prompt reads as idle: wake the AFK thread to park it, whatever the pressure.
-          if (selectApprovals.all().length > 0) return wake('pending_approvals')
+          if (selectApprovals.all().length > 0) return answer('pending_approvals')
           // A flip still inside its dwell counts only when it is the stricter level: an improvement that may flip back starts nothing.
           const held = previous.pressure as PressureLevel
           const level = flipPending && pressure ? (PRESSURE_LEVELS.indexOf(pressure.level) > PRESSURE_LEVELS.indexOf(held) ? pressure.level : held) : (pressure?.level ?? held)
@@ -3308,7 +3321,7 @@ export function openStore(options: StoreOptions) {
             const answered = (selectWake.get(of, input.thread_id) as Row | undefined)?.pending_since == null
             if (!(answered && freeSlotHeld.get(freeSlotKey) === signature)) {
               freeSlotHeld.set(freeSlotKey, signature)
-              return wake('free_slot')
+              return answer('free_slot')
             }
           } else {
             freeSlotHeld.delete(freeSlotKey)
@@ -3317,7 +3330,7 @@ export function openStore(options: StoreOptions) {
 
         const lastModelTick = previous.last_model_tick_at === null ? null : Number(previous.last_model_tick_at)
         if (lastModelTick === null || now() - lastModelTick >= HEARTBEAT_MS) return wake('heartbeat')
-        if ((selectWake.get(of, input.thread_id) as Row | undefined)?.pending_since != null) return wake('unanswered')
+        if ((selectWake.get(of, input.thread_id) as Row | undefined)?.pending_since != null) return answer('unanswered')
 
         // A flip inside its dwell is not recorded: the tick keeps the held level, so a flip back is no flip.
         writeTick(of, input, quietTickValues(previous, input, flipPending ? null : pressure), 'client')
