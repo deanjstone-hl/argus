@@ -2,7 +2,7 @@
 import { join, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 
-import { ghIssueCreator, fileTicket } from './github.js'
+import { fileTicket, ghIssueCreator, ghIssueStateFetcher, refreshTickets } from './github.js'
 import { openIndex, rebuildIndex } from './index-db.js'
 import { rankTicketFiles, rankTickets, type PickContext } from './rank.js'
 import { startService } from './service.js'
@@ -16,6 +16,8 @@ const USAGE = `usage: ticket <command> [options]
                            print the pick order with each score breakdown (reads the files)
   rebuild                  rebuild the index database from the files
   file <id>                file a ticket to GitHub and write its issue URL back
+  refresh [--dry-run] [--json]
+                           refresh ticket file states from GitHub (needs gh auth)
   serve [--host H] [--port P]   read-only index service (needs a rebuilt index)
 
 Options for every command:
@@ -145,6 +147,37 @@ const runFile = async (argv: string[]): Promise<void> => {
   process.stdout.write(`${url}\n`)
 }
 
+const runRefresh = async (argv: string[]): Promise<void> => {
+  const { values } = parseArgs({
+    args: argv,
+    options: {
+      dir: { type: 'string' },
+      'dry-run': { type: 'boolean', default: false },
+      json: { type: 'boolean', default: false },
+    },
+  })
+  const ticketDir = ticketDirFrom(values.dir)
+  const result = await refreshTickets({
+    ticketDir,
+    fetchStates: ghIssueStateFetcher,
+    dryRun: values['dry-run'],
+  })
+  if (values.json) {
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`)
+  } else {
+    for (const change of result.updated) {
+      process.stdout.write(`${change.id}: ${change.from} -> ${change.to} (${change.issue})\n`)
+    }
+    for (const err of result.errors) {
+      process.stderr.write(`ticket refresh: ${err.id} (${err.issue}): ${err.error}\n`)
+    }
+    process.stdout.write(
+      `refreshed: checked ${result.checked}, updated ${result.updated.length}, skipped ${result.skipped}, errors ${result.errors.length}\n`,
+    )
+  }
+  if (result.errors.length > 0) process.exitCode = 1
+}
+
 const runServe = async (argv: string[]): Promise<void> => {
   const { values } = parseArgs({
     args: argv,
@@ -173,6 +206,8 @@ const main = async (): Promise<void> => {
       return runRebuild(rest)
     case 'file':
       return runFile(rest)
+    case 'refresh':
+      return runRefresh(rest)
     case 'serve':
       return runServe(rest)
     default:
