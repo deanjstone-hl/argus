@@ -42,7 +42,6 @@ describe('slot_start budget_exempt', () => {
     const { afk, tick } = await ladderWorld()
     await afk.ok('status_tick', tick(1.15, { total_cap: 1, host_caps: { wsl2: 1, homelab: 1 } }))
     await afk.ok('slot_start', { issue: issue(1), thread_id: 'w1' })
-    // The cap of 1 is full, yet the exempt start goes through.
     await afk.ok('slot_start', { issue: issue(2), thread_id: 'w2', budget_exempt: true })
     // And once the plain slot closes, the running exempt slot does not fill the cap against a plain start.
     await afk.ok('slot_close', { issue: issue(1), verified: 'Verified: verify-claim merged #1 ok; CI run 123 green' })

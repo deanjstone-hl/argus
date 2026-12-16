@@ -45,7 +45,7 @@ describe('POST /wake/check: free_slot backs off after an answered wake', () => {
   it('the first poll wakes; once the model has answered it, the same poll stays quiet and recorded, every 10 min', async () => {
     const { wake, afk, tick, clock } = await parkedHomelab()
     expect((await wake(check())).body).toEqual({ wake: true, reason: 'free_slot', recorded: false })
-    await afk.ok('status_tick', tick()) // the tick answers it and starts no slot
+    await afk.ok('status_tick', tick())
 
     for (let poll = 0; poll < 6; poll += 1) {
       clock.advance(10 * MINUTE)

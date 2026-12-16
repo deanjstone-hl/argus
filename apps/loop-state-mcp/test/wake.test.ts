@@ -84,7 +84,7 @@ describe('POST /wake/check: the primary holds the lease', () => {
   it('afk: a free slot with takeable work wakes; a free slot with nothing takeable, or takeable work with no free slot, does not', async () => {
     const { wake, afk, clock } = await ticked()
     expect((await wake(check('afk', AFK_THREAD, { takeable: 3 }))).body).toEqual({ wake: true, reason: 'free_slot', recorded: false })
-    await afk.ok('tick_gate', modelTick(AFK_THREAD)) // answer the wake
+    await afk.ok('tick_gate', modelTick(AFK_THREAD))
 
     clock.advance(30 * MINUTE)
     expect((await wake(check('afk', AFK_THREAD, { takeable: 0 }))).body).toMatchObject({ wake: false, recorded: true })
@@ -194,7 +194,7 @@ describe('POST /wake/check: a standby on homelab', () => {
     const before = await aquila.ok('status_read')
     expect((await wake(check('afk', AFK_STANDBY, { host: 'homelab' }))).body).toEqual({ wake: false, reason: 'primary_alive', recorded: false })
 
-    clock.advance(40 * MINUTE) // late
+    clock.advance(40 * MINUTE)
     expect((await wake(check('afk', AFK_STANDBY, { host: 'homelab' }))).body).toEqual({ wake: false, reason: 'primary_alive', recorded: false })
     expect((await wake(check('direction', AQUILA_STANDBY, { host: 'homelab' }))).body).toMatchObject({ wake: false })
 
@@ -371,7 +371,7 @@ describe('POST /wake/check: taking a lease answers a wake', () => {
     const { wake, afk, aquila, clock } = await ticked()
     await afk.ok('slot_start', { issue: 'deanjstone/argus#9', thread_id: 'homelab-worker', host: 'homelab' })
     await afk.ok('status_tick', modelTick(AFK_THREAD, { slot_cap: 1, window_used_percent: 20, errors: ['drain-left: deanjstone/argus#9 homelab not reachable'] }))
-    expect((await wake(check('afk', AFK_STANDBY, { host: 'homelab' }))).body.reason).toBe('drain') // never answered
+    expect((await wake(check('afk', AFK_STANDBY, { host: 'homelab' }))).body.reason).toBe('drain')
 
     clock.advance(70 * MINUTE)
     expect((await wake(check('afk', AFK_STANDBY, { host: 'homelab' }))).body.reason).toBe('failover')

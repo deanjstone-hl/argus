@@ -95,7 +95,6 @@ describe('POST /wake/check: noise events are never the only reason', () => {
     clock.advance(30 * MINUTE)
     await act(aquila)
     expect((await wake(check('direction', AQUILA_THREAD))).body).toEqual({ wake: false, reason: 'quiet', recorded: true })
-    // The events were consumed by the client's quiet tick: the next poll is quiet too.
     clock.advance(30 * MINUTE)
     expect((await wake(check('direction', AQUILA_THREAD))).body).toEqual({ wake: false, reason: 'quiet', recorded: true })
   })

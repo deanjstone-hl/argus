@@ -84,7 +84,6 @@ describe('store-only ticket slots (argus#289)', () => {
     expect(second.isError).toBe(true)
     expect(text(second)).toMatch(/slot cap 1 is reached/)
 
-    // A flagged budget_exempt store-only ticket sits outside the caps, just like a GitHub issue.
     const exempt = await afk.ok('slot_start', { issue: OTHER_TICKET, thread_id: 'w2', host: 'wsl2', budget_exempt: true })
     expect(exempt.slot).toMatchObject({ issue: OTHER_TICKET, budget_exempt: true, state: 'running' })
   })
