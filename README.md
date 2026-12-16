@@ -130,7 +130,7 @@ in any workflow a pull request starts. The only jobs on the owner's hosts (`[sel
 homelab, deploy]` and `[self-hosted, wsl2-deploy]`) are in workflows that only a push to
 `deploy` (or a dispatch, which needs write access) starts. `scripts/public-safe.test.ts` pins
 this. The rules live in `scripts/public-safe-rules.ts`, which any public repository can run on its
-own workflow directory with no dependency beyond Node 22: `node scripts/public-safe-rules.ts
+own workflow directory (every `.yml` and `.yaml` file in it) with no dependency beyond Node 22: `node scripts/public-safe-rules.ts
 [workflows-dir]` prints each violation and exits 1 (exit 2 when the directory is missing or an
 unknown flag is passed). Pass `--no-bws-token` (`node scripts/public-safe-rules.ts --no-bws-token
 [workflows-dir]`) for strict mode in public repositories that have moved to direct deploy: it fails

@@ -151,6 +151,18 @@ describe("the workflow checker itself: each rule fails on a planted breach", () 
     expect(checkWorkflows(dir).join("\n")).toContain("pull_request_target");
   });
 
+  it("checks .yaml workflow files as well as .yml", () => {
+    const dir = planted({ "bad.yaml": `${header}on:\n  pull_request_target:\n${hosted}` });
+    expect(checkWorkflows(dir).join("\n")).toContain("bad.yaml: pull_request_target");
+  });
+
+  it("counts .yaml workflows in the command-line pass line", () => {
+    const dir = planted({ "ok.yaml": `${header}on:\n  push:\n    branches: [main]\n${hosted}` });
+    const result = spawnSync(process.execPath, [rulesScript, dir], { encoding: "utf8" });
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toContain("public-safe: pass (1 workflows)");
+  });
+
   it("rejects a self-hosted job in a workflow a pull request also starts", () => {
     const text = `${header}on:\n  pull_request:\n  push:\n    branches: [deploy]\npermissions:\n  contents: read\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: [self-hosted, homelab, deploy]\n`;
     expect(checkWorkflows(planted({ "bad.yml": text })).join("\n")).toContain("self-hosted job");
