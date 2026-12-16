@@ -34,8 +34,8 @@ function planted(files: Record<string, string>): string {
 }
 
 describe("the public-safe command line", () => {
-  const runChecker = (dir?: string) =>
-    spawnSync(process.execPath, dir === undefined ? [rulesScript] : [rulesScript, dir], { encoding: "utf8" });
+  const runChecker = (...args: string[]) =>
+    spawnSync(process.execPath, [rulesScript, ...args], { encoding: "utf8" });
 
   it("passes a clean workflow directory with exit 0", () => {
     const dir = planted({ "ok.yml": `${header}on:\n  push:\n    branches: [main]\n${hosted}` });
@@ -56,6 +56,44 @@ describe("the public-safe command line", () => {
     const result = runChecker(join(root, "no-such-workflows-dir"));
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("no such directory");
+  });
+
+  it("exits 2 on an unknown option", () => {
+    const result = runChecker("--unknown-flag");
+    expect(result.status).toBe(2);
+    expect(result.stderr).toContain("unknown option");
+  });
+
+  it("refuses BWS_ACCESS_TOKEN under --no-bws-token while passing it without the flag", () => {
+    const pin = "bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3.0.1";
+    const smWorkflow = `${header}on:\n  push:\n    branches: [deploy]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - name: Read\n        uses: ${pin}\n        with:\n          access_token: \${{ secrets.BWS_ACCESS_TOKEN }}\n          secrets: |\n            00000000-0000-4000-8000-000000000001 > X\n`;
+    const dir = planted({ "deploy.yml": smWorkflow });
+
+    const relaxed = runChecker(dir);
+    expect(relaxed.status, relaxed.stdout + relaxed.stderr).toBe(0);
+    expect(relaxed.stdout).toContain("public-safe: pass (1 workflows)");
+
+    for (const args of [
+      ["--no-bws-token", dir],
+      [dir, "--no-bws-token"],
+    ]) {
+      const strict = runChecker(...args);
+      expect(strict.status, strict.stdout + strict.stderr).toBe(1);
+      expect(strict.stdout).toContain("deploy.yml:");
+      expect(strict.stdout).toContain("BWS_ACCESS_TOKEN");
+      expect(strict.stdout).toContain("public-safe: fail (1 findings)");
+    }
+  });
+
+  it("passes clean and allowed self-hosted workflows under --no-bws-token", () => {
+    const selfHostedDeploy = `${header}on:\n  push:\n    branches: [deploy]\n  workflow_dispatch:\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: [self-hosted, homelab, deploy]\n`;
+    const dir = planted({
+      "ci.yml": `${header}on:\n  push:\n    branches: [main]\n${hosted}`,
+      "deploy.yml": selfHostedDeploy,
+    });
+    const result = runChecker("--no-bws-token", dir);
+    expect(result.status, result.stdout + result.stderr).toBe(0);
+    expect(result.stdout).toContain("public-safe: pass (2 workflows)");
   });
 
   it("checks this repository's workflows by default", () => {
@@ -182,6 +220,38 @@ describe("the workflow checker itself: each rule fails on a planted breach", () 
       expect(checkWorkflows(planted({ "bad.yml": other })).join("\n")).toContain("CLOUDFLARE_API_TOKEN");
       const elsewhere = `${header}on:\n  push:\n    branches: [main]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    env:\n      T: \${{ secrets.SKILLS_READ_TOKEN }}\n`;
       expect(checkWorkflows(planted({ "bad.yml": elsewhere })).join("\n")).toContain("SKILLS_READ_TOKEN");
+    });
+
+    it("refuses any BWS_ACCESS_TOKEN mention when forbidBwsToken is set, including a SHA-pinned sm-action", () => {
+      const pinned = planted({ "deploy.yml": smStep(pin) });
+      expect(checkWorkflows(pinned)).toEqual([]);
+      const strictProblems = checkWorkflows(pinned, { forbidBwsToken: true });
+      expect(strictProblems).toHaveLength(1);
+      expect(strictProblems[0]).toContain("deploy.yml:");
+      expect(strictProblems[0]).toContain("BWS_ACCESS_TOKEN");
+
+      const bracketed = `${header}on:\n  push:\n    branches: [deploy]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    env:\n      T: \${{ secrets['BWS_ACCESS_TOKEN'] }}\n`;
+      expect(checkWorkflows(planted({ "bracket.yml": bracketed }), { forbidBwsToken: true }).join("\n")).toContain(
+        "BWS_ACCESS_TOKEN",
+      );
+
+      const envKey = `${header}on:\n  push:\n    branches: [deploy]\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: echo "$BWS_ACCESS_TOKEN"\n`;
+      expect(checkWorkflows(planted({ "run.yml": envKey }), { forbidBwsToken: true }).join("\n")).toContain(
+        "BWS_ACCESS_TOKEN",
+      );
+
+      const commentOnly = `${header}# Never uses BWS_ACCESS_TOKEN\non:\n  push:\n    branches: [main]\n${hosted}`;
+      expect(checkWorkflows(planted({ "ok.yml": commentOnly }), { forbidBwsToken: true })).toEqual([]);
+    });
+
+    it("keeps self-hosted deploy rules unchanged when forbidBwsToken is set", () => {
+      const okDeploy = `${header}on:\n  push:\n    branches: [deploy]\n  workflow_dispatch:\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: [self-hosted, homelab, deploy]\n`;
+      expect(checkWorkflows(planted({ "ok.yml": okDeploy }), { forbidBwsToken: true })).toEqual([]);
+
+      const badDeploy = `${header}on:\n  push:\n    branches: [main]\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: [self-hosted, homelab, deploy]\n`;
+      expect(checkWorkflows(planted({ "bad.yml": badDeploy }), { forbidBwsToken: true }).join("\n")).toContain(
+        "self-hosted job",
+      );
     });
   });
 });
