@@ -11,15 +11,17 @@ export function repoKey(repo: string): string {
   return name === OLD_NAME ? NEW_NAME : name
 }
 
-/** The same for `owner/repo#N`. */
+/** The same for `owner/repo#N` (or a store-only `ticket:<id>`, which has no repo). */
 export function issueKey(issue: string): string {
   const at = issue.lastIndexOf('#')
+  if (at === -1) return issue.toLowerCase()
   return repoKey(issue.slice(0, at)) + issue.slice(at)
 }
 
-/** The config repo's issue under its other name; null for any other repo. */
+/** The config repo's issue under its other name; null for any other repo or store-only ticket. */
 export function otherIssueName(issue: string): string | null {
   const at = issue.lastIndexOf('#')
+  if (at === -1) return null
   const repo = issue.slice(0, at).toLowerCase()
   if (repo === OLD_NAME) return NEW_NAME + issue.slice(at)
   if (repo === NEW_NAME) return OLD_NAME + issue.slice(at)
