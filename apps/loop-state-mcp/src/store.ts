@@ -808,6 +808,8 @@ const CI_REF_PATTERN =
 const PR_URL_PATTERN = /^https:\/\/github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+\/pull\/[1-9]\d*$/
 const REPO_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/
 const ISSUE_PATTERN = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#[1-9]\d*$/
+/** Store-only ticket identifier (argus#289): matches ticket-store's safe id under a `ticket:` prefix. */
+const TICKET_PATTERN = /^ticket:[a-z0-9][a-z0-9-]*$/
 const PROVIDER_PATTERN = /^[a-z0-9][a-z0-9_-]*$/
 const STATUS_CARD_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/
 /** argus#230: chat context size stays in the chat line and is never stored on loop_status. */
@@ -996,7 +998,9 @@ export function paceBonusCap(slotCap: number | null, weekly: Weekly | null, bonu
 export type HostCaps = Partial<Record<Host, number>>
 
 function requireIssue(issue: string): string {
-  if (!ISSUE_PATTERN.test(issue)) throw new Refused(`issue must be owner/repo#number, got "${issue}"`)
+  if (!ISSUE_PATTERN.test(issue) && !TICKET_PATTERN.test(issue)) {
+    throw new Refused(`issue must be owner/repo#number or ticket:<id>, got "${issue}"`)
+  }
   return issue
 }
 
@@ -2333,8 +2337,11 @@ export function openStore(options: StoreOptions) {
    */
   const selectPlaced = db.prepare("SELECT issue, host, budget_exempt, provider FROM slots WHERE state = 'running' OR holds_place = 1")
 
-  /** The repo (owner/repo) an issue name (owner/repo#n) belongs to. */
-  const repoOf = (issue: string) => issue.slice(0, issue.lastIndexOf('#'))
+  /** The repo (owner/repo) an issue name (owner/repo#n) belongs to, or '' for a store-only ticket:<id>. */
+  const repoOf = (issue: string) => {
+    const at = issue.lastIndexOf('#')
+    return at === -1 ? '' : issue.slice(0, at)
+  }
 
   /**
    * How a slot stands against the caps, decided here and nowhere else. Every cap, refusal, count and shown flag reads
@@ -2371,7 +2378,7 @@ export function openStore(options: StoreOptions) {
 
   function standingOf(issue: string, flagged: boolean, exemptions: Exemptions): Standing {
     const repo = repoOf(issue)
-    const exemptRepo = exemptions.repos.some((exempt) => repoKey(exempt) === repoKey(repo))
+    const exemptRepo = repo !== '' && exemptions.repos.some((exempt) => repoKey(exempt) === repoKey(repo))
     const listed = exemptions.issues.includes(issueKey(issue))
     return { repo, exemptRepo, flagged, listed, capped: !(exemptRepo || flagged || listed), budgetExempt: flagged || listed }
   }

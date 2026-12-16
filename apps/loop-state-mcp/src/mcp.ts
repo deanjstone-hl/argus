@@ -19,7 +19,7 @@ const INSTRUCTIONS = `The loop-state db shared by the AFK backlog loop and Aquil
 Your role comes from the token in your MCP config, and you see only the tools your role may call.
 Each orchestrator role (afk, direction) has one lease; only the holding thread's ticks count. A homelab standby takes a lease only while its WSL2 holder is stalled (lease_failover), and the primary takes it back (lease_reclaim).
 A slot is one issue a worker thread is on: running, parked (waiting on the owner's needs:owner answer), ready (un-parked, waiting for a free slot), awaiting_ci (its PR's checks are running; it counts toward no cap), or merged (a handed-over PR has merged; it counts toward no cap and waits only to be closed).
-Results are JSON. Times are ISO 8601 UTC. An issue is named owner/repo#number.`
+Results are JSON. Times are ISO 8601 UTC. An issue is named owner/repo#number, or ticket:<id> for a store-only ticket.`
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
 const failure = (value: string) => ({ content: [{ type: 'text' as const, text: value }], isError: true })
@@ -36,7 +36,9 @@ function guarded<A>(handler: (args: A) => unknown) {
   }
 }
 
-const issue = z.string().describe('The issue, as owner/repo#number (e.g. deanjstone/argus#701).')
+const issue = z
+  .string()
+  .describe('The issue, as owner/repo#number (e.g. deanjstone/argus#701) or ticket:<id> for a store-only ticket (e.g. ticket:fix-login-redirect-0c8e55).')
 const threadId = z.string().describe('A T3 thread id.')
 const hostField = z.enum(HOSTS)
 
