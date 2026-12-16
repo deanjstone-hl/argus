@@ -25,7 +25,6 @@ Anything inferred is marked `[speculation]` in the diagram or its source line.
 | [`agent.html`](agent.html) | Process (agent-cli, agent-engine) | `agent` | `cmd` `health` `chat` `plan` `session` `dag` `route` `reply` |
 | [`loop-state.html`](loop-state.html) | Request (loop-state-mcp) | `lstate` | `caller` `hub` `publish` `auth` `mcp` `routes` `store` `result` |
 | [`loop-state-slots.html`](loop-state-slots.html) | State machine (loop-state-mcp) | `slots` | `running` `awaiting` `parked` `resumed` `ready` `gone` |
-| [`t3-peer.html`](t3-peer.html) | Request (t3-peer-mcp) | `peer` | `call` `mint` `tunnel` `read` `write` `peer` `reuse` |
 | [`watchtower.html`](watchtower.html) | Data flow (watchtower, collector, usage shim) | `wt` | `sources` `shim` `collector` `post` `d1` `prune` `get` `dash` |
 | [`build-deploy.html`](build-deploy.html) | Pipeline (CI, Release, deploy targets) | `build` | `push` `ci` `approve` `release` `cloudflare` `homelab` `wsl2` `ecosystem` |
 

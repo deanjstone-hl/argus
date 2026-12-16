@@ -1,7 +1,7 @@
 # Argus
 
 The platform monorepo for the Argus ecosystem: the `agent` CLI and agent-engine, watchtower, the
-loop-state and T3-peer MCP servers, the shared libraries and the ecosystem manifest. Product
+loop-state MCP server, the shared libraries and the ecosystem manifest. Product
 families are splitting out of it into `deanjstone-hl` (map: [argus-config/1134](https://github.com/deanjstone/argus-config/issues/1134));
 `AGENTS.md` lists each split and where it went. Machine configuration
 lives in [`argus-config`](https://github.com/deanjstone/argus-config) and

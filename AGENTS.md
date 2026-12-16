@@ -19,7 +19,7 @@ package went. The wiki and x-mcp trees were removed by
 adding work here.
 
 What this repo holds today: the `agent` CLI and agent-engine, watchtower (dashboard, collector,
-usage shim) until it folds into the ops hub, the loop-state and T3-peer MCP servers, the shared
+usage shim) until it folds into the ops hub, the loop-state MCP server, the shared
 libraries, and the ecosystem manifest (`ecosystem/`). Machine configuration stays in
 `argus-config` and `sys-admin`.
 
@@ -44,7 +44,6 @@ For machine setup and sysadmin scripts, see `~/repos/sys-admin/`.
 | vault-agent | `apps/vault-agent/` | **Retired and removed from argus by [#1125](https://github.com/deanjstone/argus/issues/1125)** (decision on [context/427](https://github.com/deanjstone/context/issues/427)); its history remains reachable in this repo's commit graph. Was an Obsidian plugin, a vendored snapshot of `pssah4/vault-operator` |
 | vault-agent-relay | `apps/vault-agent-relay/` | **Retired and removed from argus by [#1125](https://github.com/deanjstone/argus/issues/1125).** Was the Cloudflare Worker + Durable Object relay (`argus-vault-agent-relay`, `vault.myargus.cc`); the live Worker, domain and secret are retired separately |
 | x-mcp | `apps/x-mcp/` | **Moved to [`deanjstone/x-mcp`](https://github.com/deanjstone/x-mcp) ([#1069](https://github.com/deanjstone/argus/issues/1069)); removed from argus by [#1095](https://github.com/deanjstone/argus/issues/1095).** Read-only X/Twitter MCP server, runs on the homelab only (WSL2 and Windows reach it over `ssh homelab`) — reads the agent account's bookmarks for the CONTEXT ingest pipeline |
-| t3-peer-mcp | `apps/t3-peer-mcp/` | MCP server letting one T3 Code environment see, message and control threads on the other's T3 server (WSL2 ↔ homelab), over an SSH tunnel with a short-lived session minted on the peer; stdio, deployed per machine by its `deploy.sh`, registered by argus-config's `register_t3_peer_mcp`; flat. No `.releaserc.json` or `release.yml` entry yet |
 | email | `apps/email/` | **Moved to [`deanjstone/email`](https://github.com/deanjstone/email) ([#1073](https://github.com/deanjstone/argus/issues/1073)); removed from argus by [#1173](https://github.com/deanjstone/argus/issues/1173).** Argus shared inbox on one Cloudflare Worker — web UI, threading, compose/reply, search, Web Push and an MCP server at `/mcp` with OAuth plus `aest_` service tokens for headless agents (Worker `argus-email`, live at `mail.myargus.cc` behind Cloudflare Access); vendored snapshot of `wong2/cf-mailroom`, self-contained nested pnpm workspace. Replaces `email-worker` and `email-mcp` ([#518](https://github.com/deanjstone/argus/issues/518)) |
 | bearer-auth | `packages/bearer-auth/` | Fail-closed, constant-time inbound bearer check (`checkBearer`, `timingSafeEqual`) used by `watchtower`'s `POST /checks`, and `watchtower-usage-shim`; plain JS plus a hand-written `.d.ts` because the shim runs compiled Node; flat |
 | watchtower-contract | `packages/watchtower-contract/` | Watchtower check contract — `HealthStatus`, the `POST /checks` payload and its `parseCheckInput` validation, the `GET /checks` row and the specially-rendered detail shapes, shared by `watchtower` (UI and Worker) and `watchtower-collector`; source-only (no build step), flat |
