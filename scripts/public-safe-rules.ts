@@ -39,6 +39,9 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 // issues the token. Delete this exception when ecosystem-skills.yml reads it through sm-action.
 const skillsReadTokenException = { workflow: "ecosystem-skills.yml", secret: "SKILLS_READ_TOKEN" };
 
+// GitHub runs a workflow file under either extension, so both are checked.
+const isWorkflowFile = (name: string): boolean => /\.ya?ml$/.test(name);
+
 const smActionPin = /uses:\s*bitwarden\/sm-action@[0-9a-f]{40}(?:\s+#.*)?$/;
 
 const allowedSelfHosted = ["[self-hosted, homelab, deploy]", "[self-hosted, wsl2-deploy]"];
@@ -140,7 +143,7 @@ function pullRequestPermissionsOk(text: string): boolean {
 // directory passes.
 export function checkWorkflows(dir: string, options: CheckWorkflowsOptions = {}): string[] {
   const problems: string[] = [];
-  for (const name of readdirSync(dir).filter((file) => file.endsWith(".yml"))) {
+  for (const name of readdirSync(dir).filter(isWorkflowFile)) {
     const text = readFileSync(join(dir, name), "utf8");
     const body = code(text);
     if (/pull_request_target/.test(body)) problems.push(`${name}: pull_request_target`);
@@ -208,7 +211,7 @@ if (isEntryPoint) {
     console.error(`public-safe: no such directory: ${dir}`);
     process.exit(2);
   }
-  const workflowCount = readdirSync(dir).filter((file) => file.endsWith(".yml")).length;
+  const workflowCount = readdirSync(dir).filter(isWorkflowFile).length;
   const problems = checkWorkflows(dir, { forbidBwsToken });
   if (problems.length === 0) {
     console.log(`public-safe: pass (${workflowCount} workflows)`);
