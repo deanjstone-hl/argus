@@ -29,7 +29,6 @@ argus-config#504 (map), #506, #507, #508, #509, #519, #548. Pilot: myargus
 | push to `deploy` touching `apps/agent-engine/**`, or a dispatch on `deploy` | `agent-engine-deploy.yml` | on the WSL2 deploy runner: `apps/agent-engine/deploy.sh` from `~/repos/argus` at `deploy` (build, sync to `~/.argus/agent-engine`, restart `agent-engine.service`), then `/health` and the unit's start time read back |
 | push to `deploy` touching `apps/agent-cli/**`, or a dispatch on `deploy` | `agent-cli-deploy.yml` | on the WSL2 deploy runner: `apps/agent-cli/deploy.sh` (build, sync to `~/.argus/agent-cli`, shim), then the installed `dist/index.js` compared with the build |
 | push to `deploy` touching `apps/watchtower-usage-shim/**`, `packages/bearer-auth/**` or `packages/watchtower-contract/**`, or a dispatch on `deploy` | `watchtower-usage-shim-deploy.yml` | on the WSL2 deploy runner: `deploy.sh` (`.env` from BWS, build, restart `watchtower-usage-shim.service`), then the unit's start time read back |
-| push to `deploy` touching `apps/t3-peer-mcp/**`, or a dispatch on `deploy` | `t3-peer-mcp-wsl2-deploy.yml` | on the WSL2 deploy runner: `deploy.sh` installs the WSL2 half (`t3-peer-mcp-deploy.yml` installs the homelab half) |
 
 ### Runners
 
@@ -165,7 +164,7 @@ apps/agent-engine/deploy.sh homelab
 
 | Path | Guard |
 |---|---|
-| `apps/*/deploy.sh` (agent-cli, agent-engine, loop-state-mcp, t3-peer-mcp, watchtower-collector, watchtower-usage-shim) | calls the checkout guard first |
+| `apps/*/deploy.sh` (agent-cli, agent-engine, loop-state-mcp, watchtower-collector, watchtower-usage-shim) | calls the checkout guard first |
 | `pnpm run worker:deploy` in watchtower | `bash ../../scripts/require-deploy-checkout.sh && …` |
 
 The memory MCP server, with its Worker, stdio release and `argus-context-fetch-install` timer, moved to
