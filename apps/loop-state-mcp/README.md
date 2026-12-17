@@ -167,6 +167,10 @@ kept; nothing edits or deletes one.
 means no cap. Only the record accepts it (no `host_gates` or override form). `tick-prep` in
 argus-config reads it ([argus-config#1398](https://github.com/deanjstone-hl/argus-config/issues/1398)).
 
+`priority` is an optional record key: the owner's priority class, `{maps: owner/repo#N[], labels: string[], paused: boolean}`
+(config#2461). Every field is optional, but `paused: true` needs at least one map or label to pick from. Only the
+record accepts it (no `host_gates` or override form). The reader is `hooks/backlog-labels.py` in argus-config.
+
 `worker_model_default` is an optional record key: `{model: "haiku" | "sonnet", until: <ISO date-time>}`
 setting the default worker model while `until` is ahead. Only the record accepts it (no `host_gates`
 or override form). `launch-slot.sh` in argus-config reads it ([argus-config#1835](https://github.com/deanjstone-hl/argus-config/issues/1835)).

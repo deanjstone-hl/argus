@@ -79,6 +79,27 @@ const standingOrders: Check = (value, key) =>
 const ownerQuietHoursCheck: Check = (value, key) =>
   unless(isQuietWindow(value), `${key} must be HH:MM-HH:MM (Sydney time, start and end differ), e.g. ${DEFAULT_OWNER_QUIET_HOURS}`)
 
+/** config#2461: the owner's priority class. Mirrors `parse_priority` in argus-config's `hooks/backlog-labels.py`. */
+const PRIORITY_FIELDS = ['maps', 'labels', 'paused']
+
+const priorityCheck: Check = (value, key) => {
+  if (!isMapping(value)) return [`${key} must be a mapping of maps, labels and paused`]
+  const extra = Object.keys(value).filter((field) => !PRIORITY_FIELDS.includes(field))
+  if (extra.length > 0) return [`${key} has unknown field: ${extra.sort().join(', ')}`]
+  const maps = 'maps' in value ? value['maps'] : []
+  const labels = 'labels' in value ? value['labels'] : []
+  const paused = 'paused' in value ? value['paused'] : false
+  const mapsOk = Array.isArray(maps) && maps.every((ref) => typeof ref === 'string' && ISSUE_REF.test(ref))
+  const labelsOk = Array.isArray(labels) && labels.every(isText)
+  const shape = [
+    ...unless(mapsOk, `${key}.maps must be a list of owner/repo#N`),
+    ...unless(labelsOk, `${key}.labels must be a list of label names`),
+    ...unless(typeof paused === 'boolean', `${key}.paused must be true or false`),
+  ]
+  if (shape.length > 0) return shape
+  return unless(paused === false || (Array.isArray(maps) && maps.length > 0) || (Array.isArray(labels) && labels.length > 0), `${key}.paused needs at least one map or label, or it would leave nothing to pick`)
+}
+
 const positiveInteger: Check = (value, key) => unless(isPositiveInteger(value), `${key} must be a positive integer`)
 const positiveNumber: Check = (value, key) => unless(isPositiveNumber(value), `${key} must be a positive number`)
 const percentage: Check = (value, key) => unless(isPositiveNumber(value) && value <= 100, `${key} must be a percentage above 0 and at most 100`)
@@ -241,6 +262,7 @@ const KEY_RULES = {
   budget_lift_scope: { override: budgetLiftScopeCheck },
   standing_orders: { record: standingOrders },
   owner_quiet_hours: { record: ownerQuietHoursCheck },
+  priority: { record: priorityCheck },
 } satisfies Record<string, KeyRule>
 
 export type DirectiveKey = keyof typeof KEY_RULES
