@@ -99,5 +99,8 @@
   ],
   "owner_quiet_hours": [
     "record"
+  ],
+  "priority": [
+    "record"
   ]
 }

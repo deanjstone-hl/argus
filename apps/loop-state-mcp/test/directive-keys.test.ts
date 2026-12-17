@@ -38,6 +38,7 @@ const SAMPLES: Record<DirectiveKey, Partial<Record<KeyPlace, unknown>>> = {
   budget_lift_scope: { override: { maps: [], issues: ['o/r#1'] } },
   standing_orders: { record: [{ order: 'x', owner_quote: 'y', at: '2026-11-21T17:22:00+11:00' }] },
   owner_quiet_hours: { record: '22:00-07:00' },
+  priority: { record: { maps: ['o/r#1'], labels: ['wave:w1'], paused: true } },
 }
 
 function placed(key: string, place: KeyPlace, value: unknown): Record<string, unknown> {
