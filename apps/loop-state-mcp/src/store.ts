@@ -271,10 +271,12 @@ export interface ProviderReadingInput {
   recorded_at?: string
   out_until?: string | null
   reserve_percent?: number
+  /** argus#248: the provider's usage window length in days (default 7). Its headroom is taken over this window. */
+  window_days?: number
 }
 
-/** argus#229: why a provider is currently out of routing. */
-export type ProviderDropReason = 'pace' | 'low_remaining' | 'retry_after' | 'window' | 'full_stop'
+/** argus#229: why a provider is currently out of routing. `headroom`: over the +10 line (argus#248). */
+export type ProviderDropReason = 'pace' | 'low_remaining' | 'retry_after' | 'window' | 'full_stop' | 'headroom'
 
 /** argus#229: a provider's stored reading and live routing state as status_read returns it. */
 export interface ProviderStatus {
@@ -287,6 +289,10 @@ export interface ProviderStatus {
   age_seconds: number
   out_until: string | null
   pace: number | null
+  /** argus#248: used% since reset minus elapsed% of the provider's window, in points; null without a reading. */
+  headroom: number | null
+  /** argus#248: the window length the headroom is taken over, in days. */
+  window_days: number
   rung: BudgetRung
   in_routing: boolean
   out_reason: ProviderDropReason | null
@@ -800,6 +806,11 @@ export const MIGRATIONS = [
   );
   CREATE INDEX relay_queue_pending ON relay_queue (drained_at, id);
   `,
+  // argus#248: a provider's window length (its headroom runs over it) and the headroom rung its last tick set (hysteresis).
+  `
+  ALTER TABLE provider_readings ADD COLUMN window_days REAL;
+  ALTER TABLE provider_readings ADD COLUMN headroom_rung TEXT;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -821,6 +832,13 @@ const STATUS_CARD_KEY_PATTERN = /^[a-z0-9][a-z0-9_.-]*$/
 /** argus#230: chat context size stays in the chat line and is never stored on loop_status. */
 const CONTEXT_KEY_PATTERN = /(?:^|_)context(?:$|_)/i
 const CLAUDE_PROVIDER = 'claude'
+/**
+ * argus#248 (owner, 17 Dec 2026 21:06 AEDT): these providers take the headroom ladder of argus#247 over their own
+ * window instead of the pace ladder. A provider over its line stops only its own starts (see `evaluateProviders`).
+ */
+const HEADROOM_PROVIDERS: ReadonlySet<string> = new Set(['antigravity', 'claude-api'])
+const DEFAULT_WINDOW_DAYS = 7
+const MAX_WINDOW_DAYS = 366
 /** argus#229 (Decision 11): a non-Claude provider leaves routing at pace above 1.25 or under 10% left (Claude follows the headroom ladder, argus#247). */
 const PROVIDER_DROP_OUT_PACE = 1.25
 const PROVIDER_MIN_LEFT_PERCENT = 10
@@ -917,19 +935,19 @@ interface Pressure {
   budgetRung?: BudgetRung | null
 }
 
-export function weeklyPace(used: number, resetsAt: number, at: number): number | null {
-  const elapsedMs = Math.min(WEEK_MS, at - (resetsAt - WEEK_MS))
+export function weeklyPace(used: number, resetsAt: number, at: number, windowMs: number = WEEK_MS): number | null {
+  const elapsedMs = Math.min(windowMs, at - (resetsAt - windowMs))
   if (elapsedMs < FIRST_HOUR_MS) return null
-  return used / ((elapsedMs / WEEK_MS) * 100)
+  return used / ((elapsedMs / windowMs) * 100)
 }
 
 /**
  * argus#247: the week's headroom in percentage points: used% since reset minus elapsed% of the week,
  * with the elapsed hours clamped to [0, the week]. It applies from hour 0.
  */
-export function weeklyHeadroom(used: number, resetsAt: number, at: number): number {
-  const elapsedMs = Math.min(WEEK_MS, Math.max(0, at - (resetsAt - WEEK_MS)))
-  return used - (elapsedMs / WEEK_MS) * 100
+export function weeklyHeadroom(used: number, resetsAt: number, at: number, windowMs: number = WEEK_MS): number {
+  const elapsedMs = Math.min(windowMs, Math.max(0, at - (resetsAt - windowMs)))
+  return used - (elapsedMs / windowMs) * 100
 }
 
 /** The week's projected end use: used + burn per day × days left. Null with no burn or no days left. Information only since argus#247. */
@@ -1214,6 +1232,7 @@ export function openStore(options: StoreOptions) {
     resetsAt?: number
     windowUsed?: number
     windowResetsAt?: number
+    windowDays?: number
     recordedAt?: number
     outUntil?: number | null
     reservePercent?: number
@@ -1230,6 +1249,10 @@ export function openStore(options: StoreOptions) {
     probedAt: number | null
     outUntil: number | null
     reservePercent: number
+    /** argus#248: the window length the headroom runs over, in days. */
+    windowDays: number
+    /** argus#248: the headroom rung the last tick set, which hysteresis holds from. */
+    headroomRung: BudgetRung
   }
 
   function parseProviderReadings(readings: Record<string, ProviderReadingInput> | undefined): ParsedProviderReading[] {
@@ -1245,7 +1268,11 @@ export function openStore(options: StoreOptions) {
         recorded_at: recorded,
         out_until: outUntil,
         reserve_percent: reserve,
+        window_days: windowDays,
       } = entry
+      if (windowDays !== undefined && (!Number.isFinite(windowDays) || windowDays <= 0 || windowDays > MAX_WINDOW_DAYS)) {
+        throw new Refused(`provider_readings.${provider}.window_days must be above 0 and at most ${MAX_WINDOW_DAYS}`)
+      }
       if ((used === undefined) !== (resets === undefined)) {
         throw new Refused(`provider_readings.${provider}: used_percent and resets_at must be given together`)
       }
@@ -1308,6 +1335,7 @@ export function openStore(options: StoreOptions) {
         ...(recordedAt !== undefined ? { recordedAt } : {}),
         ...(parsedOutUntil !== undefined ? { outUntil: parsedOutUntil } : {}),
         ...(reservePercent !== undefined ? { reservePercent } : {}),
+        ...(windowDays !== undefined ? { windowDays } : {}),
         ...(used === undefined && windowUsed === undefined ? { probed: true } : {}),
       })
     }
@@ -1414,6 +1442,16 @@ export function openStore(options: StoreOptions) {
       reserve_percent = excluded.reserve_percent,
       probe_recorded_at = excluded.probe_recorded_at`)
 
+  /** argus#248: the window length and headroom rung a tick stores; the rung is what the next tick's hysteresis holds from. */
+  const setProviderHeadroom = db.prepare('UPDATE provider_readings SET window_days = ?, headroom_rung = ? WHERE provider = ?')
+
+  /** argus#248: the headroom rung a provider's reading gives at `at`, from the rung its last tick held. */
+  function headroomRungAt(entry: StoredProviderReading, at: number): BudgetRung {
+    if (!HEADROOM_PROVIDERS.has(entry.provider) || entry.used === null || entry.resetsAt === null) return 'normal'
+    const headroom = weeklyHeadroom(entry.used, entry.resetsAt, at, entry.windowDays * DAY_MS)
+    return budgetRungFor(headroom, entry.headroomRung).rung
+  }
+
   function storedProvidersMap(
     overlay: ParsedProviderReading[] = [],
     claudeWeekly?: { used: number; resetsAt: number; reservePercent?: number } | null,
@@ -1431,13 +1469,19 @@ export function openStore(options: StoreOptions) {
         probedAt: row.probe_recorded_at === null || row.probe_recorded_at === undefined ? null : Number(row.probe_recorded_at),
         outUntil: row.out_until === null || row.out_until === undefined ? null : Number(row.out_until),
         reservePercent: row.reserve_percent === null || row.reserve_percent === undefined ? DEFAULT_RESERVE_PERCENT : Number(row.reserve_percent),
+        windowDays: row.window_days === null || row.window_days === undefined ? DEFAULT_WINDOW_DAYS : Number(row.window_days),
+        headroomRung: isBudgetRung(row.headroom_rung) ? row.headroom_rung : 'normal',
       })
     }
     for (const entry of overlay) {
       const existing = map.get(entry.provider)
       const hasUsageReading = entry.used !== undefined || entry.windowUsed !== undefined
       const isProbe = entry.probed === true
+      // argus#248: a new week starts the headroom rung from `normal`; the same week keeps the rung it held.
+      const newWeek = entry.resetsAt !== undefined && existing?.resetsAt !== entry.resetsAt
       map.set(entry.provider, {
+        windowDays: entry.windowDays ?? existing?.windowDays ?? DEFAULT_WINDOW_DAYS,
+        headroomRung: newWeek ? 'normal' : (existing?.headroomRung ?? 'normal'),
         provider: entry.provider,
         used: entry.used !== undefined ? entry.used : (existing?.used ?? null),
         resetsAt: entry.resetsAt !== undefined ? entry.resetsAt : (existing?.resetsAt ?? null),
@@ -1467,6 +1511,8 @@ export function openStore(options: StoreOptions) {
           probedAt: existing?.probedAt ?? null,
           outUntil: existing?.outUntil ?? null,
           reservePercent: claudeWeekly.reservePercent ?? existing?.reservePercent ?? DEFAULT_RESERVE_PERCENT,
+          windowDays: DEFAULT_WINDOW_DAYS,
+          headroomRung: existing?.headroomRung ?? 'normal',
         })
       }
     }
@@ -1553,6 +1599,8 @@ export function openStore(options: StoreOptions) {
         age_seconds,
         out_until: reading.outUntil === null ? null : iso(reading.outUntil),
         pace,
+        headroom: claudeHeadroom,
+        window_days: DEFAULT_WINDOW_DAYS,
         rung: claudeRung,
         in_routing: out_reason === null,
         out_reason,
@@ -1560,8 +1608,39 @@ export function openStore(options: StoreOptions) {
       }
     }
 
+    if (hasReading && !ignored && HEADROOM_PROVIDERS.has(reading.provider)) {
+      // argus#248: the headroom ladder over the provider's own window, held by hysteresis from the last tick's rung.
+      const windowMs = reading.windowDays * DAY_MS
+      const headroom = weeklyHeadroom(reading.used as number, reading.resetsAt as number, at, windowMs)
+      const rung: BudgetRung = lowRemaining ? 'gate_only' : budgetRungFor(headroom, reading.headroomRung).rung
+      const out_reason: ProviderDropReason | null = retryActive
+        ? 'retry_after'
+        : lowRemaining
+          ? 'low_remaining'
+          : rungIndex(rung) >= rungIndex('no_new_slots')
+            ? 'headroom'
+            : null
+      return {
+        provider: reading.provider,
+        used_percent: reading.used,
+        resets_at: iso(reading.resetsAt as number),
+        window_used_percent: reading.windowUsed,
+        window_resets_at: reading.windowResetsAt === null ? null : iso(reading.windowResetsAt),
+        recorded_at: iso(reading.recordedAt),
+        age_seconds,
+        out_until: reading.outUntil === null ? null : iso(reading.outUntil),
+        pace: weeklyPace(reading.used as number, reading.resetsAt as number, at, windowMs),
+        headroom,
+        window_days: reading.windowDays,
+        rung,
+        in_routing: out_reason === null,
+        out_reason,
+        needs_probe: false,
+      }
+    }
+
     if (hasReading && !ignored) {
-      // argus#247: non-Claude providers keep their pace rung and drop-out until argus#248.
+      // argus#247: codex keeps its pace rung and drop-out until it is moved to the headroom ladder.
       const rung: BudgetRung = lowRemaining ? 'gate_only' : providerPaceRung(rungPace)
       const out_reason: ProviderDropReason | null = retryActive ? 'retry_after' : lowRemaining ? 'low_remaining' : paceOver ? 'pace' : null
       return {
@@ -1574,6 +1653,8 @@ export function openStore(options: StoreOptions) {
         age_seconds,
         out_until: reading.outUntil === null ? null : iso(reading.outUntil),
         pace,
+        headroom: null,
+        window_days: reading.windowDays,
         rung,
         in_routing: out_reason === null,
         out_reason,
@@ -1594,6 +1675,8 @@ export function openStore(options: StoreOptions) {
       age_seconds,
       out_until: reading.outUntil === null ? null : iso(reading.outUntil),
       pace: null,
+      headroom: null,
+      window_days: reading.windowDays,
       rung: 'normal',
       in_routing: !retryActive,
       out_reason,
@@ -1625,13 +1708,16 @@ export function openStore(options: StoreOptions) {
         probedAt: null,
         outUntil: null,
         reservePercent: DEFAULT_RESERVE_PERCENT,
+        windowDays: DEFAULT_WINDOW_DAYS,
+        headroomRung: 'normal',
       })
     }
     const statuses: Record<string, ProviderStatus> = {}
     for (const [name, reading] of map) {
       statuses[name] = evaluateProvider(reading, at, windowLevel, claudeWeekly, ignored)
     }
-    const list = Object.values(statuses)
+    // argus#248: a headroom provider over its line stops only its own starts, so it sets no loop-wide rung or drop-out.
+    const list = Object.values(statuses).filter((entry) => !HEADROOM_PROVIDERS.has(entry.provider))
     const hasNonClaude = list.some((entry) => entry.provider !== CLAUDE_PROVIDER)
     const claudeRetryActive = statuses[CLAUDE_PROVIDER]?.out_reason === 'retry_after'
     if (!hasNonClaude && !claudeRetryActive) {
@@ -2061,6 +2147,7 @@ export function openStore(options: StoreOptions) {
           entry.reservePercent,
           entry.probedAt,
         )
+        setProviderHeadroom.run(entry.windowDays, headroomRungAt(entry, now()), entry.provider)
       }
     }
     markTick.run(recordedBy, recordedBy, role)
@@ -2527,12 +2614,18 @@ export function openStore(options: StoreOptions) {
               ? `retry time until ${providerStatus.out_until}`
               : providerStatus.out_reason === 'low_remaining'
                 ? `${Number((100 - (providerStatus.used_percent ?? 100)).toFixed(1))}% left (under ${PROVIDER_MIN_LEFT_PERCENT}%)`
-                : providerStatus.out_reason === 'pace'
+                : providerStatus.out_reason === 'headroom'
+                  ? `headroom ${providerStatus.headroom?.toFixed(1)} points is over +10 (${providerStatus.window_days}-day window)`
+                  : providerStatus.out_reason === 'pace'
                   ? effectiveProvider === CLAUDE_PROVIDER
                     ? `weekly ladder is ${providerStatus.rung}`
                     : `pace ${providerStatus.pace?.toFixed(2)} exceeds ${PROVIDER_DROP_OUT_PACE}`
                   : `5-hour window is ${windowLevel}`
         throw new Refused(`provider ${effectiveProvider} is out of routing: ${why}`)
+      }
+      // argus#248: over +5 on a headroom provider, no Opus start there; its other starts continue.
+      if (providerStatus && HEADROOM_PROVIDERS.has(effectiveProvider) && model !== undefined && /opus/i.test(model) && rungIndex(providerStatus.rung) >= rungIndex('no_opus')) {
+        throw new Refused(`provider ${effectiveProvider} is over its headroom line (+5): no Opus starts on it`)
       }
       // argus#270: a non-Claude start is gated by that provider's own rung, never by the worst provider's.
       if (!claudeStart && providerStatus !== undefined && rungIndex(providerStatus.rung) >= rungIndex('no_new_slots')) {
