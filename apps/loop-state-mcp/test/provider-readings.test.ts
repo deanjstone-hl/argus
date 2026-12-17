@@ -554,7 +554,7 @@ describe('no-provider slot_start defaults to Claude (argus#252)', () => {
       ...base,
       slot_cap: 2,
       window_used_percent: 20,
-      weekly_used_percent: Number((1.43 * 50).toFixed(6)),
+      weekly_used_percent: 64,
       weekly_resets_at: resets,
       reserve_percent: LADDER_RESERVE,
     }
@@ -585,15 +585,13 @@ describe('no-provider slot_start defaults to Claude (argus#252)', () => {
       ...base,
       slot_cap: 2,
       window_used_percent: 20,
-      weekly_used_percent: Number((1.22 * 50).toFixed(6)),
+      weekly_used_percent: 59,
       weekly_resets_at: resets,
       reserve_percent: LADDER_RESERVE,
     }
     await afk.ok('status_tick', hysteresisTick)
     const after = (await afk.ok('status_read')).pressure
     expect(after.providers.claude.rung).toBe('no_new_slots')
-    expect(after.providers.claude.pace).toBeGreaterThan(1.2)
-    expect(after.providers.claude.pace).toBeLessThan(1.25)
   })
 })
 
@@ -611,15 +609,14 @@ describe('a start that names a non-Claude provider is gated by its own rung, not
   const PR = 'https://github.com/deanjstone-hl/argus/pull/270'
 
   /**
-   * A world with Claude's rung held at no_new_slots (pace 1.4 engages it, 1.22 holds it inside the
-   * hysteresis band and is under the 1.25 drop-out, so Claude is in routing again) and Antigravity
-   * in routing at pace 0.4.
+   * A world with Claude's rung held at no_new_slots (headroom +12 engages it, +11 holds it above the
+   * +8 release) and Antigravity in routing at pace 0.4.
    */
   async function heldClaudeRung() {
     const w = await ladderWorld()
     const antigravity = { provider_readings: { antigravity: readingAtPace(w.clock.now(), 0.4) } }
-    await w.afk.ok('status_tick', w.tick(1.4, { slot_cap: 2, ...antigravity }))
-    await w.afk.ok('status_tick', w.tick(1.22, { slot_cap: 2, ...antigravity }))
+    await w.afk.ok('status_tick', w.tick(12, { slot_cap: 2, ...antigravity }))
+    await w.afk.ok('status_tick', w.tick(11, { slot_cap: 2, ...antigravity }))
     return { ...w, antigravity }
   }
 
@@ -660,11 +657,11 @@ describe('a start that names a non-Claude provider is gated by its own rung, not
     const { as, afk, tick, antigravity } = await heldClaudeRung()
     const worker = await as('worker')
     const aquila = await as('direction')
-    await afk.ok('status_tick', tick(0.5, { slot_cap: 2, ...antigravity }))
+    await afk.ok('status_tick', tick(-5, { slot_cap: 2, ...antigravity }))
     expect((await afk.call('slot_start', { issue: A, thread_id: 'w1', provider: 'antigravity' })).isError).toBeFalsy()
     await worker.ok('slot_await_ci', { issue: A, thread_id: 'w1', ref: PR })
-    await afk.ok('status_tick', tick(1.4, { slot_cap: 2, ...antigravity }))
-    await afk.ok('status_tick', tick(1.22, { slot_cap: 2, ...antigravity }))
+    await afk.ok('status_tick', tick(12, { slot_cap: 2, ...antigravity }))
+    await afk.ok('status_tick', tick(11, { slot_cap: 2, ...antigravity }))
     expect((await afk.ok('status_read')).pressure.budget_rung).toBe('no_new_slots')
 
     const result = await aquila.ok('slot_resume_ci', { issue: A, note: 'checks red: test' })

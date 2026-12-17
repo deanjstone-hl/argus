@@ -9,13 +9,13 @@ export const base = { thread_id: AFK_THREAD, directives_version: 'v1', needs_own
 /** Used % at the baseline reading, a day before the reading under test. */
 const BASELINE_USED = 30
 
-/** The reserve the world plans with: low enough that no pace under test spends the allowance. */
+/** The reserve the world plans with: low enough that no headroom under test spends the allowance. */
 export const LADDER_RESERVE = 5
 
 /**
  * A world 3.5 days from the reset (half the week elapsed), with one reading a day old. A later
- * tick sends `pace` × 50 % used, so the weekly pace (used ÷ elapsed share) is exactly `pace` and
- * every edge of the ladder (argus#62) is written as a plain number.
+ * tick sends `50 + headroom` % used, so the weekly headroom (used% − elapsed%) is exactly
+ * `headroom` points and every edge of the headroom ladder (argus#247) is written as a plain number.
  */
 export async function ladderWorld(options: Parameters<typeof world>[0] = {}, baselineUsed = BASELINE_USED) {
   const w = world(options)
@@ -25,16 +25,16 @@ export async function ladderWorld(options: Parameters<typeof world>[0] = {}, bas
   // A tick with no weekly figure leaves the baseline reading as the only weekly history.
   await afk.ok('status_tick', base)
   w.clock.advance(DAY)
-  const tick = (pace: number, extra: Record<string, unknown> = {}) => ({
+  const tick = (headroom: number, extra: Record<string, unknown> = {}) => ({
     ...base,
-    weekly_used_percent: Number((pace * 50).toFixed(6)),
+    weekly_used_percent: Number((50 + headroom).toFixed(6)),
     weekly_resets_at: resets,
     reserve_percent: LADDER_RESERVE,
     ...extra,
   })
-  const paceTo = async (pace: number) => {
-    await afk.ok('status_tick', tick(pace))
+  const headroomTo = async (headroom: number) => {
+    await afk.ok('status_tick', tick(headroom))
     return (await afk.ok('status_read')).pressure
   }
-  return { ...w, afk, tick, paceTo, resets }
+  return { ...w, afk, tick, headroomTo, resets }
 }

@@ -285,28 +285,31 @@ busy day gate the rest of the week). Pass `weekly_used_percent` and `weekly_rese
 given together) and the server adds a second ladder, from how far the week's use runs ahead of
 the time gone:
 
-- `weekly_pace = used ÷ elapsed share of the week` (1.0 is even pace: 100% used exactly at the
-  reset). It is null in the first hour of the week, and it sets no rung until a day of the week
-  has gone: a few early points swing it far past every edge. Only the spent allowance gates
-  before then.
+- `weekly_headroom_points = used% since reset − elapsed% of the week` (argus#247). It applies from
+  hour 0, so there is no first-day special case. It sets the rung.
+- `weekly_pace = used ÷ elapsed share of the week` (1.0 is even pace). It is information only for
+  Claude. Non-Claude providers keep the pace ladder until [argus#248](https://github.com/deanjstone-hl/argus/issues/248),
+  and their pace sets no rung before a day of the week has gone.
 - `allowance_per_day = (100 − used − reserve) ÷ days left`, `reserve` being `reserve_percent`
   from the directives (default 10). Once it is 0 (`100 − reserve` or more used) the rung is
-  `gate_only` whatever the pace.
+  `gate_only` whatever the headroom.
 - `burn_per_day` (the rise over the trailing 24h, from `weekly_readings`; null until a reading
   is at least 24h old, [#1091](https://github.com/deanjstone/argus/issues/1091)) and
   `budget_ratio = burn ÷ allowance` are reported beside the rung as information. They no longer
   set it.
 
-| Condition | Rung | Total cap |
+| Condition (headroom points) | Rung | Total cap |
 |---|---|---|
-| pace ≤ 1.1 | `normal` (the window ladder alone) | the directives cap |
-| pace > 1.1 | `no_opus` (Sonnet or Haiku workers only) | the directives cap |
-| pace > 1.25 | `no_new_slots` | 0: no starts |
-| pace > 1.5, or the allowance spent | `gate_only` | 0: no starts |
+| headroom ≤ +5 | `normal` (the window ladder alone) | the directives cap |
+| headroom > +5 | `no_opus` (Sonnet or Haiku workers only) | the directives cap |
+| headroom > +10 | `no_new_slots` | 0: no starts |
+| headroom > +15, or the allowance spent | `gate_only` | 0: no starts |
 
-A rung engages above its edge and releases only below the edge − 0.05, so a pace hovering at
-an edge does not flip the level each tick (on 25 Oct it hovered at 1.09–1.12). `budget_rung_held`
-is true while hysteresis is holding a rung the pace alone would not give. A new week starts with no rung held. A row written before the pace ladder (no `budget_ladder` mark) gives no hysteresis credit either, so the first tick after a deploy resolves from pace alone (argus#63). The
+A rung engages strictly above its line and releases at 2 points under it, so headroom hovering at a
+line does not flip the level each tick. `budget_rung_held` is true while hysteresis is holding a rung
+the headroom alone would not give. A new week starts with no rung held. A row not written by the
+headroom ladder (`budget_ladder` not 3) gives no hysteresis credit, so the first tick after a deploy
+resolves from headroom alone (argus#63). The
 effective `pressure.level` is the stricter of the budget rung and the window ladder, and a
 change in it is a `pressure` change for the gate. A `normal` rung adds no limit, so an unread
 window stays `unknown`. `tick_gate` and `POST /wake/check` carry the last weekly figure and
@@ -314,20 +317,10 @@ reserve forward when the caller leaves them out, recomputing the ladder against 
 whose week has reset since stops counting. `status_tick` records what it is given and nothing
 else.
 
-**Release by projection** ([argus#101](https://github.com/deanjstone-hl/argus/issues/101), owner, 29 Nov 2026:
-"File a design issue: release by projection"). Pace is cumulative, so a week ahead of even pace holds its rung until
-the time gone catches up, even when the current burn would leave points unused at the reset. A rung at `no_opus` or
-`no_new_slots` therefore also releases, to `normal`, while the week is projected to end under the reserve line:
-
-- `projected_week_end_percent = used + burn_per_day × days left` (null with no burn yet or no days left).
-- It releases when the projection is at most `100 − reserve − 5`, and holds that release until the projection
-  climbs above `100 − reserve − 2`, so a projection hovering at the margin does not flip the level each tick.
-  `budget_rung_released` is true while the pace alone would give `no_opus` or `no_new_slots` and the projection
-  has released it. The 5 and 3 points are `RELEASE_MARGIN` and `RELEASE_HYSTERESIS` in `src/store.ts`.
-- `gate_only` and the spent allowance stay pace-only: a projection never releases them.
-- It only releases, never engages. A busy day cannot gate work, and a quiet one releases only a rung that pace
-  already set, which re-engages once the burn rises and the projection climbs back over the line.
-- A new week starts with nothing released, and a row from before the release columns holds no release.
+**Release by projection is retired** ([argus#101](https://github.com/deanjstone-hl/argus/issues/101), superseded by
+[argus#247](https://github.com/deanjstone/argus/issues/247)). The headroom ladder releases a rung on headroom alone, so
+`budget_rung_released` is always false. `projected_week_end_percent = used + burn_per_day × days left` stays as information
+only (null with no burn yet or no days left).
 
 **Ignoring the weekly ladder** ([argus-config#1573](https://github.com/deanjstone/argus-config/issues/1573)).
 The directives' `overrides` accept `{key: ignore_weekly_budget, value: true, until, reason}`
@@ -363,15 +356,14 @@ rung now), `slot_start` refuses a Claude start whose issue is not in `issues` an
 is admitted by passing `map` (its parent, as the tick reads it from GitHub); loop-state takes that as given. The refusal names the
 scope. With no live scope the lift applies to every issue, as before. With several live entries the scopes are merged (their union).
 
-**The pace-gated third slot** ([argus#64](https://github.com/deanjstone/argus/issues/64), owner 22 Nov 2026: "Max slots to 3 when
+**The headroom-gated third slot** ([argus#64](https://github.com/deanjstone/argus/issues/64), owner 22 Nov 2026: "Max slots to 3 when
 pace is less than x1.00"). The directives accept `pace_slot_bonus: {below_pace, total_cap}`: `below_pace` is a positive
 number, `total_cap` a positive integer at least `max_slots`, and no other field. While it is set, the server counts slots
-against `total_cap` whenever the week's pace is strictly below `below_pace`, and against the total cap the tick sent (the
-directives `max_slots`) otherwise. It only raises a cap: a tick that already sends the bonus cap keeps it. The pace is
-used ÷ the elapsed share of the week, taken against now rather than from the last tick, so a start or a wake check sees
-it fall as the week goes on. It uses the ladder's first-day rule: in the first day of a week no pace is read, so it counts
-as below, as the first hour does; so does a week with no weekly figure (none sent, or `ignore_weekly_budget` is live) and
-a week that has reset since the last tick. The bonus is the first step, and the rest still applies on top: the budget rung
+against `total_cap` whenever the week's headroom is at or below 0 points (argus#247; `below_pace` is still accepted but no longer sets the gate), and against the total cap the tick sent (the
+directives `max_slots`) otherwise. It only raises a cap: a tick that already sends the bonus cap keeps it. The headroom
+is used% since reset minus the elapsed% of the week, taken against now rather than from the last tick, so a start or a
+wake check sees it fall as the week goes on. It applies from hour 0, with no first-day rule. A week with no weekly figure
+(none sent, or `ignore_weekly_budget` is live) counts as at or below 0, and so does a week that has reset since the last tick. The bonus is the first step, and the rest still applies on top: the budget rung
 cuts the cap to 0 from `no_new_slots` up (or to a live `lift_budget_rung` override's `slots`, bounded by the bonus cap),
 and `host_caps` still bound each host. A live `max_slots` override suspends the bonus, since the owner set that cap by
 hand. `slot_start`, `slot_resume_ci` and `POST /wake/check`'s `free_slot` room use the same cap. `status_read` `pressure`
@@ -438,7 +430,7 @@ because `takeable` does not say which issues carry the label and a guess would w
 
 `status_read` `pressure` returns `weekly_used_percent`, `weekly_resets_at`, `burn_per_day`,
 `allowance_per_day`, `budget_ratio`, `budget_rung`, `budget_rung_held`, `budget_rung_released`,
-`projected_week_end_percent`, `reserve_percent`, `effective_slot_cap` and `providers`, with `weekly_pace`, which sets the rung; `slots.hosts` returns `used` and
+`projected_week_end_percent`, `reserve_percent`, `effective_slot_cap` and `providers`, with `weekly_headroom_points`, which sets the rung (`weekly_pace` is information for Claude); `slots.hosts` returns `used` and
 `cap` per host.
 
 **Per-provider readings and routing** ([argus#229](https://github.com/deanjstone-hl/argus/issues/229), Decisions 11 and 13; short-window usage in [argus#230](https://github.com/deanjstone-hl/argus/issues/230)). `status_tick`, `tick_gate` and `POST /wake/check` accept an optional `provider_readings` map keyed by lowercase provider name (`claude`, `codex`, `antigravity`, …), each entry taking `used_percent` + `resets_at` (given together), optional `window_used_percent` + `window_resets_at` (5-hour / short-window usage), optional `recorded_at`, optional `out_until` (ISO UTC retry time, or `null` to clear), and optional `reserve_percent` (default 10). Omitted providers keep their last stored reading until its reset; `status_read` `pressure.providers` shows each provider with `used_percent`, `resets_at`, `window_used_percent`, `window_resets_at`, `age_seconds`, `pace`, `rung`, `in_routing`, `out_reason` and `needs_probe`.
@@ -458,7 +450,7 @@ Schema version 7 added `window_level`, `weekly_used_percent`, `weekly_resets_at`
 existing rows keep their level as the window side. Rolling back the code leaves the added
 columns and table unused, which an older build ignores.
 
-A later migration adds `budget_ladder` to `loop_status`: the ladder that wrote a row's rung (2 is the pace ladder). Rows from before it hold null.
+A later migration adds `budget_ladder` to `loop_status`: the ladder that wrote a row's rung (2 is the pace ladder, 3 the headroom ladder of argus#247). Rows from before it hold null.
 
 A later migration adds `budget_released` and `projected_week_end` to `loop_status` (argus#101). Rolling back the code leaves them unused.
 

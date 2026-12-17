@@ -10,7 +10,7 @@ import { HOUR, ladderWorld } from './ladder-world.js'
 const MINIMAL = { cadence_minutes: 30, max_slots: 4, repo_holds: [], take_next: [], ordering: [] }
 const UNTIL = '2030-01-01T00:00:00+11:00'
 const lift = (value: unknown, until = UNTIL) => ({ key: 'lift_budget_rung', value, until, reason: 'Owner: afternoon sprint' })
-const SPRINT = { slots: 2, models: ['sonnet', 'haiku'], weekly_ceiling_percent: 70 }
+const SPRINT = { slots: 2, models: ['sonnet', 'haiku'], weekly_ceiling_percent: 64 }
 
 type Direction = Awaited<ReturnType<ReturnType<typeof world>['as']>>
 
@@ -27,8 +27,8 @@ const A = 'deanjstone/argus#1'
 const B = 'deanjstone/argus#2'
 const C = 'deanjstone/argus#3'
 
-/** A week at pace 1.3 (65% used, ceiling 70 not reached): the budget rung is no_new_slots. */
-const NO_NEW_SLOTS = 1.3
+/** A week at headroom +12 (62% used, ceiling 64 not reached): the budget rung is no_new_slots. */
+const NO_NEW_SLOTS = 12
 
 describe('the lift_budget_rung override in the validator', () => {
   it('accepts slots, models and a weekly ceiling, time-boxed like the other overrides', async () => {
@@ -113,7 +113,7 @@ describe('starts under no_new_slots while the override is live', () => {
       budget_override_until: '2029-12-31T13:00:00.000Z',
       budget_override_slots: 2,
       budget_override_models: ['sonnet', 'haiku'],
-      budget_override_ceiling_percent: 70,
+      budget_override_ceiling_percent: 64,
       budget_override_active: true,
     })
   })
@@ -143,7 +143,7 @@ describe('starts under no_new_slots while the override is live', () => {
     const w = await ladderWorld()
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [lift({ ...SPRINT, slots: 1 })])
-    await w.afk.ok('status_tick', w.tick(1.15, { slot_cap: 4 }))
+    await w.afk.ok('status_tick', w.tick(7.5, { slot_cap: 4 }))
     expect((await w.afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'no_opus', effective_slot_cap: 1 })
     expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1' })).isError).toBeFalsy()
     expect((await w.afk.call('slot_start', { issue: B, thread_id: 'w2' })).isError).toBe(true)
@@ -153,7 +153,7 @@ describe('starts under no_new_slots while the override is live', () => {
     const w = await ladderWorld()
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [lift({ ...SPRINT, slots: 1 })])
-    await w.afk.ok('status_tick', w.tick(0.5, { slot_cap: 4 }))
+    await w.afk.ok('status_tick', w.tick(-25, { slot_cap: 4 }))
     expect((await w.afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'normal', effective_slot_cap: 4, budget_override_active: false })
   })
 })
@@ -174,7 +174,7 @@ describe('the worker model limit', () => {
 
   it('does not restrict the model when the override is not what lets the start through', async () => {
     const w = await ladderWorld()
-    await w.afk.ok('status_tick', w.tick(0.5, { slot_cap: 4 }))
+    await w.afk.ok('status_tick', w.tick(-25, { slot_cap: 4 }))
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [lift(SPRINT)])
     expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1', model: 'claude-opus-5-5' })).isError).toBeFalsy()
@@ -212,19 +212,19 @@ describe('where the override stops', () => {
     await w.afk.ok('status_tick', w.tick(NO_NEW_SLOTS, { slot_cap: 4 }))
     expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1' })).isError).toBeFalsy()
 
-    await w.afk.ok('status_tick', w.tick(1.44, { slot_cap: 4 }))
+    await w.afk.ok('status_tick', w.tick(14, { slot_cap: 4 }))
     expect((await w.afk.ok('status_read')).pressure).toMatchObject({ budget_rung: 'no_new_slots', effective_slot_cap: 0, budget_override_active: false })
     const refused = await w.afk.call('slot_start', { issue: B, thread_id: 'w2' })
     expect(refused.isError).toBe(true)
     expect(text(refused)).toMatch(/pressure is no_new_slots/)
-    expect(text(refused)).toMatch(/budget override ended: the week used 72% reached its 70% ceiling/)
+    expect(text(refused)).toMatch(/budget override ended: the week used 64% reached its 64% ceiling/)
   })
 
   it('stops at exactly the ceiling', async () => {
     const w = await ladderWorld()
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [lift(SPRINT)])
-    await w.afk.ok('status_tick', w.tick(1.4, { slot_cap: 4 })) // 70% used
+    await w.afk.ok('status_tick', w.tick(14, { slot_cap: 4 })) // 64% used
     expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1' })).isError).toBe(true)
   })
 
@@ -232,7 +232,7 @@ describe('where the override stops', () => {
     const w = await ladderWorld()
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [lift({ ...SPRINT, weekly_ceiling_percent: 95 })])
-    await w.afk.ok('status_tick', w.tick(1.6, { slot_cap: 4 })) // 80% used: pace 1.6 is gate_only
+    await w.afk.ok('status_tick', w.tick(18, { slot_cap: 4 })) // 68% used: headroom +18 is gate_only
     expect((await w.afk.ok('status_read')).pressure).toMatchObject({ level: 'gate_only', effective_slot_cap: 0 })
     const refused = await w.afk.call('slot_start', { issue: A, thread_id: 'w1' })
     expect(refused.isError).toBe(true)

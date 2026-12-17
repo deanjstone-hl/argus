@@ -6,31 +6,81 @@ import { AFK_THREAD, MINUTE, TOKENS, tempDbPath, world } from './helpers.js'
 import { DAY, HOUR, WEEK, base, ladderWorld } from './ladder-world.js'
 
 /**
- * The weekly budget ladder (argus#62, owner 22 Nov 2026; before it argus#871's burn ÷ allowance).
- * pace = weekly % used ÷ % of the week elapsed. Above 1.1 no_opus (the cap stays), above 1.25
- * no_new_slots, above 1.5 (or the allowance spent: 100 - reserve used) gate_only. A rung releases
- * only below its threshold - 0.05. Pace drives no rung in the first day of the week.
- * Burn, allowance and ratio are still reported, as information.
+ * The weekly budget ladder (argus#247, owner 11 Dec 2026; it replaces argus#62's pace ladder).
+ * headroom = weekly % used − % of the week elapsed, in points, from hour 0. Strictly over +5
+ * no_opus (the cap stays), over +10 no_new_slots, over +15 (or the allowance spent: 100 - reserve
+ * used) gate_only. A rung releases 2 points under its line. Burn, allowance and ratio are
+ * reported as information, and so are pace and the projected week end.
  */
-describe('ladder: rung edges on pace', () => {
+describe('ladder: rung edges on headroom', () => {
   it.each([
+    [-25, 'normal'],
+    [-10, 'normal'],
     [0, 'normal'],
-    [0.8, 'normal'],
-    [1.0, 'normal'],
-    [1.1, 'normal'],
-    [1.15, 'no_opus'],
-    [1.25, 'no_opus'],
-    [1.3, 'no_new_slots'],
-    [1.5, 'no_new_slots'],
-    [1.55, 'gate_only'],
-  ])('a weekly pace of %s is %s', async (pace, level) => {
-    const { paceTo } = await ladderWorld()
-    const pressure = await paceTo(pace)
+    [5, 'normal'],
+    [7.5, 'no_opus'],
+    [10, 'no_opus'],
+    [12, 'no_new_slots'],
+    [15, 'no_new_slots'],
+    [18, 'gate_only'],
+  ])('a weekly headroom of %s is %s', async (headroom, level) => {
+    const { headroomTo } = await ladderWorld()
+    const pressure = await headroomTo(headroom)
     expect(pressure.level).toBe(level)
-    expect(pressure.weekly_pace).toBeCloseTo(pace, 10)
+    expect(pressure.weekly_headroom_points).toBeCloseTo(headroom, 10)
+    expect(pressure.weekly_pace).toBeCloseTo(1 + headroom / 50, 10)
   })
 
-  it('reads pace, not the burn: a busy day under even pace stays normal (22 Nov 2026)', async () => {
+  it('gates a heavy first day from hour 0: 23% used at 21.6 h of 168 h is no_new_slots', async () => {
+    const w = world()
+    const afk = await w.as('afk')
+    const resets = new Date(w.clock.now() + WEEK - 21.6 * HOUR).toISOString()
+    await afk.ok('status_tick', { ...base, weekly_used_percent: 23, weekly_resets_at: resets })
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.weekly_headroom_points).toBeCloseTo(10.142857, 5)
+    expect(pressure).toMatchObject({ level: 'no_new_slots', budget_rung: 'no_new_slots' })
+  })
+
+  it('reads 16% used at 13 h of 168 h as headroom +8.3 and no_opus', async () => {
+    const w = world()
+    const afk = await w.as('afk')
+    const resets = new Date(w.clock.now() + WEEK - 13 * HOUR).toISOString()
+    await afk.ok('status_tick', { ...base, weekly_used_percent: 16, weekly_resets_at: resets })
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.weekly_headroom_points).toBeCloseTo(8.2619, 3)
+    expect(pressure).toMatchObject({ level: 'no_opus', budget_rung: 'no_opus' })
+  })
+
+  it('stays normal at 15% used with 13% of the week elapsed (headroom +2)', async () => {
+    const w = world()
+    const afk = await w.as('afk')
+    const resets = new Date(w.clock.now() + WEEK * (1 - 0.13)).toISOString()
+    await afk.ok('status_tick', { ...base, weekly_used_percent: 15, weekly_resets_at: resets })
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.weekly_headroom_points).toBeCloseTo(2, 6)
+    expect(pressure).toMatchObject({ level: 'normal', budget_rung: 'normal' })
+  })
+
+  it('stays normal at 3% used two hours into the week (headroom +1.81)', async () => {
+    const w = world()
+    const afk = await w.as('afk')
+    const resets = new Date(w.clock.now() + WEEK - 2 * HOUR).toISOString()
+    await afk.ok('status_tick', { ...base, weekly_used_percent: 3, weekly_resets_at: resets })
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.weekly_headroom_points).toBeCloseTo(1.8095, 3)
+    expect(pressure).toMatchObject({ level: 'normal', budget_rung: 'normal' })
+  })
+
+  it('applies from hour 0: 6% used at the reset is headroom +6 and no_opus', async () => {
+    const w = world()
+    const afk = await w.as('afk')
+    const resets = new Date(w.clock.now() + WEEK).toISOString()
+    await afk.ok('status_tick', { ...base, weekly_used_percent: 6, weekly_resets_at: resets })
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure).toMatchObject({ level: 'no_opus', budget_rung: 'no_opus' })
+  })
+
+  it('reads headroom, not the burn: a busy day under even pace stays normal', async () => {
     const w = world()
     const afk = await w.as('afk')
     const resets = new Date(w.clock.now() + DAY + 0.584 * WEEK).toISOString()
@@ -40,6 +90,7 @@ describe('ladder: rung edges on pace', () => {
     const { pressure } = await afk.ok('status_read')
     expect(pressure.budget_ratio).toBeGreaterThan(1.5)
     expect(pressure.weekly_pace).toBeCloseTo(1.08, 2)
+    expect(pressure.weekly_headroom_points).toBeCloseTo(3.4, 1)
     expect(pressure).toMatchObject({ level: 'normal', budget_rung: 'normal' })
   })
 
@@ -80,7 +131,7 @@ describe('ladder: rung edges on pace', () => {
   it('refuses a reserve outside 0 to 100', async () => {
     const { afk, tick } = await ladderWorld()
     for (const reserve of [-1, 100, 101]) {
-      const result = await afk.call('status_tick', tick(0.5, { reserve_percent: reserve }))
+      const result = await afk.call('status_tick', tick(0, { reserve_percent: reserve }))
       expect(result.isError).toBe(true)
       expect(result.content[0]?.text).toMatch(/reserve_percent/)
     }
@@ -91,21 +142,21 @@ describe('ladder: the burn, reported beside the rung', () => {
   it('uses the rise over the trailing 24h, normalised by the span of the readings', async () => {
     const w = await ladderWorld()
     w.clock.advance(12 * HOUR)
-    const pressure = await w.paceTo(0.9)
+    const pressure = await w.headroomTo(-5)
     expect(pressure.burn_per_day).toBeCloseTo(10, 10)
   })
 
   it('takes the latest reading at least 24h old as the baseline, not the oldest', async () => {
     const w = await ladderWorld()
-    await w.afk.ok('status_tick', w.tick(0.68))
+    await w.afk.ok('status_tick', w.tick(-16))
     w.clock.advance(DAY)
-    const pressure = await w.paceTo(0.8)
+    const pressure = await w.headroomTo(-10)
     expect(pressure.burn_per_day).toBeCloseTo(6, 10)
   })
 
   it('never reports a negative burn', async () => {
-    const { paceTo } = await ladderWorld()
-    expect((await paceTo(0.5)).burn_per_day).toBe(0)
+    const { headroomTo } = await ladderWorld()
+    expect((await headroomTo(-25)).burn_per_day).toBe(0)
   })
 
   it('has no burn while under 24h of readings', async () => {
@@ -147,7 +198,7 @@ describe('ladder: the burn, reported beside the rung', () => {
     expect(pressure.level).toBe('normal')
   })
 
-  it('drives no rung from pace in the first day of the week: a few early points are not a trend', async () => {
+  it('drives the rung from headroom in the first day: 10% used at 12 h is normal, 20% at 24 h is no_opus', async () => {
     const w = world()
     const afk = await w.as('afk')
     const resets = new Date(w.clock.now() + WEEK - 12 * HOUR).toISOString()
@@ -155,7 +206,7 @@ describe('ladder: the burn, reported beside the rung', () => {
     expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'normal', budget_rung: 'normal' })
     w.clock.advance(12 * HOUR)
     await afk.ok('status_tick', { ...base, weekly_used_percent: 20, weekly_resets_at: resets })
-    expect((await afk.ok('status_read')).pressure.level).toBe('no_new_slots')
+    expect((await afk.ok('status_read')).pressure.level).toBe('no_opus')
   })
 
   it('has no ratio in the first hour of the week, but a spent allowance still gates', async () => {
@@ -188,51 +239,51 @@ describe('ladder: the burn, reported beside the rung', () => {
 })
 
 describe('ladder: hysteresis', () => {
-  it('engages a rung only above its threshold, so a pace just under it from calm stays calm', async () => {
-    const { paceTo } = await ladderWorld()
-    expect((await paceTo(1.08)).level).toBe('normal')
-    expect((await paceTo(1.12)).level).toBe('no_opus')
+  it('engages a rung only above its threshold, so headroom just under +5 from calm stays calm', async () => {
+    const { headroomTo } = await ladderWorld()
+    expect((await headroomTo(4)).level).toBe('normal')
+    expect((await headroomTo(7)).level).toBe('no_opus')
   })
 
-  it('does not flap on the 25 Oct sequence: 1.09 to 1.12 around the 1.1 edge holds no_opus', async () => {
-    const { paceTo } = await ladderWorld()
+  it('does not flap around the +5 edge: +4 to +7 holds no_opus', async () => {
+    const { headroomTo } = await ladderWorld()
     const levels = []
-    for (const pace of [1.09, 1.12, 1.09, 1.11, 1.09, 1.12]) levels.push((await paceTo(pace)).level)
+    for (const headroom of [4, 7, 4, 6, 4, 7]) levels.push((await headroomTo(headroom)).level)
     expect(levels).toEqual(['normal', 'no_opus', 'no_opus', 'no_opus', 'no_opus', 'no_opus'])
   })
 
   it.each([
-    ['no_opus', 1.15, 1.07, 'no_opus', 1.04, 'normal'],
-    ['no_new_slots', 1.3, 1.22, 'no_new_slots', 1.19, 'no_opus'],
-    ['gate_only', 1.55, 1.47, 'gate_only', 1.44, 'no_new_slots'],
-  ])('%s holds until the pace is below its threshold - 0.05', async (rung, engage, within, held, below, released) => {
-    const { paceTo } = await ladderWorld()
-    expect((await paceTo(engage)).level).toBe(rung)
-    const heldPressure = await paceTo(within)
+    ['no_opus', 7.5, 4, 'no_opus', 3, 'normal'],
+    ['no_new_slots', 12, 9, 'no_new_slots', 8, 'no_opus'],
+    ['gate_only', 16, 14, 'gate_only', 13, 'no_new_slots'],
+  ])('%s holds until headroom is 2 points under its line', async (rung, engage, within, held, below, released) => {
+    const { headroomTo } = await ladderWorld()
+    expect((await headroomTo(engage)).level).toBe(rung)
+    const heldPressure = await headroomTo(within)
     expect(heldPressure.level).toBe(held)
     expect(heldPressure.budget_rung_held).toBe(true)
-    const releasedPressure = await paceTo(below)
+    const releasedPressure = await headroomTo(below)
     expect(releasedPressure.level).toBe(released)
   })
 
-  it('does not mark a rung held when the pace alone gives it', async () => {
-    const { paceTo } = await ladderWorld()
-    expect((await paceTo(1.15)).budget_rung_held).toBe(false)
+  it('does not mark a rung held when the headroom alone gives it', async () => {
+    const { headroomTo } = await ladderWorld()
+    expect((await headroomTo(7.5)).budget_rung_held).toBe(false)
   })
 
   it('a quiet tick_gate carries the rung forward without a flip', async () => {
-    const { afk, paceTo, tick } = await ladderWorld()
-    await paceTo(1.15)
-    expect(await afk.ok('tick_gate', tick(1.07))).toMatchObject({ changed: false, recorded: true })
+    const { afk, headroomTo, tick } = await ladderWorld()
+    await headroomTo(7.5)
+    expect(await afk.ok('tick_gate', tick(4))).toMatchObject({ changed: false, recorded: true })
     expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'no_opus', budget_rung_held: true })
   })
 
   it('a rung released between ticks does not hold into the next week', async () => {
     const w = await ladderWorld()
-    await w.paceTo(1.15)
+    await w.headroomTo(7.5)
     w.clock.advance(5 * DAY)
     const fresh = new Date(w.clock.now() + WEEK - 1.5 * DAY).toISOString()
-    // Pace 1.07 on the new week: inside the old rung's release band, but that rung belonged to the old week.
+    // Headroom +1.5 on the new week: inside the old rung's release band, but that rung belonged to the old week.
     await w.afk.ok('status_tick', { ...base, weekly_used_percent: 22.93, weekly_resets_at: fresh })
     expect((await w.afk.ok('status_read')).pressure).toMatchObject({ level: 'normal', budget_rung_held: false })
   })
@@ -241,41 +292,45 @@ describe('ladder: hysteresis', () => {
 describe('ladder: the effective level and cap', () => {
   it('is the stricter of the budget rung and the window ladder', async () => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(1.15, { window_used_percent: 90 }))
+    await afk.ok('status_tick', tick(7.5, { window_used_percent: 90 }))
     expect((await afk.ok('status_read')).pressure.level).toBe('no_new_slots')
-    await afk.ok('status_tick', tick(1.55, { window_used_percent: 72 }))
+    await afk.ok('status_tick', tick(18, { window_used_percent: 72 }))
     expect((await afk.ok('status_read')).pressure.level).toBe('gate_only')
-    await afk.ok('status_tick', tick(0.5, { window_used_percent: 72 }))
+    await afk.ok('status_tick', tick(-25, { window_used_percent: 72 }))
     expect((await afk.ok('status_read')).pressure.level).toBe('no_opus')
   })
 
   it.each([
-    [3, 0.8, 3],
-    [3, 1.0, 3],
-    [3, 1.15, 3],
-    [undefined, 1.15, null],
-    [undefined, 0.5, null],
-    [0, 1.15, 0],
-    [3, 1.3, 0],
-    [3, 1.55, 0],
-    [undefined, 1.3, 0],
-  ])('a total cap of %s at pace %s is an effective cap of %s', async (cap, pace, expected) => {
+    [3, -10, 3],
+    [3, 0, 3],
+    [3, 7.5, 3],
+    [undefined, 7.5, null],
+    [undefined, -25, null],
+    [0, 7.5, 0],
+    [3, 12, 0],
+    [3, 18, 0],
+    [undefined, 12, 0],
+  ])('a total cap of %s at headroom %s is an effective cap of %s', async (cap, headroom, expected) => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(pace, cap === undefined ? {} : { total_cap: cap }))
+    await afk.ok('status_tick', tick(headroom, cap === undefined ? {} : { total_cap: cap }))
     expect((await afk.ok('status_read')).pressure.effective_slot_cap).toBe(expected)
   })
 
   it('still reads the legacy weekly fields', async () => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(0.7))
-    expect((await afk.ok('status_read')).pressure).toMatchObject({ weekly_used_percent: 35, weekly_pace: expect.any(Number) })
+    await afk.ok('status_tick', tick(-15))
+    expect((await afk.ok('status_read')).pressure).toMatchObject({
+      weekly_used_percent: 35,
+      weekly_pace: expect.any(Number),
+      weekly_headroom_points: -15,
+    })
   })
 
   it('takes slot_cap as the total cap from a caller that has not moved to total_cap', async () => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(0.5, { slot_cap: 2 }))
+    await afk.ok('status_tick', tick(-25, { slot_cap: 2 }))
     expect((await afk.ok('status_read')).slots.cap).toBe(2)
-    await afk.ok('status_tick', tick(0.5, { slot_cap: 2, total_cap: 3 }))
+    await afk.ok('status_tick', tick(-25, { slot_cap: 2, total_cap: 3 }))
     expect((await afk.ok('status_read')).slots.cap).toBe(3)
   })
 })
@@ -307,7 +362,7 @@ describe('ladder: slot starts', () => {
 
   it('keeps the directives cap at no_opus: the rung limits the model, not the slot count', async () => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(1.15, caps))
+    await afk.ok('status_tick', tick(7.5, caps))
     await afk.ok('slot_start', { issue: issue(1), thread_id: 'w1', host: 'wsl2' })
     await afk.ok('slot_start', { issue: issue(2), thread_id: 'w2', host: 'homelab' })
     await afk.ok('slot_start', { issue: issue(3), thread_id: 'w3', host: 'wsl2' })
@@ -316,7 +371,7 @@ describe('ladder: slot starts', () => {
 
   it('refuses every start from no_new_slots up', async () => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(1.3, caps))
+    await afk.ok('status_tick', tick(12, caps))
     const refused = await afk.call('slot_start', { issue: issue(1), thread_id: 'w1', host: 'wsl2' })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]?.text).toMatch(/pressure is no_new_slots/)
@@ -408,13 +463,13 @@ describe('ladder: the quiet-tick gate and wake', () => {
 
   it('a rung held by hysteresis is not a pressure change', async () => {
     const { afk, tick } = await ladderWorld()
-    await afk.ok('status_tick', tick(1.15))
-    expect(await afk.ok('tick_gate', tick(1.07))).toMatchObject({ changed: false })
-    expect(await afk.ok('tick_gate', tick(1.04))).toMatchObject({ changed: true, reasons: ['pressure'] })
+    await afk.ok('status_tick', tick(7.5))
+    expect(await afk.ok('tick_gate', tick(4))).toMatchObject({ changed: false })
+    expect(await afk.ok('tick_gate', tick(2))).toMatchObject({ changed: true, reasons: ['pressure'] })
   })
 })
 
-describe('ladder: a rung from before the pace ladder gives no hysteresis (argus#63)', () => {
+describe('ladder: a rung from an older ladder gives no hysteresis (argus#63)', () => {
   /** Rewrite the stored row as an older build left it: a rung, held or not, with no ladder version. */
   const asOldLadder = (path: string, rung: string) => {
     const db = new DatabaseSync(path)
@@ -422,32 +477,32 @@ describe('ladder: a rung from before the pace ladder gives no hysteresis (argus#
     db.close()
   }
 
-  it.each(['no_opus', 'no_new_slots', 'gate_only'])('a stored %s from the old ladder does not hold at pace 1.094', async (rung) => {
-    // 22 Nov 2026: the first tick after argus#62 read the old gate_only and held no_opus at 1.094.
+  it.each(['no_opus', 'no_new_slots', 'gate_only'])('a stored %s from the old ladder does not hold at headroom +4', async (rung) => {
+    // The first tick after a ladder change reads the old rung as no hysteresis: +4 alone is normal.
     const path = tempDbPath()
-    const { paceTo } = await ladderWorld({ path })
-    await paceTo(1.0)
+    const { headroomTo } = await ladderWorld({ path })
+    await headroomTo(0)
     asOldLadder(path, rung)
-    const pressure = await paceTo(1.094)
+    const pressure = await headroomTo(4)
     expect(pressure).toMatchObject({ level: 'normal', budget_rung: 'normal', budget_rung_held: false })
   })
 
-  it('a tick_gate after the old row resolves from pace alone too', async () => {
+  it('a tick_gate after the old row resolves from headroom alone too', async () => {
     const path = tempDbPath()
-    const { afk, paceTo, tick } = await ladderWorld({ path })
-    await paceTo(1.0)
+    const { afk, headroomTo, tick } = await ladderWorld({ path })
+    await headroomTo(0)
     asOldLadder(path, 'gate_only')
-    await afk.ok('tick_gate', tick(1.094))
+    await afk.ok('tick_gate', tick(4))
     expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'normal', budget_rung_held: false })
   })
 
   it('a row written by this ladder still holds on the next tick', async () => {
     const path = tempDbPath()
-    const { paceTo } = await ladderWorld({ path })
-    await paceTo(1.0)
+    const { headroomTo } = await ladderWorld({ path })
+    await headroomTo(0)
     asOldLadder(path, 'gate_only')
-    await paceTo(1.094)
-    expect((await paceTo(1.15)).level).toBe('no_opus')
-    expect(await paceTo(1.094)).toMatchObject({ level: 'no_opus', budget_rung_held: true })
+    await headroomTo(4)
+    expect((await headroomTo(7.5)).level).toBe('no_opus')
+    expect(await headroomTo(4)).toMatchObject({ level: 'no_opus', budget_rung_held: true })
   })
 })

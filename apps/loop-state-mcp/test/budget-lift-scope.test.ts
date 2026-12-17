@@ -13,7 +13,7 @@ const scope = (value: unknown, until = UNTIL) => ({ key: 'budget_lift_scope', va
 
 const IN_SCOPE = 'deanjstone/argus#1'
 const OUT_OF_SCOPE = 'deanjstone/argus#2'
-const NO_NEW_SLOTS = 1.3
+const NO_NEW_SLOTS = 12
 const MAP = 'deanjstone/argus#10'
 const CHILD_OF_MAP = 'deanjstone/argus#11'
 
@@ -52,7 +52,7 @@ describe('the budget_lift_scope override in the validator', () => {
 describe('slot_start while a budget lift is live', () => {
   it('refuses an out-of-scope issue and allows an in-scope one', async () => {
     const w = await ladderWorld()
-    await w.afk.ok('status_tick', w.tick(1.6, { slot_cap: 2 }))
+    await w.afk.ok('status_tick', w.tick(18, { slot_cap: 2 }))
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [IGNORE, scope({ maps: [], issues: [IN_SCOPE] })]).then((r) => expect(r.isError).toBeFalsy())
 
@@ -66,7 +66,7 @@ describe('slot_start while a budget lift is live', () => {
 
   it('allows a child of a map in scope, named as the start\'s map', async () => {
     const w = await ladderWorld()
-    await w.afk.ok('status_tick', w.tick(1.6, { slot_cap: 2 }))
+    await w.afk.ok('status_tick', w.tick(18, { slot_cap: 2 }))
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [IGNORE, scope({ maps: [MAP], issues: [] })]).then((r) => expect(r.isError).toBeFalsy())
 
@@ -88,7 +88,7 @@ describe('slot_start while a budget lift is live', () => {
 
   it('an expired scope entry changes nothing', async () => {
     const w = await ladderWorld()
-    await w.afk.ok('status_tick', w.tick(1.6, { slot_cap: 2 }))
+    await w.afk.ok('status_tick', w.tick(18, { slot_cap: 2 }))
     const aquila = await ownerPresent(w)
     const expired = new Date(w.clock.now() - MINUTE).toISOString()
     await setDirectives(aquila, [IGNORE, scope({ maps: [], issues: [IN_SCOPE] }, expired)]).then((r) => expect(r.isError).toBeFalsy())
@@ -98,7 +98,7 @@ describe('slot_start while a budget lift is live', () => {
 
   it('with no live scope the lift applies to every issue, as before', async () => {
     const w = await ladderWorld()
-    await w.afk.ok('status_tick', w.tick(1.6, { slot_cap: 2 }))
+    await w.afk.ok('status_tick', w.tick(18, { slot_cap: 2 }))
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [IGNORE]).then((r) => expect(r.isError).toBeFalsy())
 
@@ -109,7 +109,7 @@ describe('slot_start while a budget lift is live', () => {
     const w = await ladderWorld()
     const aquila = await ownerPresent(w)
     await setDirectives(aquila, [scope({ maps: [], issues: [IN_SCOPE] })])
-    await w.afk.ok('status_tick', w.tick(1.0, { slot_cap: 2 }))
+    await w.afk.ok('status_tick', w.tick(0, { slot_cap: 2 }))
 
     expect((await w.afk.call('slot_start', { issue: OUT_OF_SCOPE, thread_id: 'w2' })).isError).toBeFalsy()
   })
