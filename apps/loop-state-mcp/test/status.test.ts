@@ -7,6 +7,7 @@ const noWeekly = {
   weekly_used_percent: null,
   weekly_resets_at: null,
   weekly_pace: null,
+  weekly_headroom_points: null,
   burn_per_day: null,
   allowance_per_day: null,
   budget_ratio: null,
