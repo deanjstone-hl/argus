@@ -63,6 +63,7 @@ const providerReadingSchema = z
     recorded_at: z.string().optional().describe('When the reading was taken, ISO 8601 UTC. Defaults to now.'),
     out_until: z.string().nullable().optional().describe('Retry time (ISO 8601 UTC): provider is out of routing until this time. Pass null to clear.'),
     reserve_percent: z.number().min(0).lt(100).optional().describe('Optional share of the week held back, 0 up to 100; default 10.'),
+    window_days: z.number().positive().max(366).optional().describe('The provider usage window length in days (argus#248); default 7. Headroom is used% minus elapsed% of this window.'),
   })
   .strict()
 
@@ -123,7 +124,7 @@ const tickInput = {
   provider_readings: z
     .record(z.string(), providerReadingSchema)
     .optional()
-    .describe('Per-provider weekly and short-window readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25, under 10% left, or until out_until; budget rung follows the worst provider still in routing; Claude full stop (gate_only) stops Claude starts, not a start on a non-Claude provider (argus#270).'),
+    .describe('Per-provider weekly and short-window readings keyed by lowercase provider name (e.g. claude, codex, antigravity). Omitted providers keep their last reading until reset. A provider drops out at pace > 1.25 (claude and codex), at headroom over +10 (antigravity and claude-api, argus#248, over their window_days), under 10% left, or until out_until; budget rung follows the worst provider still in routing (not the headroom providers); Claude full stop (gate_only) stops Claude starts, not a start on a non-Claude provider (argus#270).'),
   status_card: statusCardSchema
     .optional()
     .describe('Status card figures written by Ops Manager for the hub (argus#230). Omitted, the last stored card carries forward so the hub can show the last figures during an outage. Chat context size is never stored here.'),

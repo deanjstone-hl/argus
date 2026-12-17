@@ -16,6 +16,7 @@ const providerReadingBody = z
     recorded_at: z.string().optional(),
     out_until: z.string().nullable().optional(),
     reserve_percent: z.number().min(0).lt(100).optional(),
+    window_days: z.number().positive().max(366).optional(),
   })
   .strict()
 
