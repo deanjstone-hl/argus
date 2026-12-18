@@ -252,7 +252,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
           provider: z
             .string()
             .optional()
-            .describe('The provider running the worker (e.g. claude, codex, antigravity). Refused if that provider is out of routing (pace > 1.25, under 10% left, or out_until active) or at its own no_new_slots/gate_only rung, if Claude is at full stop and the start names Claude or no provider, or if a non-Claude provider needs a probe and already runs one probe slot. A non-Claude start is not bounded by the Claude rung or cap (argus#270).'),
+            .describe('The provider running the worker (e.g. claude, codex, antigravity). Refused if that provider is out of routing (a non-Claude provider pace > 1.25, Claude headroom at no_new_slots or above (argus#306), under 10% left, or out_until active) or at its own no_new_slots/gate_only rung, if Claude is at full stop and the start names Claude or no provider, or if a non-Claude provider needs a probe and already runs one probe slot. A non-Claude start is not bounded by the Claude rung or cap (argus#270).'),
           map: issue
             .optional()
             .describe('The map (owner/repo#N) this issue is a child of, as the tick reads it from GitHub. Lets a live budget_lift_scope admit the child by its map; a start with no map is judged by its own issue only.'),
