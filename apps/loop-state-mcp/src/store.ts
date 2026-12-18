@@ -1577,15 +1577,15 @@ export function openStore(options: StoreOptions) {
             : 'normal'
       const fullStop = claudeRung === 'gate_only' || windowLevel === 'gate_only'
       const windowHot = windowLevel === 'no_new_slots'
-      // argus#247: Claude's rung is the headroom ladder; its routing drop-out stays on pace (argus#229).
+      // argus#306: Claude's drop-out follows its headroom ladder (argus#247), out at no_new_slots and above, never on pace.
       const out_reason: ProviderDropReason | null = fullStop
         ? 'full_stop'
         : retryActive
           ? 'retry_after'
           : lowRemaining
             ? 'low_remaining'
-            : paceOver
-              ? 'pace'
+            : rungIndex(claudeRung) >= rungIndex('no_new_slots')
+              ? 'headroom'
               : windowHot
                 ? 'window'
                 : null

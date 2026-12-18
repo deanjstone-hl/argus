@@ -340,6 +340,25 @@ describe('budget rung follows the worst provider still in routing (Decision 11)'
     expect(pressure.effective_slot_cap).toBe(2)
   })
 
+  it('argus#306: Claude stays in routing on pace above 1.25 while its headroom is between +5 and +10 (no_opus)', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    // 1.75 days into the week: used 32.5% is pace 1.3 and headroom 32.5 - 25 = +7.5 points.
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: {
+        claude: { used_percent: 32.5, resets_at: new Date(clock.now() + 5.25 * DAY).toISOString() },
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.claude.pace).toBeGreaterThan(1.25)
+    expect(pressure.providers.claude.headroom).toBeCloseTo(7.5, 5)
+    expect(pressure.providers.claude).toMatchObject({ in_routing: true, out_reason: null, rung: 'no_opus' })
+    expect(pressure.budget_rung).toBe('no_opus')
+  })
+
   it('ignores a dropped-out provider when choosing the rung: hot Claude leaves calm Codex at normal', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
@@ -353,7 +372,7 @@ describe('budget rung follows the worst provider still in routing (Decision 11)'
     })
 
     const { pressure } = await afk.ok('status_read')
-    expect(pressure.providers.claude).toMatchObject({ in_routing: false, out_reason: 'pace' })
+    expect(pressure.providers.claude).toMatchObject({ in_routing: false, out_reason: 'headroom' })
     expect(pressure.providers.codex).toMatchObject({ in_routing: true, rung: 'normal' })
     expect(pressure.budget_rung).toBe('normal')
     expect(pressure.level).toBe('normal')
@@ -565,7 +584,7 @@ describe('no-provider slot_start defaults to Claude (argus#252)', () => {
     expect(pressure.budget_rung).toBe('normal')
     expect(pressure.providers.claude).toMatchObject({
       in_routing: false,
-      out_reason: 'pace',
+      out_reason: 'headroom',
     })
     expect(pressure.providers.claude.pace).toBeGreaterThan(1.25)
     expect(pressure.providers.claude.rung).toBe('no_new_slots')
@@ -625,7 +644,7 @@ describe('a start that names a non-Claude provider is gated by its own rung, not
 
     const { pressure } = await afk.ok('status_read')
     expect(pressure.budget_rung).toBe('no_new_slots')
-    expect(pressure.providers.claude).toMatchObject({ rung: 'no_new_slots', in_routing: true })
+    expect(pressure.providers.claude).toMatchObject({ rung: 'no_new_slots', in_routing: false, out_reason: 'headroom' })
     expect(pressure.providers.antigravity).toMatchObject({ rung: 'normal', in_routing: true })
     expect(pressure.effective_slot_cap).toBe(0)
 
