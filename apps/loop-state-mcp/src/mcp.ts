@@ -103,6 +103,10 @@ const tickInput = {
     .optional()
     .describe('The share of the week held back, from the directives file; default 10. The loop plans as if the week ends at 100 - reserve % used.'),
   errors: z.array(z.string()).optional().describe('Errors this tick hit, one line each.'),
+  notes: z
+    .array(z.string())
+    .optional()
+    .describe('Lines this tick reports that are not errors, one line each: a hold or a wait reason. Read back by status_read beside errors; a tick_gate that omits it carries the last list forward.'),
   window_used_percent: z
     .number()
     .min(0)
