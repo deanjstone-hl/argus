@@ -17,7 +17,7 @@
   },
   "dependencies": {
     "@argus/bearer-auth": "workspace:*",
-    "@hono/node-server": "^1.19.0",
+    "@hono/node-server": "^2.1.11",
     "@modelcontextprotocol/sdk": "^1.30.0",
     "hono": "^4.6.0",
     "zod": "^4.4.3"
@@ -25,7 +25,7 @@
   "devDependencies": {
     "@types/node": "^22.10.2",
     "tsx": "^4.19.2",
-    "typescript": "~5.8.3",
+    "typescript": "~5.9.0",
     "vitest": "^4.1.10"
   }
 }
