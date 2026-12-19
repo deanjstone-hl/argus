@@ -331,6 +331,8 @@ export interface TickInput {
   /** Repos (`owner/repo`) whose slots sit outside the slot caps (argus#1012, #1033). Nothing else is waived. */
   budget_exempt_repos?: string[]
   errors?: string[]
+  /** argus#310: lines the tick reports that are not errors (a hold, a wait reason). Carried forward by a quiet tick. */
+  notes?: string[]
   window_used_percent?: number
   pressure?: PressureLevel
   /** The week's usage and when the week resets (ISO UTC); given together. */
@@ -810,6 +812,10 @@ export const MIGRATIONS = [
   `
   ALTER TABLE provider_readings ADD COLUMN window_days REAL;
   ALTER TABLE provider_readings ADD COLUMN headroom_rung TEXT;
+  `,
+  // argus#310: notes on a tick, beside errors: a hold or a wait reason is not an error.
+  `
+  ALTER TABLE loop_status ADD COLUMN notes TEXT NOT NULL DEFAULT '[]';
   `,
 ]
 
@@ -2057,16 +2063,16 @@ export function openStore(options: StoreOptions) {
 
   const upsertStatus = db.prepare(`
     INSERT INTO loop_status (role, thread_id, last_tick_at, event_cursor, directives_version, needs_owner,
-                             slot_cap, errors, pressure, window_used_percent,
+                             slot_cap, errors, notes, pressure, window_used_percent,
                              window_level, weekly_used_percent, weekly_resets_at, weekly_pace,
                              host_caps, reserve_percent, budget_rung, budget_held, burn_per_day, allowance_per_day, budget_ratio,
                              budget_exempt_repos, budget_ladder, budget_released, projected_week_end,
                              status_card, status_card_recorded_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT (role) DO UPDATE SET
       thread_id = excluded.thread_id, last_tick_at = excluded.last_tick_at, event_cursor = excluded.event_cursor,
       directives_version = excluded.directives_version, needs_owner = excluded.needs_owner,
-      slot_cap = excluded.slot_cap, errors = excluded.errors, pressure = excluded.pressure,
+      slot_cap = excluded.slot_cap, errors = excluded.errors, notes = excluded.notes, pressure = excluded.pressure,
       window_used_percent = excluded.window_used_percent, window_level = excluded.window_level,
       weekly_used_percent = excluded.weekly_used_percent, weekly_resets_at = excluded.weekly_resets_at,
       weekly_pace = excluded.weekly_pace, host_caps = excluded.host_caps, reserve_percent = excluded.reserve_percent,
@@ -2081,6 +2087,7 @@ export function openStore(options: StoreOptions) {
     hostCaps: HostCaps | null
     exemptRepos: string[] | null
     errors: string[]
+    notes: string[]
     pressure: Pressure
     statusCard: StoredStatusCard | null
   }
@@ -2102,6 +2109,7 @@ export function openStore(options: StoreOptions) {
       JSON.stringify(normaliseQueue(input.needs_owner)),
       values.slotCap,
       JSON.stringify(values.errors),
+      JSON.stringify(values.notes),
       values.pressure.level,
       values.pressure.percent,
       values.pressure.windowLevel,
@@ -2368,6 +2376,7 @@ export function openStore(options: StoreOptions) {
       hostCaps: input.host_caps === undefined ? hostCapsOf(previous) : requireHostCaps(input.host_caps),
       exemptRepos: input.budget_exempt_repos === undefined ? exemptReposOf(previous) : requireExemptRepos(input.budget_exempt_repos),
       errors: input.errors ?? (JSON.parse(String(previous.errors)) as string[]),
+      notes: input.notes ?? (JSON.parse(String(previous.notes)) as string[]),
       pressure: pressure ?? pressureOf(previous),
       statusCard: parseStatusCard(input.status_card) ?? carriedStatusCard(previous),
     }
@@ -3232,7 +3241,7 @@ export function openStore(options: StoreOptions) {
         const lease = checkLease(ticking, input.thread_id)
         if (!lease.holds_lease) return { recorded: false, ...lease }
         const statusCard = parsedCard ?? carriedStatusCard(selectStatus.get(ticking) as Row | undefined)
-        writeTick(ticking, input, { slotCap, hostCaps, exemptRepos, errors: input.errors ?? [], pressure, statusCard })
+        writeTick(ticking, input, { slotCap, hostCaps, exemptRepos, errors: input.errors ?? [], notes: input.notes ?? [], pressure, statusCard })
         // A slot freed or parked since the tick read its worker has nothing left to count: skipped, not an error.
         for (const [issue, count] of approvals) setApprovals.run(count, slotName(issue))
         return { recorded: true, ...lease }
@@ -3618,6 +3627,7 @@ export function openStore(options: StoreOptions) {
           directives_version: null,
           needs_owner: [],
           errors: [],
+          notes: [],
           pressure: {
             level: 'unknown',
             window_used_percent: null,
@@ -3668,6 +3678,7 @@ export function openStore(options: StoreOptions) {
         directives_version: String(row.directives_version),
         needs_owner: JSON.parse(String(row.needs_owner)) as string[],
         errors: JSON.parse(String(row.errors)) as string[],
+        notes: JSON.parse(String(row.notes)) as string[],
         pressure: {
           level: resolvedPressure.level,
           window_used_percent: row.window_used_percent === null ? null : Number(row.window_used_percent),
