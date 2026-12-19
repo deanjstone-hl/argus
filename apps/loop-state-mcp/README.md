@@ -261,8 +261,10 @@ with `hooks/directives_effective.py`'s `read_front_matter` in argus-config
 ## Loop status and the quiet-tick gate
 
 `status_tick` is the last call of a full tick. It records the caller's thread id, the
-directives version it read, the `needs:owner` set, the slot cap, errors, and the window
-pressure. `status_read` returns a role's status (default `afk`) with slot counts and
+directives version it read, the `needs:owner` set, the slot cap, errors, notes, and the window
+pressure. `notes` (argus#310) is a list of lines that are not errors, such as a hold or a wait reason: it is
+stored and read back beside `errors` and never counts as one. A quiet `tick_gate` that omits `notes` carries the
+last list forward; a `status_tick` that omits it records none. `status_read` returns a role's status (default `afk`) with slot counts and
 liveness: `missed_ticks = floor((now − last seen − 5 min grace) / 30 min)`, so 0 is `alive`,
 1 `late`, 2 or more `stalled`. *Last seen* is the later of the last tick and the lease holder's
 last work (argus#50): an `owner_turn` or `directives_set` it made, a `child_start` / `child_close`,
