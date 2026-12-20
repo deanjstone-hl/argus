@@ -171,6 +171,10 @@ argus-config reads it ([argus-config#1398](https://github.com/deanjstone-hl/argu
 (config#2461). Every field is optional, but `paused: true` needs at least one map or label to pick from. Only the
 record accepts it (no `host_gates` or override form). The reader is `hooks/backlog-labels.py` in argus-config.
 
+`budget_exempt_slots` is an optional record key: a positive whole number, the limit on
+budget-exempt slots running at once (listed `budget_exempt_issues` and `efficiency:orchestrator`
+starts share it). Absent means 2 (argus#316); only the record accepts it.
+
 `worker_model_default` is an optional record key: `{model: "haiku" | "sonnet", until: <ISO date-time>}`
 setting the default worker model while `until` is ahead. Only the record accepts it (no `host_gates`
 or override form). `launch-slot.sh` in argus-config reads it ([argus-config#1835](https://github.com/deanjstone-hl/argus-config/issues/1835)).
@@ -404,29 +408,31 @@ version 9 adds the `budget_exempt_repos` column to `loop_status`.
 `budget_exempt_issues` is an optional list of `owner/repo#N`, each an issue the owner named.
 `slot_start` reads it from the current directives, so the caller passes no flag. A listed issue
 passes `no_new_slots` and `gate_only`, skips every cap, and while it
-runs it is not counted toward the total, effective or host caps. A listed issue shares one running
-place with the `efficiency:orchestrator` slot below ([argus#87](https://github.com/deanjstone-hl/argus/issues/87)):
-only one budget-exempt slot of either kind runs at a time, and a second start is refused until the first closes. Nothing else is
+runs it is not counted toward the total, effective or host caps. A listed issue shares the
+directives' `budget_exempt_slots` limit (default 2, argus#316) with the `efficiency:orchestrator`
+slot below ([argus#87](https://github.com/deanjstone-hl/argus/issues/87)): up to that many
+budget-exempt slots of either kind run at a time, and the next start is refused until one closes. Nothing else is
 waived: the memory, load and disk gates are the tick's, not the server's, and still apply. An
 issue not listed is refused at those levels as ever, and a later directives version that drops
 it ends the exemption. `status_read` `pressure.budget_exempt_issues` returns the list.
 A running slot whose issue is listed counts as budget-exempt everywhere, with no flag and no
 column ([argus#77](https://github.com/deanjstone-hl/argus/issues/77)): `slot_list` (and every slot a
 write returns) shows `budget_exempt: true`, `status_read` `slots.budget_exempt_running` counts it,
-and `POST /wake/check` answers no `free_slot` for `takeable_exempt` while it runs, the same rule
-`slot_start` applies when it refuses a second one.
+and `POST /wake/check` answers no `free_slot` for `takeable_exempt` while the budget-exempt
+limit runs, the same rule `slot_start` applies when it refuses a start past the limit.
 
 **Budget-exempt slots** (argus#1171). An issue labelled `efficiency:orchestrator` (it cuts the
 orchestrator's token or tick cost) starts with `slot_start` `budget_exempt: true`; the caller
 passes it, the server does not read labels. Such a start is allowed at `no_new_slots` and still
 refused at `gate_only`; it skips every cap, and while it runs it is
-not counted toward the total, effective or host caps (the same as a slot in an exempt repo). One
-budget-exempt slot runs at a time, shared with the listed issues above: a second start of either kind is refused until the first closes. The slot row
+not counted toward the total, effective or host caps (the same as a slot in an exempt repo). Up to
+`budget_exempt_slots` (default 2, argus#316) budget-exempt slots run at a time, shared with the
+listed issues above: a start past the limit is refused until one closes. The slot row
 records `budget_exempt`; `slot_list` (and every slot a write returns) shows it, and `status_read`
 `slots.budget_exempt_running` counts the running ones. Use Sonnet or Haiku for it: the server does
 not check the model, the charter does. `POST /wake/check` takes an optional `takeable_exempt`
-(how many takeable issues carry the label) and, at `no_new_slots` with `takeable_exempt > 0` and no
-exempt slot running, answers `free_slot`. The caller passes it rather than the server guessing,
+(how many takeable issues carry the label) and, at `no_new_slots` with `takeable_exempt > 0` and
+fewer than `budget_exempt_slots` exempt slots running, answers `free_slot`. The caller passes it rather than the server guessing,
 because `takeable` does not say which issues carry the label and a guess would wake every tick at
 `no_new_slots`. A new schema version adds `slots.budget_exempt INTEGER NOT NULL DEFAULT 0`.
 
@@ -690,7 +696,7 @@ script cannot take a lease or answer an owner's request.
 | `wsl2` holder (direction) | the AFK loop is stalled with no open outage, or recovered with one open | true | `outage_opened` / `outage_closed` |
 | `wsl2` holder (afk) | a running slot has `pending_approvals > 0`, at any pressure | true | `pending_approvals` |
 | `wsl2` holder (afk) | a free slot on any host it may start on (total cap has room, and the `host_caps` entry of `wsl2` or of `homelab` does: the holder also fills homelab slots through the linked environment, [#58](https://github.com/deanjstone/argus/issues/58)), `takeable > 0`, pressure below `no_new_slots`, `host_gates_ok` not `false`, and not already answered with this same slot set and counts | true | `free_slot` |
-| `wsl2` holder (afk) | pressure `no_new_slots`, `takeable_exempt > 0`, no budget-exempt slot running, `host_gates_ok` not `false` | true | `free_slot` |
+| `wsl2` holder (afk) | pressure `no_new_slots`, `takeable_exempt > 0`, fewer than `budget_exempt_slots` budget-exempt slots running, `host_gates_ok` not `false` | true | `free_slot` |
 | `wsl2` holder | no tick recorded by the model for 4 h | true | `heartbeat` |
 | `wsl2` holder | an earlier wake is still unanswered | true | `unanswered` |
 | `wsl2` holder | the role never ticked | true | `first_tick` |

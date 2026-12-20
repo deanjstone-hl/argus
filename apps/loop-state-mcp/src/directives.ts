@@ -252,6 +252,7 @@ const KEY_RULES = {
   pr_flow_repos: { record: listOf(REPO_NAME, 'owner/repo') },
   budget_exempt_repos: { record: listOf(REPO_NAME, 'owner/repo') },
   budget_exempt_issues: { record: listOf(ISSUE_REF, 'owner/repo#N') },
+  budget_exempt_slots: { record: positiveInteger },
   order_groups: { record: uniqueListOf((group) => ORDER_GROUPS.includes(String(group)), `one of ${ORDER_GROUPS.join(', ')}`, 'group') },
   map_order: { record: uniqueListOf((ref) => ISSUE_REF.test(String(ref)), 'owner/repo#N', 'map') },
   overrides: { record: overrides },
@@ -425,6 +426,15 @@ export function liveStandingOrders(record: unknown, atMs: number): StandingOrder
 export function ownerQuietHours(record: unknown): string {
   const window = isMapping(record) ? record['owner_quiet_hours'] : undefined
   return isQuietWindow(window) ? (window as string) : DEFAULT_OWNER_QUIET_HOURS
+}
+
+/** argus#316: how many budget-exempt slots may run at once when the directives set no `budget_exempt_slots`. */
+export const DEFAULT_BUDGET_EXEMPT_SLOTS = 2
+
+/** argus#316: the `budget_exempt_slots` in `record`, or the default 2 when it is absent or malformed. */
+export function budgetExemptSlots(record: unknown): number {
+  const listed = isMapping(record) ? record['budget_exempt_slots'] : undefined
+  return isPositiveInteger(listed) ? listed : DEFAULT_BUDGET_EXEMPT_SLOTS
 }
 
 /** argus#60: the owner-named issues in a record's `budget_exempt_issues`, sorted, without repeats. */

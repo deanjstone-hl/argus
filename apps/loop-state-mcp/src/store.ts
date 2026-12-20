@@ -4,7 +4,9 @@ import { applyDirectivesPatch, diffDirectives, type DirectivesChange } from './d
 import {
   type BudgetLiftScope,
   budgetExemptIssues,
+  budgetExemptSlots,
   budgetLiftScopeLive,
+  DEFAULT_BUDGET_EXEMPT_SLOTS,
   budgetRungLift,
   directivesProblems,
   ignoreWeeklyBudgetLive,
@@ -1815,6 +1817,16 @@ export function openStore(options: StoreOptions) {
   const listedExemptIssues = () => exemptIssuesOfDirectives().map(issueKey)
 
   /**
+   * argus#316: how many budget-exempt slots may run at once, from the current directives record's
+   * `budget_exempt_slots`, else the default 2. Read here, not carried on a tick, so setting the
+   * directives key needs no charter or tick change.
+   */
+  function budgetExemptSlotLimit(): number {
+    const row = selectCurrentDirectives.get() as Row | undefined
+    return row === undefined ? DEFAULT_BUDGET_EXEMPT_SLOTS : budgetExemptSlots(JSON.parse(String(row.record)))
+  }
+
+  /**
    * argus#73: the time-live `lift_budget_rung` override, read from the current record as `awaitingCiCap` is. Where
    * it applies, see `liftOf`.
    */
@@ -2664,10 +2676,13 @@ export function openStore(options: StoreOptions) {
    */
   function capRefusal(status: Row, pressure: Pressure, host: Host, issue: string, standing: Standing, claudeStart: boolean): string | null {
     const running = placedSlots(exemptionsNow(status))
-    // argus#87: flagged and listed share one running place; either kind waits while the other runs.
+    // argus#87, argus#316: flagged and listed share the budget-exempt limit; a start waits once it is full.
     if (standing.budgetExempt) {
-      const other = running.find((slot) => slot.issue !== issue && slot.standing.budgetExempt)
-      return other === undefined ? null : `${other.issue} already runs a budget-exempt slot: only one runs at a time`
+      const others = running.filter((slot) => slot.issue !== issue && slot.standing.budgetExempt)
+      const limit = budgetExemptSlotLimit()
+      return others.length < limit
+        ? null
+        : `${others.length} budget-exempt slots already run (${others.map((slot) => slot.issue).join(', ')}): budget_exempt_slots is ${limit}`
     }
     if (standing.exemptRepo) {
       const sameRepo = running.find((slot) => repoKey(slot.standing.repo) === repoKey(standing.repo))
@@ -3422,8 +3437,8 @@ export function openStore(options: StoreOptions) {
           const wantsSlot =
             hostAllowsStart &&
             ((startsSlots && takeable > 0 && slotRoom(previous, effectivePressure.weekly, input.host, effectivePressure.budgetRung ?? effectivePressure.weekly?.rung ?? null)) ||
-              // argus#1171: at no_new_slots only an efficiency:orchestrator start is allowed, and only one runs at a time.
-              (level === 'no_new_slots' && takeableExempt > 0 && budgetExemptRunning() === 0))
+              // argus#1171, argus#316: at no_new_slots only an efficiency:orchestrator start is allowed, and only up to budget_exempt_slots run at a time.
+              (level === 'no_new_slots' && takeableExempt > 0 && budgetExemptRunning() < budgetExemptSlotLimit()))
           if (wantsSlot) {
             const signature = freeSlotSignature(takeable, takeableExempt, level)
             const answered = (selectWake.get(of, input.thread_id) as Row | undefined)?.pending_since == null

@@ -70,6 +70,9 @@
   "budget_exempt_issues": [
     "record"
   ],
+  "budget_exempt_slots": [
+    "record"
+  ],
   "order_groups": [
     "record"
   ],
