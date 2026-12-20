@@ -29,7 +29,7 @@ function serve(body: unknown, status = 200) {
 function adapters(body: unknown, status = 200) {
   const { fetchImpl, calls } = serve(body, status)
   const source = createHostReportSource({ url: URL_, token: 'shim-token', fetch: fetchImpl, now: () => NOW })
-  const list = createHostReportAdapters(source, ['agent-engine.service', 'memory-reconcile.timer'], () => NOW, ['CONTEXT', 'CORTEX'])
+  const list = createHostReportAdapters(source, ['agent-engine.service', 'memory-reconcile.timer'], () => NOW, ['cairn', 'CORTEX'])
   return { byKey: (key: string) => list.find((adapter) => adapter.key === key)!, list, calls }
 }
 
@@ -44,7 +44,7 @@ describe('LNV-LGN5 adapters', () => {
       'lnv-lgn5:systemd:memory-reconcile.timer',
       'lnv-lgn5:timers',
       'lnv-lgn5:memory-reconcile',
-      'lnv-lgn5:vault:CONTEXT',
+      'lnv-lgn5:vault:cairn',
       'lnv-lgn5:vault:CORTEX',
       'lnv-lgn5:t3-stale',
     ])
@@ -184,7 +184,7 @@ describe('silent-failure cards from the host report', () => {
     timers: TIMERS,
     memoryReconcile: { path: '/home/deanj/.argus/memory-reconcile-heartbeat.json', heartbeat: HEARTBEAT, error: null },
     vaults: [
-      { name: 'CONTEXT', path: '/home/deanj/CONTEXT', checkout: true, lines: [], error: null },
+      { name: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [], error: null },
       { name: 'CORTEX', path: '/home/deanj/CORTEX', checkout: true, lines: [], error: null },
     ],
     t3Stale: {
@@ -196,7 +196,7 @@ describe('silent-failure cards from the host report', () => {
   function byKey(body: unknown, key: string) {
     const { fetchImpl } = serve(body)
     const source = createHostReportSource({ url: URL_, token: 't', fetch: fetchImpl, now: () => LATER })
-    return createHostReportAdapters(source, [], () => LATER, ['CONTEXT', 'CORTEX']).find((adapter) => adapter.key === key)!
+    return createHostReportAdapters(source, [], () => LATER, ['cairn', 'CORTEX']).find((adapter) => adapter.key === key)!
   }
 
   it('judges every WSL2 timer on one card', async () => {
@@ -233,7 +233,7 @@ describe('silent-failure cards from the host report', () => {
   })
 
   it('says a shim too old to report them is out of date', async () => {
-    for (const key of ['lnv-lgn5:timers', 'lnv-lgn5:memory-reconcile', 'lnv-lgn5:vault:CONTEXT', 'lnv-lgn5:t3-stale']) {
+    for (const key of ['lnv-lgn5:timers', 'lnv-lgn5:memory-reconcile', 'lnv-lgn5:vault:cairn', 'lnv-lgn5:t3-stale']) {
       const result = await runCheck(byKey(REAL, key))
       expect(result.status, key).toBe('degraded')
       expect(result.detail, key).toEqual({ error: expect.stringMatching(/usage-shim does not report .*; redeploy it/) })

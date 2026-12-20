@@ -8,7 +8,7 @@
     {
       "key": "project-linux-server",
       "reason": "hash-mismatch",
-      "detail": "/home/deanj/CONTEXT/02.MEMORY/project_linux_server.md no longer hashes to the body the store recorded",
+      "detail": "/home/deanj/cairn/02.MEMORY/project_linux_server.md no longer hashes to the body the store recorded",
       "seenAt": "2026-09-29T00:47:15.970Z"
     }
   ]

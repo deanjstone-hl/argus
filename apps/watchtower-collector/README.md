@@ -152,8 +152,8 @@ remembers, each dated from its `scan:Age`. Once homelab's own scan app ships
 | `budget-api-cron.timer` | user | Budget Buddy's daily notifications |
 | `argus-context-fetch-install.timer` | user | memory-mcp's daily fetch-install |
 | `session-tasks.timer` | user | the daily briefing and memory consolidation |
-| `inbox-ingest.timer` | user | CONTEXT inbox ingest |
-| `repo-git-sync.timer`, `vault-git-sync.timer` | user | keep `~/repos`, `~/CONTEXT` and `~/CORTEX` current |
+| `inbox-ingest.timer` | user | cairn inbox ingest |
+| `repo-git-sync.timer`, `vault-git-sync.timer` | user | keep `~/repos`, `~/cairn` and `~/CORTEX` current |
 | `runner-watchdog.timer` | user | clears wedged Actions runners |
 | `cloudflared.service` | system | the Cloudflare tunnel |
 | `tailscaled.service` | system | the tailnet everything cross-host rides on |

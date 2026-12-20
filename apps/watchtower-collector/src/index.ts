@@ -27,7 +27,7 @@ import { createGithubApi } from './github-api.js'
 import { createNoticeBoardAdapter } from './adapters/notice-board.js'
 import { createTimersAdapter, listUserTimers } from './timer-freshness.js'
 import { createT3StaleAdapter, defaultT3StaleDeps, runT3StaleCheck } from './t3-stale.js'
-import { createVaultSyncAdapters, defaultVaultSyncDeps, parseVaultList, runVaultSyncCheck } from './vault-sync.js'
+import { createVaultSyncAdapters, defaultVaultSyncDeps, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck } from './vault-sync.js'
 import {
   createAiUsageAdapter,
   createLocalHostSource,
@@ -188,7 +188,7 @@ if (tailscaleDevices.length > 0) {
 
 // homelab's vaults, by the same vault-staleness.sh the session-start
 // `Vault sync:` line runs (argus#686). Set VAULT_DIRS empty to turn them off.
-const vaultDirs = parseVaultList(process.env.VAULT_DIRS ?? `${home}/CONTEXT,${home}/CORTEX`)
+const vaultDirs = parseVaultList(resolveVaultDirs(process.env, home))
 const vaultSyncDeps = defaultVaultSyncDeps(process.env.VAULT_STALENESS_HOOK ?? `${home}/.argus/hooks/vault-staleness.sh`)
 adapters.push(
   ...createVaultSyncAdapters(
@@ -263,7 +263,7 @@ if (hostReportWsl2Url && aiUsageWsl2Token) {
       source,
       splitList(process.env.HOST_REPORT_WSL2_UNITS ?? 'agent-engine.service,memory-reconcile.timer'),
       Date.now,
-      splitList(process.env.HOST_REPORT_WSL2_VAULTS ?? 'CONTEXT,CORTEX'),
+      splitList(resolveWsl2Vaults(process.env)),
     ),
   )
 } else {

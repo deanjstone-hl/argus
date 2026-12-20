@@ -157,8 +157,8 @@ HOST_REPORT_WSL2_URL="${HOST_REPORT_WSL2_URL-http://$(private_value HOST_REPORT_
 HOST_REPORT_WSL2_UNITS="${HOST_REPORT_WSL2_UNITS:-agent-engine.service,memory-reconcile.timer}"
 # Vaults with a vault-sync card, by the session-start vault-staleness.sh: on
 # homelab as directories, from the WSL2 shim's report by name (argus#686).
-VAULT_DIRS="${VAULT_DIRS-${HOME}/CONTEXT,${HOME}/CORTEX}"
-HOST_REPORT_WSL2_VAULTS="${HOST_REPORT_WSL2_VAULTS:-CONTEXT,CORTEX}"
+VAULT_DIRS="${VAULT_DIRS-${HOME}/cairn,${HOME}/CORTEX}"
+HOST_REPORT_WSL2_VAULTS="${HOST_REPORT_WSL2_VAULTS:-cairn,CORTEX}"
 # The notice board on this host, on loopback (served by deanjstone-hl/ops-hub).
 NOTICE_BOARD_URL="${NOTICE_BOARD_URL:-http://127.0.0.1:3790}"
 # service_checks writes now go through the argus-watchtower-api Worker

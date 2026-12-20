@@ -48,6 +48,16 @@ export function parseVaultList(value: string): Vault[] {
     .map((path) => ({ name: basename(path), path }))
 }
 
+// The vault directories homelab watches (cairn rename, argus#314).
+export function resolveVaultDirs(env: NodeJS.ProcessEnv, home: string): string {
+  return env.VAULT_DIRS ?? `${home}/cairn,${home}/CORTEX`
+}
+
+// The vault names the WSL2 shim reports, matched to its directories.
+export function resolveWsl2Vaults(env: NodeJS.ProcessEnv): string {
+  return env.HOST_REPORT_WSL2_VAULTS ?? 'cairn,CORTEX'
+}
+
 export async function runVaultSyncCheck(vault: Vault, deps: VaultSyncDeps): Promise<VaultSyncReport> {
   const base = { name: vault.name, path: vault.path }
   if (!(await deps.isCheckout(vault.path))) return { ...base, checkout: false, lines: [], error: null }
