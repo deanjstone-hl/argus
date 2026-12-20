@@ -75,16 +75,28 @@ describe('slot_start for a budget_exempt_issues issue', () => {
     expect((await w.afk.ok('slot_list')).slots).toHaveLength(0)
   })
 
-  it('refuses a second listed issue while one runs, and allows it once the first closes', async () => {
+  it('allows two listed issues by default and refuses a third until one closes', async () => {
     const w = await ladderWorld()
-    await listed(w)
+    await listed(w, [LISTED, OTHER_LISTED, issue(12)])
+    await w.afk.ok('status_tick', w.tick(18, { total_cap: 3 }))
+    await w.afk.ok('slot_start', { issue: LISTED, thread_id: 'w1' })
+    expect((await w.afk.call('slot_start', { issue: OTHER_LISTED, thread_id: 'w2' })).isError).toBeFalsy()
+    const refused = await w.afk.call('slot_start', { issue: issue(12), thread_id: 'w3' })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toMatch(/2 budget-exempt slots already run .*budget_exempt_slots is 2/)
+    await w.afk.ok('slot_close', { issue: LISTED, verified: VERIFIED })
+    expect((await w.afk.call('slot_start', { issue: issue(12), thread_id: 'w3' })).isError).toBeFalsy()
+  })
+
+  it('obeys a directives budget_exempt_slots of 1', async () => {
+    const w = await ladderWorld()
+    const aquila = await listed(w)
+    await setDirectives(aquila, { budget_exempt_issues: [LISTED, OTHER_LISTED], budget_exempt_slots: 1 }, 1)
     await w.afk.ok('status_tick', w.tick(18, { total_cap: 3 }))
     await w.afk.ok('slot_start', { issue: LISTED, thread_id: 'w1' })
     const refused = await w.afk.call('slot_start', { issue: OTHER_LISTED, thread_id: 'w2' })
     expect(refused.isError).toBe(true)
-    expect(text(refused)).toMatch(/deanjstone\/argus#10 already runs a budget-exempt slot: only one runs at a time/)
-    await w.afk.ok('slot_close', { issue: LISTED, verified: VERIFIED })
-    expect((await w.afk.call('slot_start', { issue: OTHER_LISTED, thread_id: 'w2' })).isError).toBeFalsy()
+    expect(text(refused)).toMatch(/budget_exempt_slots is 1/)
   })
 
   it('sits outside the caps: starts when the cap is full, and does not fill it', async () => {
@@ -107,19 +119,21 @@ describe('slot_start for a budget_exempt_issues issue', () => {
     expect((await w.afk.call('slot_start', { issue: LISTED, thread_id: 'w2' })).isError).toBeFalsy()
   })
 
-  it('shares one running place with the efficiency:orchestrator exempt slot, in either order (argus#87)', async () => {
+  it('shares one budget-exempt limit with the efficiency:orchestrator slots, in either order (argus#87, argus#316)', async () => {
     const w = await ladderWorld()
     await listed(w)
     await w.afk.ok('status_tick', w.tick(12, { total_cap: 3 }))
     await w.afk.ok('slot_start', { issue: LISTED, thread_id: 'w1' })
-    const flaggedRefused = await w.afk.call('slot_start', { issue: issue(2), thread_id: 'w2', budget_exempt: true })
+    // The flagged start takes the second of the default two places beside the listed one.
+    expect((await w.afk.call('slot_start', { issue: issue(2), thread_id: 'w2', budget_exempt: true })).isError).toBeFalsy()
+    const flaggedRefused = await w.afk.call('slot_start', { issue: issue(3), thread_id: 'w3', budget_exempt: true })
     expect(flaggedRefused.isError).toBe(true)
-    expect(text(flaggedRefused)).toMatch(/already runs a budget-exempt slot: only one runs at a time/)
+    expect(text(flaggedRefused)).toMatch(/budget_exempt_slots is 2/)
     await w.afk.ok('slot_close', { issue: LISTED, verified: VERIFIED })
-    await w.afk.ok('slot_start', { issue: issue(2), thread_id: 'w2', budget_exempt: true })
+    expect((await w.afk.call('slot_start', { issue: issue(4), thread_id: 'w4', budget_exempt: true })).isError).toBeFalsy()
     const listedRefused = await w.afk.call('slot_start', { issue: LISTED, thread_id: 'w1' })
     expect(listedRefused.isError).toBe(true)
-    expect(text(listedRefused)).toMatch(/deanjstone\/argus#2 already runs a budget-exempt slot: only one runs at a time/)
+    expect(text(listedRefused)).toMatch(/budget_exempt_slots is 2/)
   })
 
   it('stops passing once a later directives version drops the issue', async () => {
@@ -165,7 +179,7 @@ describe('a running budget_exempt_issues slot counts as budget-exempt (argus#77)
     expect((await w.afk.ok('status_read')).slots.budget_exempt_running).toBe(0)
   })
 
-  it('wakes no free_slot for another exempt issue while a listed one runs', async () => {
+  it('wakes no free_slot for another exempt issue once the exempt limit runs', async () => {
     const w = await ladderWorld()
     await listed(w)
     await w.afk.ok('status_tick', w.tick(12, { total_cap: 3 }))
@@ -173,6 +187,10 @@ describe('a running budget_exempt_issues slot counts as budget-exempt (argus#77)
     const body = { ...wakeBody, thread_id: AFK_THREAD, takeable_exempt: 1 }
     expect((await w.post('/wake/check', body, TOKENS.afk)).body).toMatchObject({ wake: true, reason: 'free_slot' })
     await w.afk.ok('slot_start', { issue: LISTED, thread_id: 'w1' })
+    await w.afk.ok('status_tick', w.tick(12, { total_cap: 3 }))
+    w.clock.advance(5 * MINUTE)
+    expect((await w.post('/wake/check', body, TOKENS.afk)).body).toMatchObject({ wake: true, reason: 'free_slot' })
+    await w.afk.ok('slot_start', { issue: OTHER_LISTED, thread_id: 'w2' })
     await w.afk.ok('status_tick', w.tick(12, { total_cap: 3 }))
     w.clock.advance(5 * MINUTE)
     expect((await w.post('/wake/check', body, TOKENS.afk)).body).toMatchObject({ wake: false })

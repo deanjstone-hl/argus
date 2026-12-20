@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 
 import { describe, expect, it } from 'vitest'
 
-import { directiveKeyPlaces, directivesProblems, KEY_PLACES, type DirectiveKey, type KeyPlace } from '../src/directives.js'
+import { budgetExemptSlots, directiveKeyPlaces, directivesProblems, KEY_PLACES, type DirectiveKey, type KeyPlace } from '../src/directives.js'
 
 const MINIMAL = { cadence_minutes: 30, max_slots: 2, repo_holds: [], take_next: [], ordering: [] }
 const UNTIL = '2026-11-06T00:00:00+11:00'
@@ -28,6 +28,7 @@ const SAMPLES: Record<DirectiveKey, Partial<Record<KeyPlace, unknown>>> = {
   pr_flow_repos: { record: ['o/r'] },
   budget_exempt_repos: { record: ['o/r'] },
   budget_exempt_issues: { record: ['o/r#1'] },
+  budget_exempt_slots: { record: 2 },
   order_groups: { record: ['bug', 'rest'] },
   map_order: { record: ['o/r#1'] },
   overrides: { record: [] },
@@ -132,6 +133,29 @@ describe('worker_model_default is a record key: {model: "haiku" | "sonnet", unti
     expect(directivesProblems({ ...MINIMAL, worker_model_default: value })).toEqual([
       expect.stringMatching(/worker_model_default must be a mapping of model and until/),
     ])
+  })
+})
+
+describe('budget_exempt_slots is a record key: a positive whole number, absent means the default 2', () => {
+  it.each([1, 2, 3])('accepts %s', (value) => {
+    expect(directivesProblems({ ...MINIMAL, budget_exempt_slots: value })).toEqual([])
+  })
+
+  it('accepts absence', () => {
+    expect(directivesProblems({ ...MINIMAL })).toEqual([])
+  })
+
+  it.each([0, -1, 2.5, '2', null, true])('refuses %s', (value) => {
+    expect(directivesProblems({ ...MINIMAL, budget_exempt_slots: value })).toEqual([
+      expect.stringMatching(/budget_exempt_slots must be a positive integer/),
+    ])
+  })
+
+  it('reads a valid limit and falls back to 2 when absent or malformed', () => {
+    expect(budgetExemptSlots({ budget_exempt_slots: 3 })).toBe(3)
+    expect(budgetExemptSlots({})).toBe(2)
+    expect(budgetExemptSlots({ budget_exempt_slots: 0 })).toBe(2)
+    expect(budgetExemptSlots(null)).toBe(2)
   })
 })
 

@@ -15,6 +15,8 @@ import { AFK_THREAD, AQUILA_THREAD, testClock } from './helpers.js'
 const TOTAL_CAP = 2
 const HOST_CAPS = { wsl2: 1, homelab: 2 } as const
 const AWAITING_CAP = 3
+/** argus#316: the default `budget_exempt_slots`, which the boot directives leave unset. */
+const BUDGET_EXEMPT_SLOTS = 2
 type Host = keyof typeof HOST_CAPS
 
 interface Issue {
@@ -29,7 +31,7 @@ interface Issue {
 }
 
 const capped = (name: string, number: number, host: Host): Issue => ({ name, issue: `o/work#${number}`, host, flagged: false, listed: false })
-/** Two capped issues per host, two listed and two flagged: enough for every cap and every one-at-a-time rule to bind. */
+/** Two capped issues per host, two listed and two flagged: enough for every cap and the budget-exempt limit to bind. */
 const ISSUES: readonly Issue[] = [
   capped('wsl2-a', 1, 'wsl2'),
   capped('wsl2-b', 2, 'wsl2'),
@@ -75,8 +77,8 @@ const isCapped = (issue: Issue) => !issue.flagged && !issue.listed
 /** Whether the caps leave running room for `issue`, counting every slot that holds a place as the README says. */
 function hasRoom(model: Model, issue: Issue): boolean {
   const running = placedIn(model).filter((other) => other !== issue)
-  // argus#87: flagged and listed issues share one running place, so either kind waits for the other.
-  if (!isCapped(issue)) return !running.some((other) => !isCapped(other))
+  // argus#87, argus#316: flagged and listed issues share the budget-exempt limit (default two running places).
+  if (!isCapped(issue)) return running.filter((other) => !isCapped(other)).length < BUDGET_EXEMPT_SLOTS
   const cappedRunning = running.filter(isCapped)
   return cappedRunning.length < TOTAL_CAP && cappedRunning.filter((other) => other.host === issue.host).length < HOST_CAPS[issue.host]
 }
@@ -215,7 +217,9 @@ function step(store: Store, model: Model, action: Action): string | null {
     const here = cappedWorking.filter((issue) => issue.host === host).length
     if (here > HOST_CAPS[host]) return `${here} capped workers are resident on ${host}, past its cap ${HOST_CAPS[host]}`
   }
-  if (working.filter((issue) => !isCapped(issue)).length > 1) return 'two budget-exempt slots (flagged or listed) run work at once'
+  if (working.filter((issue) => !isCapped(issue)).length > BUDGET_EXEMPT_SLOTS) {
+    return `more than ${BUDGET_EXEMPT_SLOTS} budget-exempt slots (flagged or listed) run work at once`
+  }
 
   const { slots } = store.statusRead('afk')
   const count = (state: SlotState) => [...model.values()].filter((slot) => slot.state === state).length
@@ -343,6 +347,10 @@ const act = (op: Op, name: string): Action => ({ op, issue: issueNamed(name) })
 describe('slot lifecycle model', () => {
   it('replays argus#77: a running budget_exempt_issues slot is budget-exempt in slot_list and status_read', () => {
     expect(explain(play([act('start', 'listed-a'), act('start', 'listed-b')]))).toBe('none')
+  })
+
+  it('replays argus#316: two budget-exempt slots run at once and a third is refused', () => {
+    expect(explain(play([act('start', 'listed-a'), act('start', 'listed-b'), act('start', 'flagged-a')]))).toBe('none')
   })
 
   it('replays argus#1197: a slot that went ready from awaiting_ci closes without a start', () => {
