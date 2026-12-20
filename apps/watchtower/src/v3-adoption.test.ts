@@ -12,10 +12,10 @@ const ROOT = fileURLToPath(new URL('../', import.meta.url))
 const read = (file: string) => readFileSync(`${ROOT}${file}`, 'utf8')
 
 describe('frontend v3 adoption', () => {
-  it('pins the @frontend alias to v3.24.0', () => {
+  it('pins the @frontend alias to v3.39.0', () => {
     const { registries } = JSON.parse(read('components.json')) as { registries: Record<string, { url: string }> }
     expect(registries['@frontend'].url).toBe(
-      'https://raw.githubusercontent.com/deanjstone-hl/frontend/v3.24.0/r/{name}.json',
+      'https://raw.githubusercontent.com/deanjstone-hl/frontend/v3.39.0/r/{name}.json',
     )
   })
 
