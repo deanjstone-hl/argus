@@ -1,12 +1,12 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { runCheck } from './poller.js'
-import { createVaultSyncAdapters, evaluateVaultSync, parseVaultList, runVaultSyncCheck, type VaultSyncDeps } from './vault-sync.js'
+import { createVaultSyncAdapters, evaluateVaultSync, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck, type VaultSyncDeps } from './vault-sync.js'
 
 vi.mock('./record-check.js', () => ({ recordCheck: vi.fn() }))
 
 // What argus-config's hooks/vault-staleness.sh really printed, 2026-10-16, run
-// on a scratch CONTEXT clone holding three commits from 05:00 UTC its origin
+// on a scratch cairn clone holding three commits from 05:00 UTC its origin
 // never received.
 const UNPUBLISHED = readFileSync(new URL('./__fixtures__/vault-staleness-unpublished.txt', import.meta.url), 'utf8')
 const HOOK = '/home/srvr/.argus/hooks/vault-staleness.sh'
@@ -27,21 +27,39 @@ function deps(output: string, overrides: Partial<VaultSyncDeps> = {}) {
 
 describe('parseVaultList', () => {
   it('names each vault by its directory', () => {
-    expect(parseVaultList('/home/srvr/CONTEXT, /home/srvr/CORTEX')).toEqual([
-      { name: 'CONTEXT', path: '/home/srvr/CONTEXT' },
+    expect(parseVaultList('/home/srvr/cairn, /home/srvr/CORTEX')).toEqual([
+      { name: 'cairn', path: '/home/srvr/cairn' },
       { name: 'CORTEX', path: '/home/srvr/CORTEX' },
     ])
+  })
+})
+
+describe('vault defaults (cairn#314)', () => {
+  it('defaults the homelab vault directories to ~/cairn and ~/CORTEX', () => {
+    expect(resolveVaultDirs({}, '/home/srvr')).toBe('/home/srvr/cairn,/home/srvr/CORTEX')
+  })
+
+  it('lets VAULT_DIRS override the default', () => {
+    expect(resolveVaultDirs({ VAULT_DIRS: '/p/one,/p/two' }, '/home/srvr')).toBe('/p/one,/p/two')
+  })
+
+  it('defaults the WSL2 vault names to cairn,CORTEX', () => {
+    expect(resolveWsl2Vaults({})).toBe('cairn,CORTEX')
+  })
+
+  it('lets HOST_REPORT_WSL2_VAULTS override the default', () => {
+    expect(resolveWsl2Vaults({ HOST_REPORT_WSL2_VAULTS: 'cairn' })).toBe('cairn')
   })
 })
 
 describe('runVaultSyncCheck', () => {
   it('runs the session-start hook for one vault and keeps the lines it prints', async () => {
     const { deps: value, runs } = deps(UNPUBLISHED)
-    const report = await runVaultSyncCheck({ name: 'CONTEXT', path: '/home/srvr/CONTEXT' }, value)
-    expect(runs).toEqual([{ hook: HOOK, dir: '/home/srvr/CONTEXT' }])
+    const report = await runVaultSyncCheck({ name: 'cairn', path: '/home/srvr/cairn' }, value)
+    expect(runs).toEqual([{ hook: HOOK, dir: '/home/srvr/cairn' }])
     expect(report).toEqual({
-      name: 'CONTEXT',
-      path: '/home/srvr/CONTEXT',
+      name: 'cairn',
+      path: '/home/srvr/cairn',
       checkout: true,
       lines: [UNPUBLISHED.trim()],
       error: null,
@@ -63,12 +81,12 @@ describe('runVaultSyncCheck', () => {
 })
 
 describe('evaluateVaultSync', () => {
-  const base = { name: 'CONTEXT', path: '/home/deanj/CONTEXT', checkout: true, lines: [], error: null }
+  const base = { name: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [], error: null }
 
   it('is healthy when the hook prints nothing', () => {
     expect(evaluateVaultSync(base)).toEqual({
       status: 'healthy',
-      detail: { vault: 'CONTEXT', path: '/home/deanj/CONTEXT', checkout: true, lines: [] },
+      detail: { vault: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [] },
     })
   })
 
@@ -90,12 +108,12 @@ describe('evaluateVaultSync', () => {
 describe('createVaultSyncAdapters', () => {
   it('makes one <host>:vault:<name> card per vault', async () => {
     const reports = {
-      CONTEXT: { name: 'CONTEXT', path: '/p/CONTEXT', checkout: true, lines: [UNPUBLISHED.trim()], error: null },
+      cairn: { name: 'cairn', path: '/p/cairn', checkout: true, lines: [UNPUBLISHED.trim()], error: null },
       CORTEX: { name: 'CORTEX', path: '/p/CORTEX', checkout: true, lines: [], error: null },
     }
-    const list = createVaultSyncAdapters('homelab', ['CONTEXT', 'CORTEX'], async (name) => reports[name as keyof typeof reports])
+    const list = createVaultSyncAdapters('homelab', ['cairn', 'CORTEX'], async (name) => reports[name as keyof typeof reports])
     expect(list.map((adapter) => [adapter.key, adapter.host, adapter.intervalMs])).toEqual([
-      ['homelab:vault:CONTEXT', 'homelab', 300_000],
+      ['homelab:vault:cairn', 'homelab', 300_000],
       ['homelab:vault:CORTEX', 'homelab', 300_000],
     ])
     expect((await runCheck(list[0]!)).status).toBe('degraded')
@@ -103,9 +121,9 @@ describe('createVaultSyncAdapters', () => {
   })
 
   it('is degraded for a vault the report does not carry', async () => {
-    const [adapter] = createVaultSyncAdapters('lnv-lgn5', ['CONTEXT'], async () => undefined)
+    const [adapter] = createVaultSyncAdapters('lnv-lgn5', ['cairn'], async () => undefined)
     const result = await runCheck(adapter!)
     expect(result.status).toBe('degraded')
-    expect(result.detail).toEqual({ error: 'CONTEXT is not in the vault-sync report' })
+    expect(result.detail).toEqual({ error: 'cairn is not in the vault-sync report' })
   })
 })
