@@ -1,7 +1,7 @@
 {
   "$comment": "link-check:vendored The myargus links registry (design-system ADR-0004). Edit it in deanjstone/design-system only; consumers vendor it with `shadcn add`. Bump `revision` on every change.",
   "$schema": "./links.schema.json",
-  "revision": 5,
+  "revision": 6,
   "domain": "myargus.cc",
   "cookieDomain": ".myargus.cc",
   "tailnetHost": "homelab.tail00500e.ts.net",
@@ -304,9 +304,9 @@
       "hosting": "worker",
       "access": false,
       "switcher": false,
-      "routes": [],
+      "routes": ["/save"],
       "probe": { "status": 404 },
-      "note": "No route at the base; anonymous probes see 404. argus still names the retired api.read host for this Worker."
+      "note": "No route at the base; anonymous probes see 404. argus still names the retired api.read host for this Worker. POST /save (myargus#742) saves a chapter; the audiobook intake posts to it (homelab#592)."
     },
     {
       "id": "jobs-api",

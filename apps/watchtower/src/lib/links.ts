@@ -6,7 +6,7 @@ import { createLinks } from "@/lib/links-core"
 export const VENDORED_BY = "link-check:vendored"
 
 export const REGISTRY = {
-  "revision": 5,
+  "revision": 6,
   "domain": "myargus.cc",
   "cookieDomain": ".myargus.cc",
   "tailnetHost": "homelab.tail00500e.ts.net",
@@ -346,11 +346,13 @@ export const REGISTRY = {
       "hosting": "worker",
       "access": false,
       "switcher": false,
-      "routes": [],
+      "routes": [
+        "/save"
+      ],
       "probe": {
         "status": 404
       },
-      "note": "No route at the base; anonymous probes see 404. argus still names the retired api.read host for this Worker."
+      "note": "No route at the base; anonymous probes see 404. argus still names the retired api.read host for this Worker. POST /save (myargus#742) saves a chapter; the audiobook intake posts to it (homelab#592)."
     },
     {
       "id": "jobs-api",
