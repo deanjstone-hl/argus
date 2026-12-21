@@ -87,7 +87,7 @@
     {"name":"implement","description":"Build a spec or tickets yourself, test-first, in this session on the current branch","category":"skill"},
     {"name":"implement-spec","description":"Fan a /to-spec spec's /to-tickets task graph out to parallel implementer subagents, merging onto an integration branch","category":"skill"},
     {"name":"improve-codebase-architecture","description":"Scan a codebase for deepening opportunities, present them as a visual HTML report, then grill through whichever one…","category":"skill"},
-    {"name":"inbox-process","description":"Process ~/CONTEXT/00.INBOX/: triage quick-capture notes to an issue, a memory or discard (owner-approved), and ingest…","category":"skill"},
+    {"name":"inbox-process","description":"Process ~/cairn/00.INBOX/: triage quick-capture notes to an issue, a memory or discard (owner-approved), and ingest…","category":"skill"},
     {"name":"loop-me","description":"Grill me about specs for the workflows I want to build, within this workspace","category":"skill"},
     {"name":"mcp-builder","description":"Guide for creating high-quality MCP (Model Context Protocol) servers that enable LLMs to interact with external…","category":"skill"},
     {"name":"playwright-cli","description":"Automate browser interactions, test web pages and work with Playwright tests","category":"skill"},
