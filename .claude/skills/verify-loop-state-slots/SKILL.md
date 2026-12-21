@@ -89,6 +89,6 @@ Not covered by the wake check: sequences (the 30-minute spacing of `drain` wakes
 ## Coverage record
 
 - Covered: `apps/loop-state-mcp/src/store.ts` `standingOf`, `standingOfRow`, `placedSlots`, `placedByHost`, `budgetExemptRunning`, `toShownSlot`, `capRefusal`, `requireRoomForSlot` (its cap half), `slotStart`, `slotPark`, `slotUnpark`, `slotAwaitCi`, `slotResumeCi`, `slotClose`, `slotFree`, `slotList`, the `slots` block of `statusRead`, and in `wakeCheck` the homelab standby branch, `holderLeftHomelabSlots`, `slotRoom` and the `free_slot` answer.
-- Last confirmed against: the commit that added `holds_place` (`fix: keep a slot parked on an approval prompt under the caps`).
+- Last confirmed against: `0046e076` (`feat: make the budget-exempt slot limit configurable`, argus#316).
 
 After changing covered code, run the test. Move the commit above forward only once you have confirmed that the test still describes the code at the new commit. Check with `git log -3 --format='%h %s' -- apps/loop-state-mcp/src/store.ts` whether a later commit touched the store.
