@@ -37,8 +37,8 @@ describe('evaluateTimers', () => {
     expect(result.status).toBe('healthy')
     expect(result.detail.host).toBe('lnv-lgn5')
     expect(result.detail.timers.map((entry) => entry.timer)).toEqual([
-      'argus-context-fetch-install.timer',
       'launchpadlib-cache-clean.timer',
+      'memory-mcp-fetch-install.timer',
       'memory-reconcile.timer',
       'systemd-tmpfiles-clean.timer',
       't3-auto-update.timer',

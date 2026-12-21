@@ -253,6 +253,8 @@ describe('deploy.sh default SYSTEMD_UNITS (argus#112)', () => {
     const units = parseUnitList(line?.slice('SYSTEMD_UNITS='.length))
     const target = units.find((entry) => entry.unit === 'atto1-collector-push.service')
     expect(target).toEqual({ unit: 'atto1-collector-push.service', scope: 'user' })
+    expect(units.map((entry) => entry.unit)).toContain('memory-mcp-fetch-install.timer')
+    expect(units.map((entry) => entry.unit)).not.toContain('argus-context-fetch-install.timer')
 
     const calls: string[][] = []
     const checkWith = async (properties: string) => {

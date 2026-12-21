@@ -26,33 +26,6 @@
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }},
-"argus-context-fetch-install.timer": {"unit": {
-  "Unit": "argus-context-fetch-install.service",
-  "NextElapseUSecRealtime": "Fri 2026-10-16 19:00:00 UTC",
-  "NextElapseUSecMonotonic": "0",
-  "LastTriggerUSec": "Thu 2026-10-15 19:00:19 UTC",
-  "Result": "success",
-  "Id": "argus-context-fetch-install.timer",
-  "LoadState": "loaded",
-  "ActiveState": "active",
-  "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/argus-context-fetch-install.timer",
-  "UnitFileState": "enabled",
-  "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
-}, "triggers": {
-  "Result": "success",
-  "NRestarts": "0",
-  "ExecMainStartTimestamp": "Thu 2026-10-15 19:00:19 UTC",
-  "ExecMainExitTimestamp": "Thu 2026-10-15 19:00:26 UTC",
-  "ExecMainStatus": "0",
-  "Id": "argus-context-fetch-install.service",
-  "LoadState": "loaded",
-  "ActiveState": "inactive",
-  "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/argus-context-fetch-install.service",
-  "UnitFileState": "linked",
-  "ActiveEnterTimestamp": ""
-}},
 "budget-api-cron.timer": {"unit": {
   "Unit": "budget-api-cron.service",
   "NextElapseUSecRealtime": "Sat 2026-10-17 09:00:00 UTC",
@@ -159,6 +132,33 @@
   "SubState": "dead",
   "FragmentPath": "/usr/lib/systemd/user/launchpadlib-cache-clean.service",
   "UnitFileState": "static",
+  "ActiveEnterTimestamp": ""
+}},
+"memory-mcp-fetch-install.timer": {"unit": {
+  "Unit": "memory-mcp-fetch-install.service",
+  "NextElapseUSecRealtime": "Fri 2026-10-16 19:00:00 UTC",
+  "NextElapseUSecMonotonic": "0",
+  "LastTriggerUSec": "Thu 2026-10-15 19:00:19 UTC",
+  "Result": "success",
+  "Id": "memory-mcp-fetch-install.timer",
+  "LoadState": "loaded",
+  "ActiveState": "active",
+  "SubState": "waiting",
+  "FragmentPath": "/home/srvr/.config/systemd/user/memory-mcp-fetch-install.timer",
+  "UnitFileState": "enabled",
+  "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
+}, "triggers": {
+  "Result": "success",
+  "NRestarts": "0",
+  "ExecMainStartTimestamp": "Thu 2026-10-15 19:00:19 UTC",
+  "ExecMainExitTimestamp": "Thu 2026-10-15 19:00:26 UTC",
+  "ExecMainStatus": "0",
+  "Id": "memory-mcp-fetch-install.service",
+  "LoadState": "loaded",
+  "ActiveState": "inactive",
+  "SubState": "dead",
+  "FragmentPath": "/home/srvr/.config/systemd/user/memory-mcp-fetch-install.service",
+  "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
 "repo-git-sync.timer": {"unit": {

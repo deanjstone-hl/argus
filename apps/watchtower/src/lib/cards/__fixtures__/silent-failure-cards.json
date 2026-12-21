@@ -25,24 +25,6 @@
           "problem": null
         },
         {
-          "timer": "argus-context-fetch-install.timer",
-          "service": "argus-context-fetch-install.service",
-          "unitFileState": "enabled",
-          "activeState": "active",
-          "vendor": false,
-          "lastTrigger": "2026-10-15T19:00:19.000Z",
-          "nextTrigger": "2026-10-16T19:00:00.000Z",
-          "lastRun": {
-            "activeState": "inactive",
-            "result": "success",
-            "exitStatus": 0,
-            "startedAt": "2026-10-15T19:00:19.000Z",
-            "exitedAt": "2026-10-15T19:00:26.000Z"
-          },
-          "lastSuccessAt": "2026-10-15T19:00:26.000Z",
-          "problem": null
-        },
-        {
           "timer": "budget-api-cron.timer",
           "service": "budget-api-cron.service",
           "unitFileState": "enabled",
@@ -112,6 +94,24 @@
             "exitedAt": null
           },
           "lastSuccessAt": null,
+          "problem": null
+        },
+        {
+          "timer": "memory-mcp-fetch-install.timer",
+          "service": "memory-mcp-fetch-install.service",
+          "unitFileState": "enabled",
+          "activeState": "active",
+          "vendor": false,
+          "lastTrigger": "2026-10-15T19:00:19.000Z",
+          "nextTrigger": "2026-10-16T19:00:00.000Z",
+          "lastRun": {
+            "activeState": "inactive",
+            "result": "success",
+            "exitStatus": 0,
+            "startedAt": "2026-10-15T19:00:19.000Z",
+            "exitedAt": "2026-10-15T19:00:26.000Z"
+          },
+          "lastSuccessAt": "2026-10-15T19:00:26.000Z",
           "problem": null
         },
         {
@@ -324,13 +324,13 @@
       "host": "lnv-lgn5",
       "timers": [
         {
-          "timer": "argus-context-fetch-install.timer",
-          "service": "argus-context-fetch-install.service",
+          "timer": "launchpadlib-cache-clean.timer",
+          "service": "launchpadlib-cache-clean.service",
           "unitFileState": "enabled",
           "activeState": "active",
-          "vendor": false,
-          "lastTrigger": "2026-10-15T22:34:08.000Z",
-          "nextTrigger": "2026-10-16T20:00:00.000Z",
+          "vendor": true,
+          "lastTrigger": "2026-10-16T07:32:09.000Z",
+          "nextTrigger": null,
           "lastRun": {
             "activeState": "inactive",
             "result": "success",
@@ -342,13 +342,13 @@
           "problem": null
         },
         {
-          "timer": "launchpadlib-cache-clean.timer",
-          "service": "launchpadlib-cache-clean.service",
+          "timer": "memory-mcp-fetch-install.timer",
+          "service": "memory-mcp-fetch-install.service",
           "unitFileState": "enabled",
           "activeState": "active",
-          "vendor": true,
-          "lastTrigger": "2026-10-16T07:32:09.000Z",
-          "nextTrigger": null,
+          "vendor": false,
+          "lastTrigger": "2026-10-15T22:34:08.000Z",
+          "nextTrigger": "2026-10-16T20:00:00.000Z",
           "lastRun": {
             "activeState": "inactive",
             "result": "success",
