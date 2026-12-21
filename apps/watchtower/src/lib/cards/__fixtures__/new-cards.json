@@ -117,7 +117,7 @@
     "checked_at": "2026-10-16T11:40:00.000Z"
   },
   {
-    "service_key": "systemd:argus-context-fetch-install.timer",
+    "service_key": "systemd:memory-mcp-fetch-install.timer",
     "host": "homelab",
     "status": "healthy",
     "detail": {
@@ -129,7 +129,7 @@
       "activeSince": "2026-10-09T00:13:02.000Z",
       "restarts": null,
       "timer": {
-        "service": "argus-context-fetch-install.service",
+        "service": "memory-mcp-fetch-install.service",
         "lastTrigger": "2026-10-15T19:00:19.000Z",
         "nextTrigger": "2026-10-16T19:00:00.000Z",
         "lastRun": {

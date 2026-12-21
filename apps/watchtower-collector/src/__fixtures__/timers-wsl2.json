@@ -1,31 +1,4 @@
 {
-"argus-context-fetch-install.timer": {"unit": {
-  "Unit": "argus-context-fetch-install.service",
-  "NextElapseUSecRealtime": "Fri 2026-10-16 20:00:00 UTC",
-  "NextElapseUSecMonotonic": "0",
-  "LastTriggerUSec": "Thu 2026-10-15 22:34:08 UTC",
-  "Result": "success",
-  "Id": "argus-context-fetch-install.timer",
-  "LoadState": "loaded",
-  "ActiveState": "active",
-  "SubState": "waiting",
-  "FragmentPath": "/home/deanj/.config/systemd/user/argus-context-fetch-install.timer",
-  "UnitFileState": "enabled",
-  "ActiveEnterTimestamp": "Fri 2026-10-16 07:27:12 UTC"
-}, "triggers": {
-  "Result": "success",
-  "NRestarts": "0",
-  "ExecMainStartTimestamp": "",
-  "ExecMainExitTimestamp": "",
-  "ExecMainStatus": "0",
-  "Id": "argus-context-fetch-install.service",
-  "LoadState": "loaded",
-  "ActiveState": "inactive",
-  "SubState": "dead",
-  "FragmentPath": "/home/deanj/.config/systemd/user/argus-context-fetch-install.service",
-  "UnitFileState": "linked",
-  "ActiveEnterTimestamp": ""
-}},
 "launchpadlib-cache-clean.timer": {"unit": {
   "Unit": "launchpadlib-cache-clean.service",
   "NextElapseUSecRealtime": "",
@@ -51,6 +24,33 @@
   "SubState": "dead",
   "FragmentPath": "/usr/lib/systemd/user/launchpadlib-cache-clean.service",
   "UnitFileState": "static",
+  "ActiveEnterTimestamp": ""
+}},
+"memory-mcp-fetch-install.timer": {"unit": {
+  "Unit": "memory-mcp-fetch-install.service",
+  "NextElapseUSecRealtime": "Fri 2026-10-16 20:00:00 UTC",
+  "NextElapseUSecMonotonic": "0",
+  "LastTriggerUSec": "Thu 2026-10-15 22:34:08 UTC",
+  "Result": "success",
+  "Id": "memory-mcp-fetch-install.timer",
+  "LoadState": "loaded",
+  "ActiveState": "active",
+  "SubState": "waiting",
+  "FragmentPath": "/home/deanj/.config/systemd/user/memory-mcp-fetch-install.timer",
+  "UnitFileState": "enabled",
+  "ActiveEnterTimestamp": "Fri 2026-10-16 07:27:12 UTC"
+}, "triggers": {
+  "Result": "success",
+  "NRestarts": "0",
+  "ExecMainStartTimestamp": "",
+  "ExecMainExitTimestamp": "",
+  "ExecMainStatus": "0",
+  "Id": "memory-mcp-fetch-install.service",
+  "LoadState": "loaded",
+  "ActiveState": "inactive",
+  "SubState": "dead",
+  "FragmentPath": "/home/deanj/.config/systemd/user/memory-mcp-fetch-install.service",
+  "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
 "memory-reconcile.timer": {"unit": {

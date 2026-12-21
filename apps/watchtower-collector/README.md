@@ -150,7 +150,7 @@ remembers, each dated from its `scan:Age`. Once homelab's own scan app ships
 | `taskview-api.service` | user | TaskView's API, behind `taskview-web` ([homelab#220](https://github.com/deanjstone/homelab/issues/220)) |
 | `taskview-migrate.service` | user | TaskView's boot-time migration oneshot (`RemainAfterExit`, so `active` once it succeeds); the API needs it |
 | `budget-api-cron.timer` | user | Budget Buddy's daily notifications |
-| `argus-context-fetch-install.timer` | user | memory-mcp's daily fetch-install |
+| `memory-mcp-fetch-install.timer` | user | memory-mcp's daily fetch-install |
 | `session-tasks.timer` | user | the daily briefing and memory consolidation |
 | `inbox-ingest.timer` | user | cairn inbox ingest |
 | `repo-git-sync.timer`, `vault-git-sync.timer` | user | keep `~/repos`, `~/cairn` and `~/CORTEX` current |
