@@ -295,8 +295,8 @@
           "problem": null
         },
         {
-          "timer": "vault-git-sync.timer",
-          "service": "vault-git-sync.service",
+          "timer": "kb-git-sync.timer",
+          "service": "kb-git-sync.service",
           "unitFileState": "enabled",
           "activeState": "active",
           "vendor": false,
@@ -414,8 +414,8 @@
           "problem": null
         },
         {
-          "timer": "vault-sync.timer",
-          "service": "vault-sync.service",
+          "timer": "kb-sync.timer",
+          "service": "kb-sync.service",
           "unitFileState": "enabled",
           "activeState": "active",
           "vendor": false,

@@ -235,7 +235,7 @@ export type HostReport = {
   timers?: Record<string, { unit: Record<string, string>; triggers?: Record<string, string> }>
   // memory-reconcile's heartbeat file, which runs on WSL2 only.
   memoryReconcile?: MemoryReconcileReport
-  // The vault-sync SessionStart check, run once per vault.
+  // The kb-sync SessionStart check, run once per vault.
   vaults?: VaultSyncReport[]
   // argus-config's hooks/t3-stale.py, run for this host. Absent from a shim
   // older than the T3 card.
@@ -259,7 +259,7 @@ export type MemoryReconcileReport = {
   error: string | null
 }
 
-// One vault as argus-config's hooks/vault-staleness.sh sees it: the lines it
+// One vault as argus-config's hooks/kb-staleness.sh sees it: the lines it
 // prints are the session-start `Vault sync:` signal, and none means healthy.
 export type VaultSyncReport = {
   name: string

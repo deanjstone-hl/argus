@@ -37,12 +37,12 @@ describe('evaluateTimers', () => {
     expect(result.status).toBe('healthy')
     expect(result.detail.host).toBe('lnv-lgn5')
     expect(result.detail.timers.map((entry) => entry.timer)).toEqual([
+      'kb-sync.timer',
       'launchpadlib-cache-clean.timer',
       'memory-mcp-fetch-install.timer',
       'memory-reconcile.timer',
       'systemd-tmpfiles-clean.timer',
       't3-auto-update.timer',
-      'vault-sync.timer',
     ])
     expect(timer(result.detail, 'systemd-tmpfiles-clean.timer')).toMatchObject({ vendor: true, unitFileState: 'disabled', problem: null })
   })
@@ -82,8 +82,8 @@ describe('evaluateTimers', () => {
   })
 
   it('shows an enabled timer that is not running as inactive', () => {
-    const timers = edit(WSL2, 'vault-sync.timer', { ActiveState: 'inactive', SubState: 'dead' })
-    expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([['vault-sync.timer', 'inactive']])
+    const timers = edit(WSL2, 'kb-sync.timer', { ActiveState: 'inactive', SubState: 'dead' })
+    expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([['kb-sync.timer', 'inactive']])
   })
 
   it('shows a timer whose last run failed', () => {
@@ -94,20 +94,20 @@ describe('evaluateTimers', () => {
   })
 
   it('shows a timer whose next run is more than five minutes late as overdue', () => {
-    const timers = edit(WSL2, 'vault-sync.timer', { NextElapseUSecRealtime: 'Fri 2026-10-16 13:20:00 UTC' })
-    expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([['vault-sync.timer', 'overdue']])
-    const late = edit(WSL2, 'vault-sync.timer', { NextElapseUSecRealtime: 'Fri 2026-10-16 13:27:00 UTC' })
+    const timers = edit(WSL2, 'kb-sync.timer', { NextElapseUSecRealtime: 'Fri 2026-10-16 13:20:00 UTC' })
+    expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([['kb-sync.timer', 'overdue']])
+    const late = edit(WSL2, 'kb-sync.timer', { NextElapseUSecRealtime: 'Fri 2026-10-16 13:27:00 UTC' })
     expect(problems(evaluateTimers('lnv-lgn5', late, NOW).detail)).toEqual([])
   })
 
   it('treats a run in progress as fine', () => {
-    const timers = edit(WSL2, 'vault-sync.timer', {}, { ActiveState: 'activating', Result: 'success' })
+    const timers = edit(WSL2, 'kb-sync.timer', {}, { ActiveState: 'activating', Result: 'success' })
     expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([])
   })
 
   it('shows a timer whose unit file is gone as not loaded', () => {
-    const timers = edit(WSL2, 'vault-sync.timer', { LoadState: 'not-found', ActiveState: 'inactive' })
-    expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([['vault-sync.timer', 'not-loaded']])
+    const timers = edit(WSL2, 'kb-sync.timer', { LoadState: 'not-found', ActiveState: 'inactive' })
+    expect(problems(evaluateTimers('lnv-lgn5', timers, NOW).detail)).toEqual([['kb-sync.timer', 'not-loaded']])
   })
 
   it('is degraded when a host has no timers at all to report', () => {

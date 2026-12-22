@@ -103,7 +103,7 @@ secret_ok NOTICE_BOARD_TOKEN         "notice-board-token-homelab"
 # ── non-secret config — override via env if these change ────────────────────
 # User units bare, system units as system:<unit>. A timer reports its last
 # trigger and how the run it triggered ended (argus#682).
-SYSTEMD_UNITS="${SYSTEMD_UNITS:-agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,atto1-collector-push.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,memory-mcp-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,vault-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service}"
+SYSTEMD_UNITS="${SYSTEMD_UNITS:-agent-engine.service,ops-hub.service,watchtower-collector.service,budget-api.service,atto1-collector-push.service,t3code.service,taskview-web.service,taskview-api.service,taskview-migrate.service,budget-api-cron.timer,memory-mcp-fetch-install.timer,session-tasks.timer,inbox-ingest.timer,repo-git-sync.timer,kb-git-sync.timer,runner-watchdog.timer,system:cloudflared.service,system:tailscaled.service,system:postgresql@16-main.service,system:borgmatic.timer,paperless-webserver.service,paperless-consumer.service,paperless-task-queue.service,paperless-scheduler.service,system:valkey-server.service}"
 # The GitHub owner of the repos below (the repos moved to deanjstone-hl); the runner
 # and CI cards read every repo under it.
 GITHUB_OWNER="${GITHUB_OWNER:-deanjstone-hl}"
@@ -155,9 +155,10 @@ AI_USAGE_WSL2_URL="${AI_USAGE_WSL2_URL:-http://$(private_value AI_USAGE_WSL2_URL
 # them off.
 HOST_REPORT_WSL2_URL="${HOST_REPORT_WSL2_URL-http://$(private_value HOST_REPORT_WSL2_URL ARGUS_TAILSCALE_IP_WSL2):8765/host}"
 HOST_REPORT_WSL2_UNITS="${HOST_REPORT_WSL2_UNITS:-agent-engine.service,memory-reconcile.timer}"
-# Vaults with a vault-sync card, by the session-start vault-staleness.sh: on
+# Vaults with a kb-sync card, by the session-start kb-staleness.sh: on
 # homelab as directories, from the WSL2 shim's report by name (argus#686).
-VAULT_DIRS="${VAULT_DIRS-${HOME}/cairn,${HOME}/CORTEX}"
+# Compatibility until step 3 (cairn#683): the old VAULT_DIRS is still accepted.
+KB_DIRS="${KB_DIRS-${VAULT_DIRS-${HOME}/cairn,${HOME}/CORTEX}}"
 HOST_REPORT_WSL2_VAULTS="${HOST_REPORT_WSL2_VAULTS:-cairn,CORTEX}"
 # The notice board on this host, on loopback (served by deanjstone-hl/ops-hub).
 NOTICE_BOARD_URL="${NOTICE_BOARD_URL:-http://127.0.0.1:3790}"
@@ -211,7 +212,7 @@ chmod 600 "$ENV_FILE"
   [[ -n "$HOST_REPORT_WSL2_URL" ]] && echo "HOST_REPORT_WSL2_URL=${HOST_REPORT_WSL2_URL}"
   echo "HOST_REPORT_WSL2_UNITS=${HOST_REPORT_WSL2_UNITS}"
   echo "HOST_REPORT_WSL2_VAULTS=${HOST_REPORT_WSL2_VAULTS}"
-  echo "VAULT_DIRS=${VAULT_DIRS}"
+  echo "KB_DIRS=${KB_DIRS}"
   echo "NOTICE_BOARD_URL=${NOTICE_BOARD_URL}"
   [[ -n "$NOTICE_BOARD_TOKEN" ]] && echo "NOTICE_BOARD_TOKEN=${NOTICE_BOARD_TOKEN}"
   echo "GITHUB_OWNER=${GITHUB_OWNER}"

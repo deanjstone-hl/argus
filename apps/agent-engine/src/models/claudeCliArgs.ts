@@ -3,7 +3,7 @@
  *
  * The child otherwise inherits the owner's user-level Claude Code hooks, including
  * SessionStart (`sync-files-to-supabase.js`, `memory-reconcile.sh`) and SessionEnd
- * (`session-stub.sh`, `vault-auto-commit.sh`) hooks that write memory and the vault, a
+ * (`session-stub.sh`, `kb-auto-commit.sh`) hooks that write memory and the vault, a
  * second writer racing `memory-reconcile.timer` on every turn (#608).
  *
  * `--settings` takes an inline JSON string and outranks user, project and local settings

@@ -14,8 +14,8 @@ endpoints; any other path is a 404 and any other method a 405:
   every `--user` timer (`systemctl --user list-unit-files --type=timer`, disabled ones too; a template such as `loop-wake@.timer` is skipped and its instances come from `list-units --type=timer --all`), the
   memory-reconcile heartbeat (`CAIRN_RECONCILE_HEARTBEAT_FILE`, default
   `~/.argus/memory-reconcile-heartbeat.json`), and the output of argus-config's
-  `hooks/vault-staleness.sh` run once per vault in `HOST_VAULTS` (default `~/cairn,~/CORTEX`;
-  hook path `HOST_VAULT_HOOK`, default `~/.argus/hooks/vault-staleness.sh`). The hook runs
+  `hooks/kb-staleness.sh` run once per vault in `HOST_VAULTS` (default `~/cairn,~/CORTEX`;
+  hook path `HOST_VAULT_HOOK`, default `~/.argus/hooks/kb-staleness.sh`). The hook runs
   `git ls-remote`, so its result is reused for 4 minutes. For the T3 card
   ([#1175](https://github.com/deanjstone/argus/issues/1175)) it runs argus-config's
   `hooks/t3-stale.py --no-state` (hook path `HOST_T3_STALE_HOOK`, default

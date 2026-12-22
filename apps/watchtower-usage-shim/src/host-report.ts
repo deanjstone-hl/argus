@@ -32,7 +32,7 @@ const UNIT_PROPERTIES = [
 // src/timer-freshness.ts TIMER_PROPERTIES); keep the two lists in step.
 const TIMER_PROPERTIES = [...UNIT_PROPERTIES, 'UnitFileState', 'FragmentPath']
 
-// vault-staleness.sh asks the remote with `git ls-remote`, so it is not run
+// kb-staleness.sh asks the remote with `git ls-remote`, so it is not run
 // on every poll: the collector reads /host every minute, the vault cards
 // every five.
 const VAULT_CACHE_MS = 4 * 60_000
@@ -48,7 +48,7 @@ export interface HostDeps {
   readFile: (path: string) => Promise<string>
   systemctl: (args: string[]) => Promise<string>
   isCheckout: (dir: string) => Promise<boolean>
-  // argus-config's hooks/vault-staleness.sh for one vault: what it prints.
+  // argus-config's hooks/kb-staleness.sh for one vault: what it prints.
   runVaultHook: (hookPath: string, dir: string) => Promise<string>
   // argus-config's hooks/t3-stale.py --no-state for one host: what it prints.
   runT3Stale: (hookPath: string, host: string) => Promise<string>

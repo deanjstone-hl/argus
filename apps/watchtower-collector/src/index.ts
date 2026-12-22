@@ -27,7 +27,7 @@ import { createGithubApi } from './github-api.js'
 import { createNoticeBoardAdapter } from './adapters/notice-board.js'
 import { createTimersAdapter, listUserTimers } from './timer-freshness.js'
 import { createT3StaleAdapter, defaultT3StaleDeps, runT3StaleCheck } from './t3-stale.js'
-import { createVaultSyncAdapters, defaultVaultSyncDeps, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck } from './vault-sync.js'
+import { createVaultSyncAdapters, defaultVaultSyncDeps, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck } from './kb-sync.js'
 import {
   createAiUsageAdapter,
   createLocalHostSource,
@@ -186,10 +186,10 @@ if (tailscaleDevices.length > 0) {
   console.warn('[collector] TAILSCALE_DEVICES not set, skipping tailscale adapters')
 }
 
-// homelab's vaults, by the same vault-staleness.sh the session-start
-// `Vault sync:` line runs (argus#686). Set VAULT_DIRS empty to turn them off.
+// homelab's vaults, by the same kb-staleness.sh the session-start
+// `Vault sync:` line runs (argus#686). Set KB_DIRS empty to turn them off.
 const vaultDirs = parseVaultList(resolveVaultDirs(process.env, home))
-const vaultSyncDeps = defaultVaultSyncDeps(process.env.VAULT_STALENESS_HOOK ?? `${home}/.argus/hooks/vault-staleness.sh`)
+const vaultSyncDeps = defaultVaultSyncDeps(process.env.VAULT_STALENESS_HOOK ?? `${home}/.argus/hooks/kb-staleness.sh`)
 adapters.push(
   ...createVaultSyncAdapters(
     'homelab',

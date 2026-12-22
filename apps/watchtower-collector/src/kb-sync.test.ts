@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { runCheck } from './poller.js'
-import { createVaultSyncAdapters, evaluateVaultSync, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck, type VaultSyncDeps } from './vault-sync.js'
+import { createVaultSyncAdapters, evaluateVaultSync, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck, type VaultSyncDeps } from './kb-sync.js'
 
 vi.mock('./record-check.js', () => ({ recordCheck: vi.fn() }))
 
-// What argus-config's hooks/vault-staleness.sh really printed, 2026-10-16, run
+// What argus-config's hooks/kb-staleness.sh really printed, 2026-10-16, run
 // on a scratch cairn clone holding three commits from 05:00 UTC its origin
 // never received.
-const UNPUBLISHED = readFileSync(new URL('./__fixtures__/vault-staleness-unpublished.txt', import.meta.url), 'utf8')
-const HOOK = '/home/srvr/.argus/hooks/vault-staleness.sh'
+const UNPUBLISHED = readFileSync(new URL('./__fixtures__/kb-staleness-unpublished.txt', import.meta.url), 'utf8')
+const HOOK = '/home/srvr/.argus/hooks/kb-staleness.sh'
 
 function deps(output: string, overrides: Partial<VaultSyncDeps> = {}) {
   const runs: Array<{ hook: string; dir: string }> = []
@@ -39,8 +39,16 @@ describe('vault defaults (cairn#314)', () => {
     expect(resolveVaultDirs({}, '/home/srvr')).toBe('/home/srvr/cairn,/home/srvr/CORTEX')
   })
 
-  it('lets VAULT_DIRS override the default', () => {
+  it('lets KB_DIRS override the default', () => {
+    expect(resolveVaultDirs({ KB_DIRS: '/p/one,/p/two' }, '/home/srvr')).toBe('/p/one,/p/two')
+  })
+
+  it('accepts the old VAULT_DIRS until step 3', () => {
     expect(resolveVaultDirs({ VAULT_DIRS: '/p/one,/p/two' }, '/home/srvr')).toBe('/p/one,/p/two')
+  })
+
+  it('prefers KB_DIRS when both names are set', () => {
+    expect(resolveVaultDirs({ KB_DIRS: '/kb/one', VAULT_DIRS: '/old/one' }, '/home/srvr')).toBe('/kb/one')
   })
 
   it('defaults the WSL2 vault names to cairn,CORTEX', () => {
@@ -101,7 +109,7 @@ describe('evaluateVaultSync', () => {
   })
 
   it('throws a degraded error when the hook could not run', () => {
-    expect(() => evaluateVaultSync({ ...base, error: 'hook missing' })).toThrow(/vault-staleness.sh could not run: hook missing/)
+    expect(() => evaluateVaultSync({ ...base, error: 'hook missing' })).toThrow(/kb-staleness.sh could not run: hook missing/)
   })
 })
 
@@ -124,6 +132,6 @@ describe('createVaultSyncAdapters', () => {
     const [adapter] = createVaultSyncAdapters('lnv-lgn5', ['cairn'], async () => undefined)
     const result = await runCheck(adapter!)
     expect(result.status).toBe('degraded')
-    expect(result.detail).toEqual({ error: 'cairn is not in the vault-sync report' })
+    expect(result.detail).toEqual({ error: 'cairn is not in the kb-sync report' })
   })
 })

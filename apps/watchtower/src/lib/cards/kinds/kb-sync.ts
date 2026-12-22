@@ -1,15 +1,15 @@
 import { list, row, rows, text } from '../fields'
 import type { CardFormatter } from '../types'
 
-// `<host>:vault:<name>`: the session-start vault-sync check (argus-config's
-// vault-staleness.sh) run on that host. The hook's lines are the reason,
+// `<host>:vault:<name>`: the session-start kb-sync check (argus-config's
+// kb-staleness.sh) run on that host. The hook's lines are the reason,
 // in its own words.
 const KEY = /^[\w-]+:vault:(.+)$/
 
 const tildePath = (path: string) => path.replace(/^\/home\/[^/]+/, '~')
 
-export const vaultSyncFormatter: CardFormatter = {
-  id: 'vault-sync',
+export const kbSyncFormatter: CardFormatter = {
+  id: 'kb-sync',
   matches: (check) => KEY.test(check.service_key),
   format: (check, detail) => {
     const vault = text(detail, 'vault') ?? KEY.exec(check.service_key)?.[1] ?? check.service_key

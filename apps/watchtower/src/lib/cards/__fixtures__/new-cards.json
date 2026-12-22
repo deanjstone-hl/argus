@@ -252,7 +252,7 @@
     "checked_at": "2026-10-16T11:40:00.000Z"
   },
   {
-    "service_key": "systemd:vault-git-sync.timer",
+    "service_key": "systemd:kb-git-sync.timer",
     "host": "homelab",
     "status": "healthy",
     "detail": {
@@ -264,7 +264,7 @@
       "activeSince": "2026-10-09T00:13:02.000Z",
       "restarts": null,
       "timer": {
-        "service": "vault-git-sync.service",
+        "service": "kb-git-sync.service",
         "lastTrigger": "2026-10-16T11:02:44.000Z",
         "nextTrigger": "2026-10-16T12:01:31.000Z",
         "lastRun": {
