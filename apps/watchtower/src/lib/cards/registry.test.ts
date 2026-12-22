@@ -8,7 +8,7 @@ import type { CardView, DetailRow } from './types.js'
 // degraded/down rows seen that day (syncthing, ai-usage, cloudflare:myargus)
 // and the ccbot unit's last row from 2026-09-24.
 const FIXTURES = JSON.parse(
-  readFileSync(new URL('./__fixtures__/real-checks.json', import.meta.url), 'utf8'),
+  readFileSync(new URL('./__fixtures__/synthetic-checks.json', import.meta.url), 'utf8'),
 ) as ServiceCheck[]
 
 const NOW = Date.parse('2026-10-16T09:42:00Z')
@@ -86,9 +86,9 @@ describe('ai-usage', () => {
     const view = card('ai-usage')
     expect(view.title).toBe('AI usage')
     expect(view.reason).toBe('wsl2 unreachable: fetch failed')
-    expect(view.summary).toBe('860.32M tokens · $542')
+    expect(view.summary).toBe('123.46M tokens · $42.50')
     expect(pairs(view.sections[0]!.rows)).toEqual([
-      ['homelab', '860.32M tokens · $542'],
+      ['homelab', '123.46M tokens · $42.50'],
       ['wsl2', 'unreachable · fetch failed'],
     ])
     expect(view.sections[0]!.rows[1]!.tone).toBe('warn')
@@ -148,11 +148,11 @@ describe('cloudflare', () => {
 describe('syncthing', () => {
   it('leads with what is out of sync and lists folders by state', () => {
     const view = card('syncthing')
-    expect(view.reason).toBe('2 items out of sync: claude-sessions-wsl2 syncing')
+    expect(view.reason).toBe('2 items out of sync: sample-sessions syncing')
     expect(pairs(view.sections[0]!.rows)).toEqual([
       ['CONTEXT', 'idle'],
       ['CORTEX', 'idle'],
-      ['claude-sessions-wsl2', 'syncing · 2 pending'],
+      ['sample-sessions', 'syncing · 2 pending'],
     ])
     expect(view.sections[0]!.rows[2]!.tone).toBe('warn')
   })
@@ -196,8 +196,8 @@ describe('homelab basics', () => {
   })
 
   it('names a Supabase project instead of its ref', () => {
-    const view = card('supabase:iyqhnvandyalaujyqbtj')
-    expect(view.title).toBe('myargus')
+    const view = card('supabase:sampleprojectaaaaaaaaaaaa')
+    expect(view.title).toBe('sample-app')
     expect(view.summary).toBe('active healthy · ap-southeast-2')
   })
 })
@@ -207,12 +207,12 @@ describe('printer and scanner', () => {
     const view = card('printer')
     expect(view.summary).toBe('idle · lowest ink 17%')
     expect(pairs(view.rows)).toEqual([
-      ['Model', 'EPSON WF-3820 Series'],
+      ['Model', 'Sample Printer Model'],
       ['Printer clock', '9h 0m ahead'],
     ])
     expect(view.sections.map((section) => section.title)).toEqual(['Ink', 'Queue', 'Recent jobs'])
     expect(view.sections[0]!.rows[0]).toMatchObject({ label: 'Black ink', value: '17%', swatch: '#000000' })
-    expect(view.sections[2]!.rows[0]!.value).toBe('LNV-LGN5\\deanj · 1 page · completed · 7d ago')
+    expect(view.sections[2]!.rows[0]!.value).toBe('sample-user · 1 page · completed · 7d ago')
   })
 
   it('gives the printer message, then its reasons, as the reason', () => {

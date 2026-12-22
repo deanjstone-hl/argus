@@ -4,14 +4,14 @@
     "host": "multi",
     "status": "degraded",
     "detail": {
-      "totalTokens": 860319582,
-      "totalCost": 541.6285711099999,
+      "totalTokens": 123456789,
+      "totalCost": 42.5,
       "hosts": [
         {
           "name": "homelab",
           "status": "healthy",
-          "totalTokens": 860319582,
-          "totalCost": 541.6285711099999,
+          "totalTokens": 123456789,
+          "totalCost": 42.5,
           "latestPeriod": "2026-10-16"
         },
         {
@@ -27,7 +27,7 @@
     "checked_at": "2026-10-16T07:26:17.935Z"
   },
   {
-    "service_key": "cloudflare:argus-memory-mcp",
+    "service_key": "cloudflare:sample-worker",
     "host": "cloudflare",
     "status": "healthy",
     "detail": {
@@ -39,7 +39,7 @@
         "script": {
           "created_on": "2026-06-11T02:52:49.107368Z",
           "modified_on": "2026-10-14T18:50:49.021601Z",
-          "id": "argus-memory-mcp",
+          "id": "sample-worker",
           "tag": "00000000000000000000000000000017",
           "tags": [],
           "deployment_id": "",
@@ -225,7 +225,7 @@
       "state": "idle",
       "reasons": [],
       "message": null,
-      "model": "EPSON WF-3820 Series",
+      "model": "Sample Printer Model",
       "markers": [
         {
           "name": "Black ink",
@@ -260,15 +260,15 @@
       "recentJobs": [
         {
           "id": 4,
-          "name": "Microsoft Word - Resume - Dean Johnstone.docx",
-          "user": "LNV-LGN5\\deanj",
+          "name": "Sample report.docx",
+          "user": "sample-user",
           "state": "completed",
           "pages": 1,
           "at": "2026-10-09T05:55:10.834Z"
         },
         {
           "id": 3,
-          "name": "Client details form (6)",
+          "name": "Sample form",
           "user": "mobile",
           "state": "completed",
           "pages": 2,
@@ -304,22 +304,22 @@
     "checked_at": "2026-10-16T09:40:43.432Z"
   },
   {
-    "service_key": "supabase:centbxttgyenxtkknepx",
+    "service_key": "supabase:samplebbbbbbbbbbbbbbbbbbb",
     "host": "supabase",
     "status": "healthy",
     "detail": {
-      "name": "claude-memory",
+      "name": "sample-memory",
       "projectStatus": "ACTIVE_HEALTHY",
       "region": "ap-southeast-1"
     },
     "checked_at": "2026-10-16T09:36:08.377Z"
   },
   {
-    "service_key": "supabase:iyqhnvandyalaujyqbtj",
+    "service_key": "supabase:sampleprojectaaaaaaaaaaaa",
     "host": "supabase",
     "status": "healthy",
     "detail": {
-      "name": "myargus",
+      "name": "sample-app",
       "projectStatus": "ACTIVE_HEALTHY",
       "region": "ap-southeast-2"
     },
@@ -344,7 +344,7 @@
           "needTotalItems": 0
         },
         {
-          "id": "claude-sessions-wsl2",
+          "id": "sample-sessions",
           "state": "syncing",
           "errors": 0,
           "needTotalItems": 2
