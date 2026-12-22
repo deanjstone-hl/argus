@@ -249,16 +249,10 @@ describe("the wiring", () => {
     }
   });
 
-  // The Pages project `watchtower` is deleted by the owner (argus#44 step 2). A push trigger would
-  // run this workflow against a missing project on the next collector change that touches the
-  // shared contract, and a red deploy-push run counts against trunk health (argus#78).
-  it("retires the Pages dashboard deploy: dispatch only, no push trigger, still deploy-branch only", () => {
-    const pages = read(".github/workflows/watchtower-deploy.yml");
-    const trigger = pages.split("\njobs:")[0];
-    expect(trigger).toContain("workflow_dispatch:");
-    expect(trigger).not.toMatch(/^\s*push:/m);
-    expect(trigger).not.toContain("branches: [main]");
-    expect(pages).toContain("if: github.ref == 'refs/heads/deploy'");
+  // The Pages project `watchtower` was deleted (argus#44), so its dispatch-only workflow went too
+  // (argus#325): it could only fail, and it read a token from Actions.
+  it("has no workflow for the deleted Pages dashboard", () => {
+    expect(existsSync(join(root, ".github/workflows/watchtower-deploy.yml"))).toBe(false);
   });
 
   describe("watchtower deploy workflow", () => {
@@ -277,36 +271,35 @@ describe("the wiring", () => {
       expect(trigger).toContain('".github/workflows/watchtower-deploy-worker.yml"');
     });
 
+    const stepRun = (name: string) => {
+      const text = workflow();
+      const step = text.slice(text.indexOf(`name: ${name}\n`));
+      return /^ {8}run: (.+)$/m.exec(step)?.[1] ?? "";
+    };
+
     it("calls wrangler directly, not the guarded package script", () => {
       expect(workflow()).not.toContain("run: pnpm run worker:deploy");
-      expect(workflow()).toContain("run: bash scripts/with-d1-id.sh pnpm exec wrangler deploy\n");
+      expect(stepRun("Deploy to Cloudflare Workers")).toMatch(/-- bash scripts\/with-d1-id\.sh pnpm exec wrangler deploy$/);
     });
 
-    it("dry-runs, then migrates, then deploys, so a failed migration stops the job before the Worker changes", () => {
+    it("is handed no secret: it reads every value on the host (argus#325)", () => {
+      expect(workflow()).not.toContain("secrets.");
+      expect(workflow()).not.toContain("BWS_");
+      expect(workflow()).toContain("runs-on: [self-hosted, homelab, deploy]");
+    });
+
+    it("checks the values, dry-runs, then migrates, then deploys, so a failure stops the job before the Worker changes", () => {
       const text = workflow();
-      const dryRun = text.indexOf("wrangler deploy --dry-run");
-      const migrate = text.indexOf("wrangler d1 migrations apply DB --remote");
-      const deploy = text.indexOf("run: bash scripts/with-d1-id.sh pnpm exec wrangler deploy\n");
-      expect(dryRun).toBeGreaterThan(-1);
-      expect(migrate).toBeGreaterThan(dryRun);
-      expect(deploy).toBeGreaterThan(migrate);
+      const at = ["--check ", "wrangler deploy --dry-run", "wrangler d1 migrations apply DB --remote", "name: Deploy to Cloudflare Workers"].map((part) => text.indexOf(part));
+      expect(at.every((index) => index > -1)).toBe(true);
+      expect(at).toEqual([...at].sort((x, y) => x - y));
     });
 
     it("keeps the schema token apart from the deploy token", () => {
-      const text = workflow();
-      const migrateStep = text.slice(text.indexOf("name: Apply D1 migrations"), text.indexOf("name: Deploy to Cloudflare Workers"));
-      expect(migrateStep).toContain("CLOUDFLARE_API_TOKEN: ${{ env.CLOUDFLARE_D1_TOKEN }}");
-      const deployStep = text.slice(text.indexOf("name: Deploy to Cloudflare Workers"));
-      // The deploy step sets no token of its own: wrangler reads the job's CLOUDFLARE_API_TOKEN, the
-      // key sm-action read from Secrets Manager, never the D1 token (argus#59).
-      expect(deployStep).not.toContain("CLOUDFLARE_API_TOKEN");
-      expect(deployStep).not.toContain("CLOUDFLARE_D1_TOKEN");
-    });
-
-    it("leaves the Pages workflow deploying the dashboard only", () => {
-      const pages = read(".github/workflows/watchtower-deploy.yml");
-      expect(pages).toContain("pages deploy");
-      expect(pages).not.toMatch(/wrangler deploy|migrations apply/);
+      expect(stepRun("Apply D1 migrations")).toContain("ARGUS_CF_D1_TOKEN=CLOUDFLARE_API_TOKEN");
+      expect(stepRun("Apply D1 migrations")).not.toContain("ARGUS_CF_API_TOKEN");
+      expect(stepRun("Deploy to Cloudflare Workers")).toContain("ARGUS_CF_API_TOKEN=CLOUDFLARE_API_TOKEN");
+      expect(stepRun("Deploy to Cloudflare Workers")).not.toContain("ARGUS_CF_D1_TOKEN");
     });
   });
 
@@ -640,11 +633,10 @@ describe("the scripts suite timeouts", () => {
 describe("deploy workflows that need no host run on GitHub-hosted runners", () => {
   const read = (path: string) => readFileSync(join(root, path), "utf8");
   const hosted = [
-    "watchtower-deploy-worker.yml",
-    "watchtower-deploy.yml",
     "ecosystem-release.yml",
   ];
   const hostDeploys = [
+    "watchtower-deploy-worker.yml",
     "loop-state-mcp-deploy.yml",
     "watchtower-collector-deploy.yml",
   ];

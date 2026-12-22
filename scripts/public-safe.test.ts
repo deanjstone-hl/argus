@@ -109,7 +109,7 @@ describe("the workflows in this repository", () => {
   });
 
   it("pass the public-repository rules", () => {
-    expect(checkWorkflows(workflows)).toEqual([]);
+    expect(checkWorkflows(workflows, { forbidBwsToken: true })).toEqual([]);
   });
 
   it("start nothing from a pull request except hosted, secret-free jobs", () => {
@@ -127,7 +127,7 @@ describe("the workflows in this repository", () => {
       .filter((file) => file.endsWith(".yml"))
       .filter((file) => /self-hosted/.test(code(readFileSync(join(workflows, file), "utf8"))));
     expect(hostWorkflows.length).toBeGreaterThan(0);
-    for (const file of hostWorkflows) expect(file, file).toMatch(/deploy\.yml$/);
+    for (const file of hostWorkflows) expect(file, file).toMatch(/deploy(-worker)?\.yml$/);
   });
 
   it("pin the gitleaks release the scan job installs by its published sha256, not a placeholder", () => {
@@ -298,7 +298,7 @@ describe("private values", () => {
     const wrangler = read("apps/watchtower/wrangler.jsonc");
     expect(wrangler).toContain('"database_id": "00000000-0000-4000-8000-0000000000d1"');
     expect(read("apps/watchtower/package.json")).toContain("bash scripts/with-d1-id.sh wrangler deploy");
-    expect(read(".github/workflows/watchtower-deploy-worker.yml")).toMatch(/^\s+[0-9a-f-]{36} > WATCHTOWER_D1_DATABASE_ID$/m);
+    expect(read(".github/workflows/watchtower-deploy-worker.yml")).toContain("ARGUS_WATCHTOWER_D1_DATABASE_ID=WATCHTOWER_D1_DATABASE_ID");
   });
 
   it(".env is ignored at the root, and the template is not", () => {

@@ -6,7 +6,7 @@
   "compatibility_flags": ["nodejs_compat"],
 
   // Reuses the api.myargus.cc/<app> base already hardcoded (but previously
-  // unused) as VITE_API_BASE_URL in .env.example / watchtower-deploy.yml —
+  // unused) as VITE_API_BASE_URL in .env.example —
   // a REST data API, distinct from the mcp.myargus.cc/<app> taxonomy used
   // by MCP-protocol Workers (the retired email-mcp Worker was the example).
   "routes": [

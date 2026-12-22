@@ -22,7 +22,6 @@ function runLint(directory: string) {
 const fixed = [
   "agent-cli-deploy.yml",
   "agent-engine-deploy.yml",
-  "watchtower-deploy.yml",
   "watchtower-usage-shim-deploy.yml",
 ];
 
