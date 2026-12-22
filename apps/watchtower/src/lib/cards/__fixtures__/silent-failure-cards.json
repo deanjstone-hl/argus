@@ -317,11 +317,11 @@
     "checked_at": "2026-10-16T13:30:00.000Z"
   },
   {
-    "service_key": "lnv-lgn5:timers",
-    "host": "lnv-lgn5",
+    "service_key": "sample-host:timers",
+    "host": "sample-host",
     "status": "healthy",
     "detail": {
-      "host": "lnv-lgn5",
+      "host": "sample-host",
       "timers": [
         {
           "timer": "launchpadlib-cache-clean.timer",
@@ -436,8 +436,8 @@
     "checked_at": "2026-10-16T13:30:00.000Z"
   },
   {
-    "service_key": "lnv-lgn5:memory-reconcile",
-    "host": "lnv-lgn5",
+    "service_key": "sample-host:memory-reconcile",
+    "host": "sample-host",
     "status": "degraded",
     "detail": {
       "path": "/home/sample-user/.argus/memory-reconcile-heartbeat.json",
@@ -448,7 +448,7 @@
       "deleted": 0,
       "refusals": [
         {
-          "key": "project-linux-server",
+          "key": "sample-project",
           "reason": "hash-mismatch",
           "seenAt": "2026-09-29T00:47:15.970Z"
         }
@@ -458,38 +458,38 @@
     "checked_at": "2026-10-16T13:30:00.000Z"
   },
   {
-    "service_key": "lnv-lgn5:vault:CONTEXT",
-    "host": "lnv-lgn5",
+    "service_key": "sample-host:vault:sample-vault",
+    "host": "sample-host",
     "status": "degraded",
     "detail": {
-      "vault": "CONTEXT",
-      "path": "/home/sample-user/CONTEXT",
+      "vault": "sample-vault",
+      "path": "/home/sample-user/sample-vault",
       "checkout": true,
       "lines": [
-        "Vault sync: CONTEXT has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal."
+        "Vault sync: sample-vault has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal."
       ]
     },
     "checked_at": "2026-10-16T13:30:00.000Z"
   },
   {
-    "service_key": "lnv-lgn5:vault:CORTEX",
-    "host": "lnv-lgn5",
+    "service_key": "sample-host:vault:sample-vault-2",
+    "host": "sample-host",
     "status": "healthy",
     "detail": {
-      "vault": "CORTEX",
-      "path": "/home/sample-user/CORTEX",
+      "vault": "sample-vault-2",
+      "path": "/home/sample-user/sample-vault-2",
       "checkout": true,
       "lines": []
     },
     "checked_at": "2026-10-16T13:30:00.000Z"
   },
   {
-    "service_key": "homelab:vault:CONTEXT",
+    "service_key": "homelab:vault:sample-vault",
     "host": "homelab",
     "status": "healthy",
     "detail": {
-      "vault": "CONTEXT",
-      "path": "/home/srvr/CONTEXT",
+      "vault": "sample-vault",
+      "path": "/home/sample-user/sample-vault",
       "checkout": true,
       "lines": []
     },
@@ -508,7 +508,7 @@
       "oldUnackedAfterMs": 86400000,
       "repos": [
         {
-          "repo": "github.com/deanjstone/argus",
+          "repo": "github.com/example-org/sample-repo-a",
           "queued": 1,
           "claimed": 1,
           "dead": 1,
