@@ -27,6 +27,14 @@ const linksJson = () => {
   return registry
 }
 
+describe('link check upstream', () => {
+  it('reads the frontend registry from deanjstone-hl, never the old owner path', () => {
+    const script = read('scripts/link-check.sh')
+    expect(script).toContain('https://raw.githubusercontent.com/deanjstone-hl/frontend/main/registry/links/links.json')
+    expect(script).not.toMatch(/deanjstone\/frontend/)
+  })
+})
+
 describe('vendored links registry', () => {
   it('every links.ts holds exactly the root links.json', () => {
     for (const dir of [VITE_PACKAGE, ...NODE_PACKAGES]) {
