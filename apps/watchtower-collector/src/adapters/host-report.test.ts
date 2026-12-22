@@ -182,10 +182,10 @@ describe('silent-failure cards from the host report', () => {
   const HEARTBEAT = JSON.parse(readFileSync(new URL('../__fixtures__/memory-reconcile-heartbeat-wsl2.json', import.meta.url), 'utf8'))
   const full = report({
     timers: TIMERS,
-    memoryReconcile: { path: '/home/deanj/.argus/memory-reconcile-heartbeat.json', heartbeat: HEARTBEAT, error: null },
+    memoryReconcile: { path: '/home/sample-user/.argus/memory-reconcile-heartbeat.json', heartbeat: HEARTBEAT, error: null },
     vaults: [
-      { name: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [], error: null },
-      { name: 'CORTEX', path: '/home/deanj/CORTEX', checkout: true, lines: [], error: null },
+      { name: 'cairn', path: '/home/sample-user/cairn', checkout: true, lines: [], error: null },
+      { name: 'CORTEX', path: '/home/sample-user/CORTEX', checkout: true, lines: [], error: null },
     ],
     t3Stale: {
       reading: { host: 'wsl2', active: '0.1.8-nightly.20261106.1', channel: 'nightly', threshold_days: 3, newest: '0.1.8-nightly.20261107.1', behind_days: 4, stale: true },
@@ -215,7 +215,7 @@ describe('silent-failure cards from the host report', () => {
   it('makes a card per vault', async () => {
     expect(await runCheck(byKey(full, 'lnv-lgn5:vault:CORTEX'))).toEqual({
       status: 'healthy',
-      detail: { vault: 'CORTEX', path: '/home/deanj/CORTEX', checkout: true, lines: [] },
+      detail: { vault: 'CORTEX', path: '/home/sample-user/CORTEX', checkout: true, lines: [] },
     })
   })
 

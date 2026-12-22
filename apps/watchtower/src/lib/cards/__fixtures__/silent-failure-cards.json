@@ -440,7 +440,7 @@
     "host": "lnv-lgn5",
     "status": "degraded",
     "detail": {
-      "path": "/home/deanj/.argus/memory-reconcile-heartbeat.json",
+      "path": "/home/sample-user/.argus/memory-reconcile-heartbeat.json",
       "lastRunAt": "2026-10-16T13:27:11.964Z",
       "ok": true,
       "lastError": null,
@@ -463,7 +463,7 @@
     "status": "degraded",
     "detail": {
       "vault": "CONTEXT",
-      "path": "/home/deanj/CONTEXT",
+      "path": "/home/sample-user/CONTEXT",
       "checkout": true,
       "lines": [
         "Vault sync: CONTEXT has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal."
@@ -477,7 +477,7 @@
     "status": "healthy",
     "detail": {
       "vault": "CORTEX",
-      "path": "/home/deanj/CORTEX",
+      "path": "/home/sample-user/CORTEX",
       "checkout": true,
       "lines": []
     },

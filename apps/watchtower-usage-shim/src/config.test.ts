@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { resolveHostConfig } from './config.js'
 
-const HOME = '/home/deanj'
+const HOME = '/home/sample-user'
 
 describe('resolveHostConfig (cairn#314)', () => {
   it('defaults the vaults to ~/cairn and ~/CORTEX', () => {
     const config = resolveHostConfig({ HOME })
     expect(config.vaults).toEqual([
-      { name: 'cairn', path: '/home/deanj/cairn' },
-      { name: 'CORTEX', path: '/home/deanj/CORTEX' },
+      { name: 'cairn', path: '/home/sample-user/cairn' },
+      { name: 'CORTEX', path: '/home/sample-user/CORTEX' },
     ])
   })
 
@@ -19,7 +19,7 @@ describe('resolveHostConfig (cairn#314)', () => {
 
   it('ignores the old CONTEXT_RECONCILE_HEARTBEAT_FILE name', () => {
     const config = resolveHostConfig({ HOME, CONTEXT_RECONCILE_HEARTBEAT_FILE: '/tmp/old.json' })
-    expect(config.heartbeatPath).toBe('/home/deanj/.argus/memory-reconcile-heartbeat.json')
+    expect(config.heartbeatPath).toBe('/home/sample-user/.argus/memory-reconcile-heartbeat.json')
   })
 
   it('lets HOST_VAULTS override the default', () => {

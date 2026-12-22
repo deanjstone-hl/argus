@@ -89,12 +89,12 @@ describe('runVaultSyncCheck', () => {
 })
 
 describe('evaluateVaultSync', () => {
-  const base = { name: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [], error: null }
+  const base = { name: 'cairn', path: '/home/sample-user/cairn', checkout: true, lines: [], error: null }
 
   it('is healthy when the hook prints nothing', () => {
     expect(evaluateVaultSync(base)).toEqual({
       status: 'healthy',
-      detail: { vault: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [] },
+      detail: { vault: 'cairn', path: '/home/sample-user/cairn', checkout: true, lines: [] },
     })
   })
 

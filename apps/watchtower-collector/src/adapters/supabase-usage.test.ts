@@ -13,7 +13,7 @@ const CAPTURED = JSON.parse(readFileSync(new URL('../__fixtures__/supabase-usage
   projects: Record<string, unknown>
   sizes: Record<string, unknown>
 }
-const REFS = ['iyqhnvandyalaujyqbtj', 'centbxttgyenxtkknepx']
+const REFS = ['sampleprojectaaaaaaaaaaaa', 'samplebbbbbbbbbbbbbbbbbbb']
 const MB = 1_000_000
 
 interface Call {
@@ -47,8 +47,8 @@ describe('Supabase usage adapters', () => {
   it('is one card per project, polled every five minutes', () => {
     const { adapters } = management()
     expect(adapters.map((adapter) => [adapter.key, adapter.host, adapter.intervalMs, adapter.failureStatus])).toEqual([
-      ['supabase-usage:iyqhnvandyalaujyqbtj', 'supabase', 300_000, 'unreachable'],
-      ['supabase-usage:centbxttgyenxtkknepx', 'supabase', 300_000, 'unreachable'],
+      ['supabase-usage:sampleprojectaaaaaaaaaaaa', 'supabase', 300_000, 'unreachable'],
+      ['supabase-usage:samplebbbbbbbbbbbbbbbbbbb', 'supabase', 300_000, 'unreachable'],
     ])
   })
 
@@ -58,7 +58,7 @@ describe('Supabase usage adapters', () => {
     expect(myargus).toEqual({
       status: 'healthy',
       detail: {
-        ref: 'iyqhnvandyalaujyqbtj',
+        ref: 'sampleprojectaaaaaaaaaaaa',
         name: 'myargus',
         plan: 'free',
         dbSizeBytes: 108_465_299,
@@ -76,9 +76,9 @@ describe('Supabase usage adapters', () => {
     const { adapters, calls } = management()
     await runCheck(adapters[0]!)
     expect(calls.map((call) => `${call.method} ${call.path}`)).toEqual([
-      'GET /v1/projects/iyqhnvandyalaujyqbtj',
-      'GET /v1/organizations/dsxrmczmxtvfsbfmpahx',
-      'POST /v1/projects/iyqhnvandyalaujyqbtj/database/query/read-only',
+      'GET /v1/projects/sampleprojectaaaaaaaaaaaa',
+      'GET /v1/organizations/samplecccccccccccccccccccc',
+      'POST /v1/projects/sampleprojectaaaaaaaaaaaa/database/query/read-only',
     ])
     expect(calls[2]?.body).toEqual({ query: 'select pg_database_size(current_database()) as bytes' })
     expect(new Set(calls.map((call) => call.authorization))).toEqual(new Set(['Bearer sbp-token']))
@@ -99,14 +99,14 @@ describe('Supabase usage adapters', () => {
     await runCheck(adapter!)
     now += 5 * 60_000
     await runCheck(adapter!)
-    expect(calls.map((call) => call.path.split('/').pop())).toEqual(['iyqhnvandyalaujyqbtj', 'dsxrmczmxtvfsbfmpahx', 'read-only', 'read-only'])
+    expect(calls.map((call) => call.path.split('/').pop())).toEqual(['sampleprojectaaaaaaaaaaaa', 'samplecccccccccccccccccccc', 'read-only', 'read-only'])
     now += 3_600_000
     await runCheck(adapter!)
     expect(calls).toHaveLength(7)
   })
 
   it('degrades at 80% of the limit and goes down at 95%', async () => {
-    const sized = (bytes: number) => management({ sizes: { iyqhnvandyalaujyqbtj: [{ bytes }] } }).adapters[0]!
+    const sized = (bytes: number) => management({ sizes: { sampleprojectaaaaaaaaaaaa: [{ bytes }] } }).adapters[0]!
     expect((await runCheck(sized(399 * MB))).status).toBe('healthy')
     expect((await runCheck(sized(400 * MB))).status).toBe('degraded')
     expect((await runCheck(sized(475 * MB))).status).toBe('down')
@@ -121,6 +121,6 @@ describe('Supabase usage adapters', () => {
 
   it('is unreachable when the size query is refused', async () => {
     const result = await runCheck(management({ sizeStatus: 403 }).adapters[0]!)
-    expect(result).toEqual({ status: 'unreachable', detail: { error: 'Size query for iyqhnvandyalaujyqbtj returned 403' } })
+    expect(result).toEqual({ status: 'unreachable', detail: { error: 'Size query for sampleprojectaaaaaaaaaaaa returned 403' } })
   })
 })
