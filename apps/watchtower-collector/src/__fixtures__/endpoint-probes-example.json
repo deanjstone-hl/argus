@@ -1,27 +1,27 @@
 {
   "capturedAt": "2026-10-16T15:42:27.177Z",
   "probes": {
-    "https://api.myargus.cc/watchtower/checks": {
+    "https://api.example.com/watchtower/checks": {
       "status": 401,
       "location": null,
       "latencyMs": 234
     },
-    "https://memory.myargus.cc/mcp": {
+    "https://memory.example.com/mcp": {
       "status": 401,
       "location": null,
       "latencyMs": 191
     },
-    "https://vault.myargus.cc/mcp": {
+    "https://vault.example.com/mcp": {
       "status": 401,
       "location": null,
       "latencyMs": 179
     },
-    "https://mail.myargus.cc/": {
+    "https://mail.example.com/": {
       "status": 302,
-      "location": "https://team.cloudflareaccess.com/cdn-cgi/access/login/mail.myargus.cc",
+      "location": "https://cloudflareaccess.com/cdn-cgi/access/login/mail.example.com",
       "latencyMs": 185
     },
-    "https://mcp.myargus.cc/email/mcp": {
+    "https://mcp.example.com/email/mcp": {
       "status": 401,
       "location": null,
       "latencyMs": 276

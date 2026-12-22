@@ -11,7 +11,7 @@ vi.mock('../record-check.js', () => ({ recordCheck: vi.fn() }))
 const REAL: HostReport = JSON.parse(readFileSync(new URL('../__fixtures__/host-report-lnv-lgn5.json', import.meta.url), 'utf8'))
 const NOW = Date.parse('2026-10-16T11:30:00Z')
 const GB = 1024 ** 3
-const URL_ = 'http://100.64.0.1:8765/host'
+const URL_ = 'http://192.0.2.1:8765/host'
 
 function report(overrides: Partial<HostReport> = {}): HostReport {
   return { ...structuredClone(REAL), ...overrides }
@@ -64,7 +64,7 @@ describe('LNV-LGN5 adapters', () => {
 
   it('reports a sleeping laptop as unreachable on every card', async () => {
     const fetchImpl = (async () => {
-      throw new Error('connect ETIMEDOUT 100.64.0.1:8765')
+      throw new Error('connect ETIMEDOUT 192.0.2.1:8765')
     }) as typeof fetch
     const source = createHostReportSource({ url: URL_, token: 't', fetch: fetchImpl, now: () => NOW })
     for (const adapter of createHostReportAdapters(source, ['agent-engine.service'], () => NOW)) {

@@ -6,8 +6,8 @@ import { createTailscaleAdapters, createTailscaleSource, parseTailscaleDevices }
 vi.mock('../record-check.js', () => ({ recordCheck: vi.fn() }))
 
 // `tailscale status --json` on homelab, 2026-10-16 12:44 UTC, trimmed to the
-// fields the adapter reads: LNV-LGN5, its WSL2 and aperture online, the
-// phone DJ15 last seen at 10:40.
+// fields the adapter reads: LNV-LGN5, its WSL2 and edge-box online, the
+// phone phone-a last seen at 10:40.
 const STATUS = readFileSync(new URL('../__fixtures__/tailscale-status-homelab.json', import.meta.url), 'utf8')
 const NOW = Date.parse('2026-10-16T12:45:00Z')
 const HOUR = 3_600_000
@@ -35,26 +35,26 @@ function adapters(spec: string, output = STATUS, now = NOW) {
 
 describe('parseTailscaleDevices', () => {
   it('reads name[@offline-after][~companion], defaulting to 1 hour', () => {
-    expect(parseTailscaleDevices('homelab, DJ15@7d,lnv-lgn5-wsl@12h~LNV-LGN5, aperture@30m')).toEqual([
+    expect(parseTailscaleDevices('homelab, phone-a@7d,lnv-lgn5-wsl@12h~LNV-LGN5, edge-box@30m')).toEqual([
       { name: 'homelab', offlineAfterMs: HOUR, companion: null },
-      { name: 'DJ15', offlineAfterMs: 7 * 24 * HOUR, companion: null },
+      { name: 'phone-a', offlineAfterMs: 7 * 24 * HOUR, companion: null },
       { name: 'lnv-lgn5-wsl', offlineAfterMs: 12 * HOUR, companion: 'LNV-LGN5' },
-      { name: 'aperture', offlineAfterMs: 30 * 60_000, companion: null },
+      { name: 'edge-box', offlineAfterMs: 30 * 60_000, companion: null },
     ])
   })
 
   it('rejects a duration it cannot read', () => {
-    expect(() => parseTailscaleDevices('DJ15@soon')).toThrow('TAILSCALE_DEVICES entry "DJ15@soon"')
+    expect(() => parseTailscaleDevices('phone-a@soon')).toThrow('TAILSCALE_DEVICES entry "phone-a@soon"')
   })
 })
 
 describe('tailscale adapters', () => {
   it('makes one card per device under host tailscale, sharing one status call', async () => {
-    const { list, calls } = adapters('homelab,LNV-LGN5,DJ15')
+    const { list, calls } = adapters('homelab,LNV-LGN5,phone-a')
     expect(list.map((adapter) => [adapter.key, adapter.host, adapter.intervalMs])).toEqual([
       ['tailscale:homelab', 'tailscale', 60_000],
       ['tailscale:LNV-LGN5', 'tailscale', 60_000],
-      ['tailscale:DJ15', 'tailscale', 60_000],
+      ['tailscale:phone-a', 'tailscale', 60_000],
     ])
     await Promise.all(list.map((adapter) => runCheck(adapter)))
     expect(calls()).toBe(1)
@@ -88,12 +88,12 @@ describe('tailscale adapters', () => {
   })
 
   it('stays healthy while an offline device is inside its allowance', async () => {
-    const result = await runCheck(adapters('DJ15@7d').byKey('tailscale:DJ15'))
+    const result = await runCheck(adapters('phone-a@7d').byKey('tailscale:phone-a'))
     expect(result).toMatchObject({ status: 'healthy', detail: { online: false, lastSeen: '2026-10-16T10:40:00.1Z' } })
   })
 
   it('is degraded once offline longer than its allowance', async () => {
-    expect((await runCheck(adapters('DJ15@1h').byKey('tailscale:DJ15'))).status).toBe('degraded')
+    expect((await runCheck(adapters('phone-a@1h').byKey('tailscale:phone-a'))).status).toBe('degraded')
   })
 
   it('is degraded when a device is offline while its companion is online, after 10 minutes', async () => {

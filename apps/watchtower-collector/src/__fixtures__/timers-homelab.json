@@ -9,7 +9,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/apsjobs-discovery.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/apsjobs-discovery.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -22,7 +22,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/apsjobs-discovery.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/apsjobs-discovery.service",
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }},
@@ -36,7 +36,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/budget-api-cron.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/budget-api-cron.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -49,7 +49,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/budget-api-cron.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/budget-api-cron.service",
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }},
@@ -63,7 +63,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/github-collector.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/github-collector.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Sun 2026-10-11 06:48:01 UTC"
 }, "triggers": {
@@ -76,7 +76,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/github-collector.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/github-collector.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -90,7 +90,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/inbox-ingest.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/inbox-ingest.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -103,7 +103,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/inbox-ingest.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/inbox-ingest.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -144,7 +144,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/memory-mcp-fetch-install.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/memory-mcp-fetch-install.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -157,7 +157,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/memory-mcp-fetch-install.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/memory-mcp-fetch-install.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -171,7 +171,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/repo-git-sync.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/repo-git-sync.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -184,7 +184,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/repo-git-sync.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/repo-git-sync.service",
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }},
@@ -198,7 +198,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-git-config-prune.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-git-config-prune.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Mon 2026-10-12 22:01:00 UTC"
 }, "triggers": {
@@ -211,7 +211,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-git-config-prune.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-git-config-prune.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -225,7 +225,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-node-guard.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-node-guard.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -238,7 +238,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-node-guard.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-node-guard.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -252,7 +252,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-prune.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-prune.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Sun 2026-10-11 00:40:57 UTC"
 }, "triggers": {
@@ -265,7 +265,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-prune.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-prune.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -279,7 +279,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-watchdog.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-watchdog.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -292,7 +292,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/runner-watchdog.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/runner-watchdog.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -306,7 +306,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/secret-scan.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/secret-scan.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-16 11:20:19 UTC"
 }, "triggers": {
@@ -319,7 +319,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/secret-scan.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/secret-scan.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -333,7 +333,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/session-tasks.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/session-tasks.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -346,7 +346,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/session-tasks.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/session-tasks.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -360,7 +360,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "elapsed",
-  "FragmentPath": "/home/srvr/.config/systemd/user/syncthing-drift-poller.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/syncthing-drift-poller.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -373,7 +373,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/syncthing-drift-poller.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/syncthing-drift-poller.service",
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }},
@@ -414,7 +414,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/t3-auto-update.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/t3-auto-update.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Tue 2026-10-13 11:01:49 UTC"
 }, "triggers": {
@@ -427,7 +427,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/t3-auto-update.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/t3-auto-update.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
@@ -441,7 +441,7 @@
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/kb-git-sync.timer",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/kb-git-sync.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -454,7 +454,7 @@
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/kb-git-sync.service",
+  "FragmentPath": "/home/sample-user/.config/systemd/user/kb-git-sync.service",
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }}}
