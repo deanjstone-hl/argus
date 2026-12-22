@@ -6,10 +6,10 @@ import { createLinks } from "./links-core.js"
 export const VENDORED_BY = "link-check:vendored"
 
 export const REGISTRY = {
-  "revision": 6,
+  "revision": 7,
   "domain": "myargus.cc",
   "cookieDomain": ".myargus.cc",
-  "tailnetHost": "homelab.tail00500e.ts.net",
+  "tailnetHost": "homelab.invented-tailnet.ts.net",
   "entries": [
     {
       "id": "shell",

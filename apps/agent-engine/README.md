@@ -10,6 +10,8 @@ pnpm run start       # HTTP server (dist/server/http.js)
 pnpm run test        # vitest
 ```
 
+Copy `.env.example` to `.env` and fill in the placeholders for local configuration.
+
 ## Deploy
 
 ```bash
