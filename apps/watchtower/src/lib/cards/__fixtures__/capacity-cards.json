@@ -31,11 +31,11 @@
       "checked_at": "2026-10-16T16:36:30Z"
     },
     {
-      "service_key": "supabase-usage:iyqhnvandyalaujyqbtj",
+      "service_key": "supabase-usage:sampleprojectaaaaaaaaaaaa",
       "host": "supabase",
       "status": "healthy",
       "detail": {
-        "ref": "iyqhnvandyalaujyqbtj",
+        "ref": "sampleprojectaaaaaaaaaaaa",
         "name": "myargus",
         "plan": "free",
         "dbSizeBytes": 108465299,
@@ -51,11 +51,11 @@
       "checked_at": "2026-10-16T16:36:30Z"
     },
     {
-      "service_key": "supabase-usage:centbxttgyenxtkknepx",
+      "service_key": "supabase-usage:samplebbbbbbbbbbbbbbbbbbb",
       "host": "supabase",
       "status": "healthy",
       "detail": {
-        "ref": "centbxttgyenxtkknepx",
+        "ref": "samplebbbbbbbbbbbbbbbbbbb",
         "name": "claude-memory",
         "plan": "free",
         "dbSizeBytes": 32369811,

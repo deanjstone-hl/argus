@@ -17,7 +17,7 @@ const STALE = {
   stale: true,
   line: 't3 stale: wsl2 0.1.8-nightly.20261106.1 is 4 days behind 0.1.8-nightly.20261107.1',
 }
-const HOOK = '/home/deanj/.argus/hooks/t3-stale.py'
+const HOOK = '/home/sample-user/.argus/hooks/t3-stale.py'
 
 function deps(output: string, overrides: Partial<T3StaleDeps> = {}) {
   const runs: Array<{ hook: string; host: string }> = []
@@ -73,7 +73,7 @@ describe('evaluateT3Stale', () => {
   })
 
   it('degrades with the hook’s own words when it could not measure', () => {
-    const reading = { host: 'wsl2', error: 't3 stale: no readable activeVersion in /home/deanj/.t3/runtime/service-state.json' }
+    const reading = { host: 'wsl2', error: 't3 stale: no readable activeVersion in /home/sample-user/.t3/runtime/service-state.json' }
     expect(() => evaluateT3Stale({ reading, error: null })).toThrow(reading.error)
   })
 

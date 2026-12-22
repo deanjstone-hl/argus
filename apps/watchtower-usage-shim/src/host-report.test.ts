@@ -44,7 +44,7 @@ function deps(overrides: Partial<HostDeps> = {}): HostDeps {
       if (path === HEARTBEAT_PATH) return HEARTBEAT
       throw new Error(`unexpected read ${path}`)
     },
-    isCheckout: async (dir) => dir !== '/home/deanj/NOTAVAULT',
+    isCheckout: async (dir) => dir !== '/home/sample-user/NOTAVAULT',
     runVaultHook: async (_hook, dir) => (dir.endsWith('cairn') ? `${UNPUBLISHED}\n` : ''),
     systemctl: async (args) => {
       if (args[1] === 'list-unit-files') return 'memory-reconcile.timer enabled enabled\nsystemd-tmpfiles-clean.timer disabled enabled\n'
@@ -63,13 +63,13 @@ function deps(overrides: Partial<HostDeps> = {}): HostDeps {
 
 // The reconciler's real heartbeat on WSL2, 2026-10-16 13:27 UTC, and the
 // hook's real output for a vault with commits stuck since 05:00.
-const HEARTBEAT_PATH = '/home/deanj/.argus/memory-reconcile-heartbeat.json'
+const HEARTBEAT_PATH = '/home/sample-user/.argus/memory-reconcile-heartbeat.json'
 const HEARTBEAT = '{"lastRunAt":"2026-10-16T13:27:11.964Z","ok":true,"written":0,"deleted":0,"committed":false,"refusals":[{"key":"project-linux-server","reason":"hash-mismatch","detail":"no longer hashes","seenAt":"2026-09-29T00:47:15.970Z"}]}'
 const UNPUBLISHED = "Vault sync: cairn has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal."
-const HOOK = '/home/deanj/.argus/hooks/kb-staleness.sh'
+const HOOK = '/home/sample-user/.argus/hooks/kb-staleness.sh'
 // hooks/t3-stale.py --no-state on WSL2, 2026-11-11.
 const T3_READING = '{"host": "wsl2", "active": "0.1.8-nightly.20261109.4399", "channel": "nightly", "threshold_days": 3, "newest": "0.1.9", "behind_days": 1, "stale": false}'
-const T3_HOOK = '/home/deanj/.argus/hooks/t3-stale.py'
+const T3_HOOK = '/home/sample-user/.argus/hooks/t3-stale.py'
 
 const CONFIG = {
   diskPath: '/mnt/c',
@@ -80,8 +80,8 @@ const CONFIG = {
   t3StaleHookPath: T3_HOOK,
   t3Host: 'wsl2',
   vaults: [
-    { name: 'cairn', path: '/home/deanj/cairn' },
-    { name: 'CORTEX', path: '/home/deanj/CORTEX' },
+    { name: 'cairn', path: '/home/sample-user/cairn' },
+    { name: 'CORTEX', path: '/home/sample-user/CORTEX' },
   ],
 }
 
@@ -254,15 +254,15 @@ describe('silent-failure parts of the report', () => {
     const runs: string[] = []
     const base = deps()
     const report = await collectHostReport(CONFIG, { ...base, runVaultHook: async (hook, dir) => (runs.push(`${hook} ${dir}`), base.runVaultHook(hook, dir)) })
-    expect(runs).toEqual([`${HOOK} /home/deanj/cairn`, `${HOOK} /home/deanj/CORTEX`])
+    expect(runs).toEqual([`${HOOK} /home/sample-user/cairn`, `${HOOK} /home/sample-user/CORTEX`])
     expect(report.vaults).toEqual([
-      { name: 'cairn', path: '/home/deanj/cairn', checkout: true, lines: [UNPUBLISHED], error: null },
-      { name: 'CORTEX', path: '/home/deanj/CORTEX', checkout: true, lines: [], error: null },
+      { name: 'cairn', path: '/home/sample-user/cairn', checkout: true, lines: [UNPUBLISHED], error: null },
+      { name: 'CORTEX', path: '/home/sample-user/CORTEX', checkout: true, lines: [], error: null },
     ])
   })
 
   it('reports a vault that is not a checkout, and a hook that fails', async () => {
-    const config = { ...CONFIG, vaults: [{ name: 'NOTAVAULT', path: '/home/deanj/NOTAVAULT' }, { name: 'CORTEX', path: '/home/deanj/CORTEX' }] }
+    const config = { ...CONFIG, vaults: [{ name: 'NOTAVAULT', path: '/home/sample-user/NOTAVAULT' }, { name: 'CORTEX', path: '/home/sample-user/CORTEX' }] }
     const report = await collectHostReport(config, deps({ runVaultHook: async () => { throw new Error('bash: hook: No such file or directory') } }))
     expect(report.vaults?.[0]).toMatchObject({ checkout: false, lines: [], error: null })
     expect(report.vaults?.[1]?.error).toMatch(/No such file/)

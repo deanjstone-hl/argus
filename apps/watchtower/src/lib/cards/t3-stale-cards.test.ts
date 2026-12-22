@@ -76,8 +76,8 @@ describe('T3 staleness card', () => {
   })
 
   it('shows the hook’s own error when it could not measure', () => {
-    const failed = formatCard({ ...check(), detail: { error: 't3 stale: no readable activeVersion in /home/deanj/.t3/runtime/service-state.json' } } as ServiceCheck, NOW)
-    expect(failed.reason).toBe('t3 stale: no readable activeVersion in /home/deanj/.t3/runtime/service-state.json')
+    const failed = formatCard({ ...check(), detail: { error: 't3 stale: no readable activeVersion in /home/sample-user/.t3/runtime/service-state.json' } } as ServiceCheck, NOW)
+    expect(failed.reason).toBe('t3 stale: no readable activeVersion in /home/sample-user/.t3/runtime/service-state.json')
     expect(failed.rows).toEqual([])
   })
 })

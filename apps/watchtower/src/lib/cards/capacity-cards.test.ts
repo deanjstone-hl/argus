@@ -107,7 +107,7 @@ describe('D1 card', () => {
 
 describe('Supabase usage card', () => {
   it('shows database size against the plan and says egress is not reported', () => {
-    const view = card(fixture('supabase-usage:iyqhnvandyalaujyqbtj'))
+    const view = card(fixture('supabase-usage:sampleprojectaaaaaaaaaaaa'))
     expect(view.summary).toBe('108 MB of 500 MB (22%) · free plan')
     expect(view.reason).toBeNull()
     expect(pairs(view.rows)).toEqual([
@@ -119,14 +119,14 @@ describe('Supabase usage card', () => {
   })
 
   it('leads a degraded card with how full the database is', () => {
-    const check = fixture('supabase-usage:centbxttgyenxtkknepx')
+    const check = fixture('supabase-usage:samplebbbbbbbbbbbbbbbbbbb')
     check.status = 'down'
     detailOf(check).dbSizeBytes = 480_000_000
     expect(card(check).reason).toBe('Database at 96% of the free plan’s 500 MB')
   })
 
   it('shows size alone on a plan with no known limit', () => {
-    const check = fixture('supabase-usage:centbxttgyenxtkknepx')
+    const check = fixture('supabase-usage:samplebbbbbbbbbbbbbbbbbbb')
     Object.assign(detailOf(check), { plan: 'enterprise', dbLimitBytes: null, egressLimitBytes: null })
     const view = card(check)
     expect(view.summary).toBe('32.4 MB · enterprise plan')

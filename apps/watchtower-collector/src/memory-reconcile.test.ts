@@ -7,7 +7,7 @@ import { evaluateMemoryReconcile, MEMORY_RECONCILE_STALE_MS } from './memory-rec
 // UTC: a good run at 13:27, and one hash-mismatch refusal outstanding since
 // 2026-09-29.
 const HEARTBEAT = JSON.parse(readFileSync(new URL('./__fixtures__/memory-reconcile-heartbeat-wsl2.json', import.meta.url), 'utf8'))
-const PATH = '/home/deanj/.argus/memory-reconcile-heartbeat.json'
+const PATH = '/home/sample-user/.argus/memory-reconcile-heartbeat.json'
 const NOW = Date.parse('2026-10-16T13:30:00Z')
 const MINUTE = 60_000
 
