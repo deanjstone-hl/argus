@@ -79,25 +79,41 @@ const standingOrders: Check = (value, key) =>
 const ownerQuietHoursCheck: Check = (value, key) =>
   unless(isQuietWindow(value), `${key} must be HH:MM-HH:MM (Sydney time, start and end differ), e.g. ${DEFAULT_OWNER_QUIET_HOURS}`)
 
-/** config#2461: the owner's priority class. Mirrors `parse_priority` in argus-config's `hooks/backlog-labels.py`. */
-const PRIORITY_FIELDS = ['maps', 'labels', 'paused']
+/** config#2461, config#2616: the owner's priority class. Mirrors `parse_priority` in argus-config's `hooks/backlog-labels.py`. */
+const PRIORITY_FIELDS = ['maps', 'labels', 'issues', 'paused']
+const PRIORITY_ISSUE_FIELDS = ['issue', 'until']
+
+function priorityIssueProblems(entry: unknown, index: number): string[] {
+  const at = `priority.issues[${index}]`
+  if (typeof entry === 'string') return unless(ISSUE_REF.test(entry), `${at} must be owner/repo#N`)
+  if (!isMapping(entry)) return [`${at} must be owner/repo#N or {issue, until}`]
+  const extra = Object.keys(entry).filter((field) => !PRIORITY_ISSUE_FIELDS.includes(field))
+  if (extra.length > 0) return [`${at} has unknown field: ${extra.sort().join(', ')}`]
+  const issue = entry['issue']
+  if (typeof issue !== 'string' || !ISSUE_REF.test(issue)) return [`${at}.issue must be owner/repo#N`]
+  return unless(!('until' in entry) || untilMs(entry['until']) !== null, `${at}.until must be an ISO date-time with an offset`)
+}
 
 const priorityCheck: Check = (value, key) => {
-  if (!isMapping(value)) return [`${key} must be a mapping of maps, labels and paused`]
+  if (!isMapping(value)) return [`${key} must be a mapping of maps, labels, issues and paused`]
   const extra = Object.keys(value).filter((field) => !PRIORITY_FIELDS.includes(field))
   if (extra.length > 0) return [`${key} has unknown field: ${extra.sort().join(', ')}`]
   const maps = 'maps' in value ? value['maps'] : []
   const labels = 'labels' in value ? value['labels'] : []
+  const issues = 'issues' in value ? value['issues'] : []
   const paused = 'paused' in value ? value['paused'] : false
   const mapsOk = Array.isArray(maps) && maps.every((ref) => typeof ref === 'string' && ISSUE_REF.test(ref))
   const labelsOk = Array.isArray(labels) && labels.every(isText)
   const shape = [
     ...unless(mapsOk, `${key}.maps must be a list of owner/repo#N`),
     ...unless(labelsOk, `${key}.labels must be a list of label names`),
+    ...unless(Array.isArray(issues), `${key}.issues must be a list of owner/repo#N or {issue, until}`),
+    ...(Array.isArray(issues) ? issues.flatMap((entry, index) => priorityIssueProblems(entry, index)) : []),
     ...unless(typeof paused === 'boolean', `${key}.paused must be true or false`),
   ]
   if (shape.length > 0) return shape
-  return unless(paused === false || (Array.isArray(maps) && maps.length > 0) || (Array.isArray(labels) && labels.length > 0), `${key}.paused needs at least one map or label, or it would leave nothing to pick`)
+  const hasPick = (Array.isArray(maps) && maps.length > 0) || (Array.isArray(labels) && labels.length > 0) || (Array.isArray(issues) && issues.length > 0)
+  return unless(paused === false || hasPick, `${key}.paused needs at least one map, label or exempt issue, or it would leave nothing to pick`)
 }
 
 const positiveInteger: Check = (value, key) => unless(isPositiveInteger(value), `${key} must be a positive integer`)

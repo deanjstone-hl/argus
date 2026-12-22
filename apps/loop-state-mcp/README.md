@@ -167,8 +167,8 @@ kept; nothing edits or deletes one.
 means no cap. Only the record accepts it (no `host_gates` or override form). `tick-prep` in
 argus-config reads it ([argus-config#1398](https://github.com/deanjstone-hl/argus-config/issues/1398)).
 
-`priority` is an optional record key: the owner's priority class, `{maps: owner/repo#N[], labels: string[], paused: boolean}`
-(config#2461). Every field is optional, but `paused: true` needs at least one map or label to pick from. Only the
+`priority` is an optional record key: the owner's priority class, `{maps: owner/repo#N[], labels: string[], issues: (owner/repo#N | {issue, until?})[], paused: boolean}`
+(config#2461, config#2616). Every field is optional, but `paused: true` needs at least one map, label or issue to pick from. An `issues` entry exempts that issue from the pause; `until` (an ISO date-time with an offset, exclusive) ends the exemption. Only the
 record accepts it (no `host_gates` or override form). The reader is `hooks/backlog-labels.py` in argus-config.
 
 `budget_exempt_slots` is an optional record key: a positive whole number, the limit on
