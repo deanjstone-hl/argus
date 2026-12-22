@@ -8,23 +8,33 @@ import {
   PUBLIC_ENDPOINTS,
   PUBLIC_HOSTS,
   type PeerCertificate,
+  type PublicEndpoint,
 } from './endpoints.js'
 
-// Real anonymous probes and the certificates each host presented, captured
-// from WSL2 on 2026-10-16 at 15:42 UTC.
-const PROBES = JSON.parse(readFileSync(new URL('../__fixtures__/endpoint-probes-myargus.json', import.meta.url), 'utf8')) as {
+// Anonymous probes and the certificates each host presented, captured from WSL2 on 2026-10-16 at
+// 15:42 UTC, then rewritten onto example.com. The probe and certificate tests run on that
+// synthetic surface; the registry-pinned tests below read the real registry, which hardcodes its domain.
+const PROBES = JSON.parse(readFileSync(new URL('../__fixtures__/endpoint-probes-example.json', import.meta.url), 'utf8')) as {
   probes: Record<string, { status: number; location: string | null; latencyMs: number }>
 }
-const CERTS = JSON.parse(readFileSync(new URL('../__fixtures__/tls-certs-myargus.json', import.meta.url), 'utf8')) as Record<string, PeerCertificate>
+const CERTS = JSON.parse(readFileSync(new URL('../__fixtures__/tls-certs-example.json', import.meta.url), 'utf8')) as Record<string, PeerCertificate>
 
 const NOW = Date.parse('2026-10-16T15:42:30Z')
+
+const SURFACE: PublicEndpoint[] = [
+  { url: 'https://api.example.com/watchtower/checks', expected: 401 },
+  { url: 'https://memory.example.com/mcp', expected: 401 },
+  { url: 'https://vault.example.com/mcp', expected: 401 },
+  { url: 'https://mail.example.com/', expected: 302, expectedRedirectHost: 'cloudflareaccess.com' },
+  { url: 'https://mcp.example.com/email/mcp', expected: 401 },
+]
 
 // The answer a registry-derived endpoint with no captured fixture should get: the status the
 // registry expects, and for a redirect a Location on Cloudflare Access.
 function registryAnswer(url: string): { status: number; location: string | null } | undefined {
   const endpoint = PUBLIC_ENDPOINTS.find((candidate) => candidate.url === url)
   if (!endpoint) return undefined
-  return { status: endpoint.expected, location: endpoint.expectedRedirectHost ? 'https://team.cloudflareaccess.com/cdn-cgi/access/login' : null }
+  return { status: endpoint.expected, location: endpoint.expectedRedirectHost ? 'https://cloudflareaccess.com/cdn-cgi/access/login' : null }
 }
 
 function replay(overrides: Record<string, { status: number; location?: string | null }> = {}, delayMs = 0) {
@@ -43,7 +53,7 @@ function replay(overrides: Record<string, { status: number; location?: string | 
 }
 
 function adapter(name: string, options: ReturnType<typeof replay>) {
-  const found = createEndpointAdapters(PUBLIC_ENDPOINTS, { fetch: options.fetchImpl, now: options.now }).find((candidate) => candidate.key === `endpoint:${name}`)
+  const found = createEndpointAdapters(SURFACE, { fetch: options.fetchImpl, now: options.now }).find((candidate) => candidate.key === `endpoint:${name}`)
   if (!found) throw new Error(`no endpoint adapter for ${name}`)
   return found
 }
@@ -117,13 +127,13 @@ describe('endpoint probes', () => {
   })
 
   it('reports the status, redirect host and latency it saw', async () => {
-    const result = await adapter('mail.myargus.cc', replay()).check()
+    const result = await adapter('mail.example.com', replay()).check()
     expect(result.detail).toEqual({
-      url: 'https://mail.myargus.cc/',
+      url: 'https://mail.example.com/',
       expected: 302,
       expectedRedirectHost: 'cloudflareaccess.com',
       statusCode: 302,
-      redirectHost: 'team.cloudflareaccess.com',
+      redirectHost: 'cloudflareaccess.com',
       latencyMs: 0,
       slowAfterMs: 3000,
     })
@@ -131,7 +141,7 @@ describe('endpoint probes', () => {
 
   it('probes anonymously, without following redirects, as the probe user agent', async () => {
     const options = replay()
-    await adapter('api.myargus.cc/watchtower/checks', options).check()
+    await adapter('api.example.com', options).check()
     const init = options.calls[0]?.init
     expect(init?.redirect).toBe('manual')
     expect(new Headers(init?.headers).get('user-agent')).toBe(PROBE_USER_AGENT)
@@ -139,33 +149,33 @@ describe('endpoint probes', () => {
   })
 
   it('is down on a 5xx', async () => {
-    const result = await adapter('memory.myargus.cc', replay({ 'https://memory.myargus.cc/mcp': { status: 502 } })).check()
+    const result = await adapter('memory.example.com', replay({ 'https://memory.example.com/mcp': { status: 502 } })).check()
     expect(result.status).toBe('down')
     expect(result.detail).toMatchObject({ statusCode: 502 })
   })
 
   it('is degraded on an answer it did not expect, such as an API open to anonymous requests', async () => {
-    expect((await adapter('api.myargus.cc/watchtower/checks', replay({ 'https://api.myargus.cc/watchtower/checks': { status: 200 } })).check()).status).toBe('degraded')
-    expect((await adapter('api.myargus.cc/watchtower/checks', replay({ 'https://api.myargus.cc/watchtower/checks': { status: 404 } })).check()).status).toBe('degraded')
+    expect((await adapter('api.example.com', replay({ 'https://api.example.com/watchtower/checks': { status: 200 } })).check()).status).toBe('degraded')
+    expect((await adapter('api.example.com', replay({ 'https://api.example.com/watchtower/checks': { status: 404 } })).check()).status).toBe('degraded')
   })
 
   it('is degraded when a redirect goes somewhere other than Access', async () => {
-    const result = await adapter('mail.myargus.cc', replay({ 'https://mail.myargus.cc/': { status: 302, location: 'https://example.com/' } })).check()
+    const result = await adapter('mail.example.com', replay({ 'https://mail.example.com/': { status: 302, location: 'https://wrong.example.net/' } })).check()
     expect(result.status).toBe('degraded')
-    expect(result.detail).toMatchObject({ redirectHost: 'example.com' })
+    expect(result.detail).toMatchObject({ redirectHost: 'wrong.example.net' })
   })
 
   it('is degraded when the answer is right but slow', async () => {
-    const result = await adapter('memory.myargus.cc', replay({}, 3500)).check()
+    const result = await adapter('memory.example.com', replay({}, 3500)).check()
     expect(result.status).toBe('degraded')
     expect(result.detail).toMatchObject({ statusCode: 401, latencyMs: 3500 })
   })
 
   it('records a probe that got no answer as down', async () => {
     const options = replay()
-    const failing = createEndpointAdapters([{ url: 'https://nowhere.myargus.cc/', expected: 200 }], { fetch: options.fetchImpl, now: options.now })[0]!
+    const failing = createEndpointAdapters([{ url: 'https://nowhere.example.com/', expected: 200 }], { fetch: options.fetchImpl, now: options.now })[0]!
     expect(failing.failureStatus).toBe('down')
-    await expect(failing.check()).rejects.toThrow(/nowhere\.myargus\.cc/)
+    await expect(failing.check()).rejects.toThrow(/nowhere\.example\.com/)
   })
 
   it('files every probe under the public surface, every 5 minutes', () => {
@@ -202,17 +212,17 @@ describe('TLS certificates', () => {
   }
 
   it('reads the real certificates as healthy, with days left and the names they cover', async () => {
-    const result = await tls('vault.myargus.cc').check()
+    const result = await tls('vault.example.com').check()
     expect(result).toEqual({
       status: 'healthy',
       detail: {
-        host: 'vault.myargus.cc',
+        host: 'vault.example.com',
         validFrom: '2026-09-13T03:37:33.000Z',
         validTo: '2026-12-12T04:37:30.000Z',
         daysLeft: 56,
         issuer: 'Google Trust Services WE1',
-        subject: 'myargus.cc',
-        names: ['myargus.cc', 'vault.myargus.cc', '*.vault.myargus.cc'],
+        subject: 'example.com',
+        names: ['example.com', 'vault.example.com', '*.vault.example.com'],
         degradedBelowDays: 21,
         downBelowDays: 7,
       },
@@ -221,25 +231,25 @@ describe('TLS certificates', () => {
   })
 
   it('is degraded inside three weeks of expiry, when renewal should already have happened', async () => {
-    const result = await tls('vault.myargus.cc', read, Date.parse('2026-11-25T00:00:00Z')).check()
+    const result = await tls('vault.example.com', read, Date.parse('2026-11-25T00:00:00Z')).check()
     expect(result.status).toBe('degraded')
     expect(result.detail).toMatchObject({ daysLeft: 17 })
   })
 
   it('is down inside a week of expiry, and once expired', async () => {
-    expect((await tls('vault.myargus.cc', read, Date.parse('2026-12-08T00:00:00Z')).check()).status).toBe('down')
-    const expired = await tls('vault.myargus.cc', read, Date.parse('2026-12-20T00:00:00Z')).check()
+    expect((await tls('vault.example.com', read, Date.parse('2026-12-08T00:00:00Z')).check()).status).toBe('down')
+    const expired = await tls('vault.example.com', read, Date.parse('2026-12-20T00:00:00Z')).check()
     expect(expired.status).toBe('down')
     expect(expired.detail).toMatchObject({ daysLeft: -8 })
   })
 
   it('refuses a certificate whose dates it cannot read', async () => {
-    const garbled = async () => ({ ...CERTS['api.myargus.cc']!, valid_to: 'soon' })
-    await expect(tls('api.myargus.cc', garbled).check()).rejects.toBeInstanceOf(CheckError)
+    const garbled = async () => ({ ...CERTS['api.example.com']!, valid_to: 'soon' })
+    await expect(tls('api.example.com', garbled).check()).rejects.toBeInstanceOf(CheckError)
   })
 
   it('files certificates under the public surface, every 5 minutes, down when the handshake fails', () => {
-    const [first] = createTlsAdapters(['api.myargus.cc'])
-    expect(first).toMatchObject({ key: 'tls:api.myargus.cc', host: 'myargus.cc', intervalMs: 300_000, failureStatus: 'down' })
+    const [first] = createTlsAdapters(['api.example.com'])
+    expect(first).toMatchObject({ key: 'tls:api.example.com', host: 'myargus.cc', intervalMs: 300_000, failureStatus: 'down' })
   })
 })

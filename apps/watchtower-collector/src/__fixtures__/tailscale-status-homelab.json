@@ -6,21 +6,21 @@
     "Online": true,
     "LastSeen": "0001-01-01T00:00:00Z",
     "TailscaleIPs": [
-      "100.64.0.2",
-      "fd7a:115c:a1e0::c35:dd32"
+      "198.51.100.2",
+      "2001:db8::2"
     ],
     "KeyExpiry": null
   },
   "Peer": {
     "peer-1": {
-      "HostName": "aperture",
-      "DNSName": "aperture.tailnet-example.ts.net.",
+      "HostName": "edge-box",
+      "DNSName": "",
       "OS": "linux",
       "Online": true,
       "LastSeen": "2026-10-16T10:19:52.1Z",
       "TailscaleIPs": [
-        "100.64.0.11",
-        "fd7a:115c:a1e0::4f35:f06a"
+        "198.51.100.11",
+        "2001:db8::11"
       ],
       "KeyExpiry": "2027-02-23T20:59:48Z"
     },
@@ -31,20 +31,20 @@
       "Online": true,
       "LastSeen": "0001-01-01T00:00:00Z",
       "TailscaleIPs": [
-        "100.64.0.3",
-        "fd7a:115c:a1e0::5a35:2831"
+        "198.51.100.3",
+        "2001:db8::3"
       ],
       "KeyExpiry": null
     },
     "peer-3": {
-      "HostName": "DJ15",
-      "DNSName": "dj15.tailnet-example.ts.net.",
+      "HostName": "phone-a",
+      "DNSName": "",
       "OS": "iOS",
       "Online": false,
       "LastSeen": "2026-10-16T10:40:00.1Z",
       "TailscaleIPs": [
-        "100.64.0.13",
-        "fd7a:115c:a1e0::4735:1a03"
+        "198.51.100.13",
+        "2001:db8::13"
       ],
       "KeyExpiry": null
     },
@@ -55,8 +55,8 @@
       "Online": true,
       "LastSeen": "0001-01-01T00:00:00Z",
       "TailscaleIPs": [
-        "100.64.0.1",
-        "fd7a:115c:a1e0::c635:5d2a"
+        "198.51.100.1",
+        "2001:db8::1"
       ],
       "KeyExpiry": null
     }

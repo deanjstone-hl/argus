@@ -1,5 +1,5 @@
 {
-  "api.myargus.cc": {
+  "api.example.com": {
     "valid_from": "Oct  4 04:45:22 2026 GMT",
     "valid_to": "Jan  2 05:45:06 2027 GMT",
     "issuer": {
@@ -7,11 +7,11 @@
       "CN": "WE1"
     },
     "subject": {
-      "CN": "myargus.cc"
+      "CN": "example.com"
     },
-    "subjectaltname": "DNS:myargus.cc, DNS:*.myargus.cc"
+    "subjectaltname": "DNS:example.com, DNS:*.example.com"
   },
-  "memory.myargus.cc": {
+  "memory.example.com": {
     "valid_from": "Oct  4 04:45:22 2026 GMT",
     "valid_to": "Jan  2 05:45:06 2027 GMT",
     "issuer": {
@@ -19,11 +19,11 @@
       "CN": "WE1"
     },
     "subject": {
-      "CN": "myargus.cc"
+      "CN": "example.com"
     },
-    "subjectaltname": "DNS:myargus.cc, DNS:*.myargus.cc"
+    "subjectaltname": "DNS:example.com, DNS:*.example.com"
   },
-  "vault.myargus.cc": {
+  "vault.example.com": {
     "valid_from": "Sep 13 03:37:33 2026 GMT",
     "valid_to": "Dec 12 04:37:30 2026 GMT",
     "issuer": {
@@ -31,11 +31,11 @@
       "CN": "WE1"
     },
     "subject": {
-      "CN": "myargus.cc"
+      "CN": "example.com"
     },
-    "subjectaltname": "DNS:myargus.cc, DNS:vault.myargus.cc, DNS:*.vault.myargus.cc"
+    "subjectaltname": "DNS:example.com, DNS:vault.example.com, DNS:*.vault.example.com"
   },
-  "mail.myargus.cc": {
+  "mail.example.com": {
     "valid_from": "Oct  7 01:25:08 2026 GMT",
     "valid_to": "Jan  5 02:24:56 2027 GMT",
     "issuer": {
@@ -43,11 +43,11 @@
       "CN": "WE1"
     },
     "subject": {
-      "CN": "myargus.cc"
+      "CN": "example.com"
     },
-    "subjectaltname": "DNS:myargus.cc, DNS:mail.myargus.cc, DNS:*.mail.myargus.cc"
+    "subjectaltname": "DNS:example.com, DNS:mail.example.com, DNS:*.mail.example.com"
   },
-  "mcp.myargus.cc": {
+  "mcp.example.com": {
     "valid_from": "Oct  4 04:45:22 2026 GMT",
     "valid_to": "Jan  2 05:45:06 2027 GMT",
     "issuer": {
@@ -55,8 +55,8 @@
       "CN": "WE1"
     },
     "subject": {
-      "CN": "myargus.cc"
+      "CN": "example.com"
     },
-    "subjectaltname": "DNS:myargus.cc, DNS:*.myargus.cc"
+    "subjectaltname": "DNS:example.com, DNS:*.example.com"
   }
 }

@@ -7,13 +7,13 @@
   },
   "crashDumps": {
     "wsl": {
-      "path": "/mnt/c/Users/deanj/AppData/Local/Temp/wsl-crashes",
+      "path": "/mnt/c/Users/sample-user/AppData/Local/Temp/wsl-crashes",
       "count": 2,
       "totalBytes": 4708917248,
       "newestAt": "2026-10-16T08:53:41.058Z"
     },
     "windows": {
-      "path": "/mnt/c/Users/deanj/AppData/Local/CrashDumps",
+      "path": "/mnt/c/Users/sample-user/AppData/Local/CrashDumps",
       "count": 6,
       "totalBytes": 109197166,
       "newestAt": "2026-04-13T00:06:22.924Z"

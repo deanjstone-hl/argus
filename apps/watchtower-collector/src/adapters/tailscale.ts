@@ -49,7 +49,7 @@ interface Status {
 export type TailscaleSource = () => Promise<Status>
 
 // TAILSCALE_DEVICES: comma-separated `name[@offline-after][~companion]`,
-// e.g. `DJ15@7d,lnv-lgn5-wsl@12h~LNV-LGN5`. The offline allowance is
+// e.g. `phone-a@7d,lnv-lgn5-wsl@12h~LNV-LGN5`. The offline allowance is
 // minutes, hours or days and defaults to 1 hour. The list is explicit so a
 // device removed from the tailnet shows as down instead of vanishing.
 export function parseTailscaleDevices(value: string | undefined): TailscaleTarget[] {
