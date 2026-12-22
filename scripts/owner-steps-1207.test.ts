@@ -85,7 +85,7 @@ describe("scripts/owner-steps/1207.sh", () => {
       ].sort(),
     );
     const deploy = read("apps/watchtower-collector/deploy.sh");
-    // 1207.sh is the record of the cutover, which seeded the D1 id under its first name; scripts/owner-steps/59.sh
+    // 1207.sh is the record of the cutover, which seeded the D1 id under its first name; argus#59
     // renamed it (argus#59), and deploy.sh reads the new name.
     const renamed: Record<string, string> = { ARGUS_D1_WATCHTOWER_DATABASE_ID: "ARGUS_WATCHTOWER_D1_DATABASE_ID" };
     for (const key of keys) expect(deploy, key).toContain(renamed[key] ?? key);

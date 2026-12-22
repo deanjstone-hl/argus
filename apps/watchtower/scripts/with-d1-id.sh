@@ -2,8 +2,8 @@
 # Runs a command with the real D1 database id in wrangler.jsonc, then puts the placeholder back.
 # The public tree holds no Cloudflare id (argus#1207): wrangler.jsonc carries a placeholder and
 # the id lives in Bitwarden Secrets Manager as ARGUS_WATCHTOWER_D1_DATABASE_ID. The deploy
-# workflow reads it from the `actions` project of Secrets Manager through bitwarden/sm-action
-# into WATCHTOWER_D1_DATABASE_ID (argus#59); by hand it comes from the environment variable of
+# workflow reads it on the host through scripts/bws-env.sh into WATCHTOWER_D1_DATABASE_ID
+# (argus#325); by hand it comes from the environment variable of
 # that name or from Secrets Manager (scripts/private-value.sh).
 #
 #   bash scripts/with-d1-id.sh pnpm exec wrangler deploy

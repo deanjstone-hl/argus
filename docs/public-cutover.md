@@ -58,10 +58,10 @@ approval settings". Hence the rules below.
 1. Every job runs on `ubuntu-latest`. The only other runners allowed are
    `[self-hosted, homelab, deploy]` and `[self-hosted, wsl2-deploy]`, and only in a workflow
    whose triggers are a push to `deploy` and `workflow_dispatch` (which needs write access),
-   in a job whose `if:` refuses any ref but `refs/heads/deploy`. Those are the nine `*-deploy.yml`
-   workflows that run `deploy.sh` against a unit on a host. The pull request dry run of the three
-   homelab units is `deploy-dry-run.yml`, hosted. `ci.yml`, the two Cloudflare
-   deploys and `ecosystem-release.yml` are hosted.
+   in a job whose `if:` refuses any ref but `refs/heads/deploy`. Those are the `*-deploy.yml`
+   workflows that run `deploy.sh` against a unit on a host, and the watchtower Worker deploy. The pull request dry run of the three
+   homelab units is `deploy-dry-run.yml`, hosted. `ci.yml` and `ecosystem-release.yml` are
+   hosted.
 2. No `pull_request_target`; no `CI_RUNS_ON` or `runner.environment`; no action or workflow from
    a repository of the owner; no `BWS_ACCESS_TOKEN`.
 3. A workflow a pull request starts reads no secret but `GITHUB_TOKEN` and has top-level
@@ -92,31 +92,26 @@ Five values moved to Bitwarden Secrets Manager under the key names in
 `scripts/private-value.sh <KEY>` is the same lookup for other scripts (an environment variable
 of that name wins). The Worker's `wrangler.jsonc` holds a placeholder D1 id and
 `apps/watchtower/scripts/with-d1-id.sh <command>` puts the real one in for the command and
-restores the file; the deploy workflow reads it from the `actions` project of Secrets Manager
-through `bitwarden/sm-action` (below). `scripts/owner-steps/1207.sh` created the five keys from
+restores the file; the deploy workflow reads it on the host through `scripts/bws-env.sh` (below). `scripts/owner-steps/1207.sh` created the five keys from
 the last old commit that held them (`688d5f049a4dcbd24f72b2bc5738700a99b695cb`); the D1 id key
-was `ARGUS_D1_WATCHTOWER_DATABASE_ID` then and `scripts/owner-steps/59.sh` renamed it.
+was `ARGUS_D1_WATCHTOWER_DATABASE_ID` then and
+[argus/59](https://github.com/deanjstone-hl/argus/issues/59) renamed it.
 
-## Deploy values and Actions secrets (argus#59)
+## Deploy values (argus#59, argus#325)
 
-No workflow holds a value in a repository secret. The one repository secret is `BWS_ACCESS_TOKEN`,
-the token of the read-only machine account `actions-read`, which `bitwarden/sm-action` (pinned by
-full commit SHA) uses to read the values of the two watchtower deploys from the `actions` project
-of Bitwarden Secrets Manager, by secret id. The id map is one `secrets:` block in each workflow
-(`watchtower-deploy.yml`, `watchtower-deploy-worker.yml`); the keys behind it:
+No workflow holds a value in a repository secret or is handed a Secrets Manager token. The
+watchtower Worker deploy runs on the homelab deploy runner, and `scripts/bws-env.sh` reads each
+value there by key name with the host's own token in `~/.bws_token`:
 
-| Key in `actions` | Used as | Read by |
+| Key | Used as | Read by |
 |---|---|---|
-| `ARGUS_CF_API_TOKEN` | `CLOUDFLARE_API_TOKEN` | Pages and Worker deploy |
-| `ARGUS_CF_D1_TOKEN` | `CLOUDFLARE_D1_TOKEN` | D1 migration |
-| `ARGUS_CF_ACCOUNT_ID` | `CLOUDFLARE_ACCOUNT_ID` | Pages and Worker deploy |
-| `ARGUS_WATCHTOWER_D1_DATABASE_ID` | `WATCHTOWER_D1_DATABASE_ID` | Worker deploy |
-| `ARGUS_SUPABASE_URL`, `ARGUS_SUPABASE_ANON_KEY` | `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` | Pages build |
+| `ARGUS_CF_API_TOKEN` | `CLOUDFLARE_API_TOKEN` | Worker deploy |
+| `ARGUS_CF_D1_TOKEN` | `CLOUDFLARE_API_TOKEN` | D1 migration |
+| `ARGUS_CF_ACCOUNT_ID` | `CLOUDFLARE_ACCOUNT_ID` | Worker deploy and migration |
+| `ARGUS_WATCHTOWER_D1_DATABASE_ID` | `WATCHTOWER_D1_DATABASE_ID` | Worker deploy and migration |
 
-The two values a host deploy also reads by name (`ARGUS_CLOUDFLARE_ACCOUNT_ID` and
-`ARGUS_WATCHTOWER_D1_DATABASE_ID`) have a second key in `personal-machine-secrets`, the one host
-project. `scripts/owner-steps/59.sh` moves and renames the keys, creates those two host keys, and,
-after both deploys have run green, deletes the six old repository secrets. `SKILLS_READ_TOKEN`
+`ARGUS_WATCHTOWER_D1_DATABASE_ID` is held twice, in `actions` and in `personal-machine-secrets`;
+the script accepts that while the two values match. `SKILLS_READ_TOKEN`
 is the one repository secret still read: it is not set (the ecosystem-skills check skips), and the
 owner issues the token before it can move.
 

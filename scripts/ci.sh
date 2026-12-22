@@ -212,6 +212,8 @@ run_repo_scripts() {
   fi
 
   step "Docs index" node scripts/docs-list.ts --check
+  # No workflow may name the Secrets Manager token: deploys read values on the host (argus#325).
+  step "Public-safe workflows" node scripts/public-safe-rules.ts --no-bws-token
 
   if [[ "$docs_only" == true ]]; then
     # Only docs/ changed since $base_ref: the docs index above is what it can break. The public

@@ -124,8 +124,8 @@ Production deploys only from the `deploy` branch, fast-forwarded to a commit alr
 Pushing `deploy` runs the per-target workflows in `.github/workflows/*-deploy*.yml` (Cloudflare
 Workers and Pages, and `deploy.sh` on the homelab or WSL2 deploy runner).
 
-This repository is public, so CI is hosted-first: every job in `ci.yml` and the
-Cloudflare deploys runs on `ubuntu-latest` and reads no secret but the read-only `GITHUB_TOKEN`
+This repository is public, so CI is hosted-first: every job in `ci.yml` and
+`ecosystem-release.yml` runs on `ubuntu-latest` and reads no secret but the read-only `GITHUB_TOKEN`
 in any workflow a pull request starts. The only jobs on the owner's hosts (`[self-hosted,
 homelab, deploy]` and `[self-hosted, wsl2-deploy]`) are in workflows that only a push to
 `deploy` (or a dispatch, which needs write access) starts. `scripts/public-safe.test.ts` pins
@@ -139,11 +139,11 @@ a workflow that names `BWS_ACCESS_TOKEN` at all while keeping the self-hosted ru
 (`scripts/owner-steps/1207.sh`) and the private values, which live in Bitwarden Secrets Manager as
 `ARGUS_<KEY>`.
 
-The Cloudflare deploys read their values (the Cloudflare token and account id, the D1 database id,
-the Supabase URL and anon key) from the `actions` project of Secrets Manager through
-`bitwarden/sm-action`. The one repository secret is `BWS_ACCESS_TOKEN`, the token of the read-only
-machine account `actions-read`. The key list and the one-time move are in
-`docs/public-cutover.md` (*Deploy values and Actions secrets*) and `scripts/owner-steps/59.sh`.
+No workflow holds a secret but the read-only `GITHUB_TOKEN` (and `SKILLS_READ_TOKEN`, unset). The
+watchtower Worker deploy runs on the homelab deploy runner and `scripts/bws-env.sh` reads its values
+there from Secrets Manager by key name, with the host's own token in `~/.bws_token`
+([argus/325](https://github.com/deanjstone-hl/argus/issues/325); `docs/public-cutover.md`,
+*Deploy values*). `scripts/ci.sh` fails a workflow that names `BWS_ACCESS_TOKEN`.
 By hand there is no Actions secret to set: copy `apps/<app>/.env.example` to `.env` (gitignored,
 mode 600) and fill each variable from the key its `# BWS secret <KEY>` comment names.
 

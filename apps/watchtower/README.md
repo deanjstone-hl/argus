@@ -43,16 +43,11 @@ and fill each variable from the Secrets Manager key its `# BWS secret <KEY>` com
 
 ## Deploy
 
-No `deploy.sh`. Both workflows read their values (the Cloudflare token, account id and D1 token, the
-D1 database id, the Supabase URL and anon key) from the `actions` project of Secrets Manager through
-`bitwarden/sm-action`; the only repository secret is `BWS_ACCESS_TOKEN`
-(`docs/public-cutover.md`, *Deploy values and Actions secrets*). The two halves deploy separately:
+No `deploy.sh`. The Worker workflow runs on the homelab deploy runner and is handed no secret:
+`scripts/bws-env.sh` reads the Cloudflare tokens, account id and D1 database id there from Secrets
+Manager (`docs/public-cutover.md`, *Deploy values*). The dashboard is retired and has no deploy
+workflow; [argus/45](https://github.com/deanjstone-hl/argus/issues/45) removes its code.
 
-- **Dashboard (retired)** — `.github/workflows/watchtower-deploy.yml` no longer runs on a push to
-  `deploy`: the Pages dashboard is retired and the Pages project `watchtower` is deleted by the owner
-  ([argus/44](https://github.com/deanjstone-hl/argus/issues/44) step 2). The workflow stays as a
-  dispatch-only stub until [argus/45](https://github.com/deanjstone-hl/argus/issues/45) deletes it with
-  the dashboard code ([argus/78](https://github.com/deanjstone-hl/argus/issues/78)).
 - **Worker API** — `.github/workflows/watchtower-deploy-worker.yml`, on a push to `deploy`
   touching this app, `packages/watchtower-contract/` or `packages/bearer-auth/` (or a dispatch on
   `deploy`): dry-run, D1 migrations, then `wrangler deploy`. By hand, from a checkout at

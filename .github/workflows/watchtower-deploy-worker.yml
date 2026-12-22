@@ -4,9 +4,12 @@ name: watchtower Deploy Worker
 # A merge to main builds and tests but deploys nothing; scripts/promote.sh moves deploy.
 # A dispatch is still a deploy: an owner step, never run by an agent. It redeploys this target at the head of `deploy`.
 #
-# The Pages dashboard ships from watchtower-deploy.yml. Before this workflow a promote left
+# Before this workflow a promote left
 # the argus-watchtower-api Worker behind until someone ran `pnpm run worker:deploy` by hand,
 # so the dashboard could call an API contract the live Worker did not serve (argus#983).
+#
+# The job runs on the homelab deploy runner and is handed no secret (argus#325): scripts/bws-env.sh
+# reads each value there from Secrets Manager with the host's own token in ~/.bws_token.
 #
 # `workflow_dispatch` exists because the homelab has no Workers-deploy token (argus#967,
 # argus#971): the owner can deploy by running this workflow on `deploy`. GitHub lets a
@@ -39,66 +42,55 @@ jobs:
     name: Deploy CF Worker
     # A dispatch can name any branch or tag; only `deploy` ships.
     if: github.ref == 'refs/heads/deploy'
-    runs-on: ubuntu-latest
+    # A host deploy: the deploy-only runner label, never a repo variable.
+    runs-on: [self-hosted, homelab, deploy]
+    # The host standard heap cap: the runner shares 7.8 GB with production.
+    env:
+      NODE_OPTIONS: --max-old-space-size=1536
     steps:
+      # The host's own Node, pnpm and bws, as in the other homelab deploys.
+      - name: Make host tools available
+        working-directory: .
+        run: |
+          {
+            echo "$HOME/.local/share/fnm/aliases/default/bin"
+            echo "$HOME/.local/share/pnpm"
+            echo "$HOME/.local/bin"
+          } >> "$GITHUB_PATH"
+
       - name: Check out repository
         uses: actions/checkout@v7
-
-      # `actions/setup-node` runs BEFORE `pnpm/action-setup`, deliberately: it
-      # prepends a known-good npm.
-      - name: Set up Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: "22"
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          run_install: false
 
       # No `cache: pnpm`, as in the other deploy workflows. A root workspace member, so the
       # install resolves the workspace links the Worker bundles from `packages/`.
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
-      # Every value this job needs is a key of the `actions` project in Secrets Manager (argus#59):
-      # the secret id on the left, the environment variable on the right. sm-action looks a secret up
-      # by id, so this block is the one place the ids live. The keys, and the owner step that keeps
-      # them (scripts/owner-steps/59.sh):
+      # Every key this job needs, checked by name before anything changes; prints set or not set.
       #   ARGUS_WATCHTOWER_D1_DATABASE_ID   the D1 database id (not in the tree, argus#1207);
       #                                     scripts/with-d1-id.sh puts it in wrangler.jsonc for each command
       #   ARGUS_CF_D1_TOKEN                 the token for the D1 migration (the deploy token cannot touch D1)
       #   ARGUS_CF_API_TOKEN                the deploy token (Workers Scripts: Edit and nothing else)
       #   ARGUS_CF_ACCOUNT_ID               the Cloudflare account id
-      # A key with no secret behind its id makes this step fail, before anything changes.
-      - name: Read the deploy values from Secrets Manager
-        uses: bitwarden/sm-action@1238aae8fc64b212641190a9227c8a734ab1a793 # v3.0.1
-        with:
-          access_token: ${{ secrets.BWS_ACCESS_TOKEN }}
-          secrets: |
-            489cf0ba-dad5-4e70-9f3a-b50500635b92 > WATCHTOWER_D1_DATABASE_ID
-            5a91a3c7-4bca-464b-81a5-b50401408e70 > CLOUDFLARE_D1_TOKEN
-            daebfc00-1ad4-425e-8c0f-b504014123e0 > CLOUDFLARE_API_TOKEN
-            a7767558-b39c-488f-9a1f-b505006359fe > CLOUDFLARE_ACCOUNT_ID
+      - name: Check the deploy values in Secrets Manager
+        run: bash ../../scripts/bws-env.sh --check ARGUS_WATCHTOWER_D1_DATABASE_ID ARGUS_CF_D1_TOKEN ARGUS_CF_API_TOKEN ARGUS_CF_ACCOUNT_ID
 
       # Bundles the Worker and validates wrangler.jsonc without uploading anything and
       # without a token, so a config or bundling error stops the job before the schema
       # changes. Needs no build: wrangler bundles src/worker/index.ts itself.
       - name: Dry-run the deploy
-        run: bash scripts/with-d1-id.sh pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/watchtower-dry-run"
+        run: bash ../../scripts/bws-env.sh ARGUS_WATCHTOWER_D1_DATABASE_ID=WATCHTOWER_D1_DATABASE_ID -- bash scripts/with-d1-id.sh pnpm exec wrangler deploy --dry-run --outdir "$RUNNER_TEMP/watchtower-dry-run"
 
       # Migrations run BEFORE the deploy, and a failure here stops the job so the old
       # code keeps serving against the old schema.
       #
-      # Uses CLOUDFLARE_D1_TOKEN, not the deploy token: CLOUDFLARE_API_TOKEN carries
+      # Uses the D1 token, not the deploy token: the deploy token carries
       # Workers Scripts: Edit and nothing else, so it cannot touch D1 (argus#374).
       - name: Apply D1 migrations
-        run: bash scripts/with-d1-id.sh pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.jsonc
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ env.CLOUDFLARE_D1_TOKEN }}
+        run: bash ../../scripts/bws-env.sh ARGUS_WATCHTOWER_D1_DATABASE_ID=WATCHTOWER_D1_DATABASE_ID ARGUS_CF_D1_TOKEN=CLOUDFLARE_API_TOKEN ARGUS_CF_ACCOUNT_ID=CLOUDFLARE_ACCOUNT_ID -- bash scripts/with-d1-id.sh pnpm exec wrangler d1 migrations apply DB --remote --config wrangler.jsonc
 
       # Not `pnpm run worker:deploy`: that script checks a manual run's checkout against
       # origin/deploy, and this run is the promotion itself. Secrets
       # (WATCHTOWER_COLLECTOR_TOKEN) stay as set on the Worker; a deploy does not touch them.
       - name: Deploy to Cloudflare Workers
-        run: bash scripts/with-d1-id.sh pnpm exec wrangler deploy
+        run: bash ../../scripts/bws-env.sh ARGUS_WATCHTOWER_D1_DATABASE_ID=WATCHTOWER_D1_DATABASE_ID ARGUS_CF_API_TOKEN=CLOUDFLARE_API_TOKEN ARGUS_CF_ACCOUNT_ID=CLOUDFLARE_ACCOUNT_ID -- bash scripts/with-d1-id.sh pnpm exec wrangler deploy
