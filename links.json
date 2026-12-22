@@ -1,10 +1,10 @@
 {
   "$comment": "link-check:vendored The myargus links registry (design-system ADR-0004). Edit it in deanjstone/design-system only; consumers vendor it with `shadcn add`. Bump `revision` on every change.",
   "$schema": "./links.schema.json",
-  "revision": 6,
+  "revision": 7,
   "domain": "myargus.cc",
   "cookieDomain": ".myargus.cc",
-  "tailnetHost": "homelab.tail00500e.ts.net",
+  "tailnetHost": "homelab.invented-tailnet.ts.net",
   "entries": [
     {
       "id": "shell",

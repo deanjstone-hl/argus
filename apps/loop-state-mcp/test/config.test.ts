@@ -35,12 +35,12 @@ describe('loadConfig', () => {
   it('takes every setting from the environment', () => {
     const config = loadConfig({
       LOOP_STATE_TOKENS: TOKENS,
-      LOOP_STATE_HOST: '100.64.0.7',
+      LOOP_STATE_HOST: '192.0.2.7',
       LOOP_STATE_PORT: '4000',
       LOOP_STATE_DB: '/tmp/loop.db',
       LOOP_STATE_CADENCE_MINUTES: '15',
     })
-    expect(config).toMatchObject({ host: '100.64.0.7', port: 4000, dbPath: '/tmp/loop.db', cadenceMs: 15 * 60_000 })
+    expect(config).toMatchObject({ host: '192.0.2.7', port: 4000, dbPath: '/tmp/loop.db', cadenceMs: 15 * 60_000 })
   })
 
   it('refuses to start without tokens, or with a bad port or cadence', () => {

@@ -897,6 +897,8 @@ pnpm --filter @argus/loop-state-mcp build
 LOOP_STATE_TOKENS='afk=…,direction=…,worker=…' node apps/loop-state-mcp/dist/index.js
 ```
 
+Copy `.env.example` to `.env` and fill in the placeholders for local configuration.
+
 | Variable | Default |
 |---|---|
 | `LOOP_STATE_TOKENS` | required; tokens are at least 24 characters |
@@ -967,7 +969,7 @@ when the unit starts, which is why the deploy reloads before it restarts. Check 
 
 The server binds `127.0.0.1:3791`. The tailnet reaches it through `tailscale serve`, set
 once by hand: `tailscale serve --bg --https=3791 http://127.0.0.1:3791`, which publishes
-`https://homelab.tailnet-example.ts.net:3791/mcp` (tailnet only).
+`https://homelab.invented-tailnet.ts.net:3791/mcp` (tailnet only).
 
 **Registration** lives in argus-config, not here: `register_loop_state_mcp` adds one
 user-scope `loop-state` entry to `~/.claude.json` on WSL2, whose headersHelper
