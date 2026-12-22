@@ -10,7 +10,7 @@ import { evaluateMemoryReconcile } from '../memory-reconcile.js'
 import { evaluateUnit } from '../systemd-unit.js'
 import { createT3StaleAdapter } from '../t3-stale.js'
 import { evaluateTimers } from '../timer-freshness.js'
-import { createVaultSyncAdapters } from '../vault-sync.js'
+import { createVaultSyncAdapters } from '../kb-sync.js'
 
 // The LNV-LGN5 cards: the Windows laptop and the WSL2 inside it, read from
 // the usage-shim's GET /host over the tailnet (argus#682). The shim reports

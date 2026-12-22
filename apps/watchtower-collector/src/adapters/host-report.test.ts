@@ -175,7 +175,7 @@ describe('WSL2 units', () => {
 
 // The parts of GET /host the silent-failure cards read, captured on WSL2 at
 // 2026-10-16 13:27 UTC: every --user timer, the reconciler's heartbeat, and
-// both vaults clean by vault-staleness.sh.
+// both vaults clean by kb-staleness.sh.
 describe('silent-failure cards from the host report', () => {
   const LATER = Date.parse('2026-10-16T13:30:00Z')
   const TIMERS = JSON.parse(readFileSync(new URL('../__fixtures__/timers-wsl2.json', import.meta.url), 'utf8'))

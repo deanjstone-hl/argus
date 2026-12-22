@@ -431,17 +431,17 @@
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
-"vault-git-sync.timer": {"unit": {
-  "Unit": "vault-git-sync.service",
+"kb-git-sync.timer": {"unit": {
+  "Unit": "kb-git-sync.service",
   "NextElapseUSecRealtime": "Fri 2026-10-16 14:04:55 UTC",
   "NextElapseUSecMonotonic": "0",
   "LastTriggerUSec": "Fri 2026-10-16 13:03:17 UTC",
   "Result": "success",
-  "Id": "vault-git-sync.timer",
+  "Id": "kb-git-sync.timer",
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/srvr/.config/systemd/user/vault-git-sync.timer",
+  "FragmentPath": "/home/srvr/.config/systemd/user/kb-git-sync.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-09 00:13:02 UTC"
 }, "triggers": {
@@ -450,11 +450,11 @@
   "ExecMainStartTimestamp": "Fri 2026-10-16 13:03:17 UTC",
   "ExecMainExitTimestamp": "Fri 2026-10-16 13:03:21 UTC",
   "ExecMainStatus": "0",
-  "Id": "vault-git-sync.service",
+  "Id": "kb-git-sync.service",
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/srvr/.config/systemd/user/vault-git-sync.service",
+  "FragmentPath": "/home/srvr/.config/systemd/user/kb-git-sync.service",
   "UnitFileState": "static",
   "ActiveEnterTimestamp": ""
 }}}

@@ -7,7 +7,7 @@ import { CheckError, type Adapter, type HealthResult } from './adapter.js'
 
 const execFileAsync = promisify(execFile)
 
-// The vault-sync cards run argus-config's hooks/vault-staleness.sh, the very
+// The kb-sync cards run argus-config's hooks/kb-staleness.sh, the very
 // check behind the session-start `Vault sync:` line, rather than a second
 // copy of its rules: unpublished commits older than 4 hours, or a remote that
 // has moved while this clone stopped fetching. The hook prints nothing for a
@@ -50,7 +50,8 @@ export function parseVaultList(value: string): Vault[] {
 
 // The vault directories homelab watches (cairn rename, argus#314).
 export function resolveVaultDirs(env: NodeJS.ProcessEnv, home: string): string {
-  return env.VAULT_DIRS ?? `${home}/cairn,${home}/CORTEX`
+  // Compatibility until step 3 (cairn#683): the old VAULT_DIRS is still accepted.
+  return env.KB_DIRS ?? env.VAULT_DIRS ?? `${home}/cairn,${home}/CORTEX`
 }
 
 // The vault names the WSL2 shim reports, matched to its directories.
@@ -71,7 +72,7 @@ export async function runVaultSyncCheck(vault: Vault, deps: VaultSyncDeps): Prom
 }
 
 export function evaluateVaultSync(report: VaultSyncReport): HealthResult {
-  if (report.error !== null) throw new CheckError('degraded', `vault-staleness.sh could not run: ${report.error}`)
+  if (report.error !== null) throw new CheckError('degraded', `kb-staleness.sh could not run: ${report.error}`)
   const detail: VaultSyncDetail = { vault: report.name, path: report.path, checkout: report.checkout, lines: report.lines }
   return { status: report.checkout && report.lines.length === 0 ? 'healthy' : 'degraded', detail }
 }
@@ -89,7 +90,7 @@ export function createVaultSyncAdapters(
     ...(failureStatus ? { failureStatus } : {}),
     check: async () => {
       const report = await read(name)
-      if (!report) throw new CheckError('degraded', `${name} is not in the vault-sync report`)
+      if (!report) throw new CheckError('degraded', `${name} is not in the kb-sync report`)
       return evaluateVaultSync(report)
     },
   }))

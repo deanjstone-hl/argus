@@ -8,7 +8,7 @@ import type { CardView, DetailRow } from './types.js'
 // on data captured on 2026-10-16 around 13:27 UTC: every --user timer on
 // homelab (its syncthing-drift-poller.timer really was stuck) and on WSL2,
 // WSL2's real memory-reconcile heartbeat with its one refusal,
-// vault-staleness.sh's real output for a clone with commits unpublished
+// kb-staleness.sh's real output for a clone with commits unpublished
 // since 05:00, and the notice board's real repo list with two argus
 // messages added unacked and one dead, since none were waiting that day.
 const FIXTURES = JSON.parse(
@@ -86,12 +86,12 @@ describe('timer freshness', () => {
     const timers = (check.detail as { timers: Array<Record<string, unknown>> }).timers
     const set = (name: string, change: Record<string, unknown>) => Object.assign(timers.find((timer) => timer.timer === name)!, change)
     set('memory-reconcile.timer', { problem: 'disabled', unitFileState: 'disabled' })
-    set('vault-sync.timer', { problem: 'failed', lastRun: { activeState: 'failed', result: 'exit-code', exitStatus: 1, startedAt: '2026-10-16T13:15:06.000Z', exitedAt: '2026-10-16T13:15:09.000Z' } })
+    set('kb-sync.timer', { problem: 'failed', lastRun: { activeState: 'failed', result: 'exit-code', exitStatus: 1, startedAt: '2026-10-16T13:15:06.000Z', exitedAt: '2026-10-16T13:15:09.000Z' } })
     set('t3-auto-update.timer', { problem: 'overdue', nextTrigger: '2026-10-16T13:15:00.000Z' })
     check.status = 'degraded'
     const view = card(check)
     expect(view.summary).toBe('3 of 6 timers will not run on time')
-    expect(view.reason).toBe('memory-reconcile is disabled; t3-auto-update is overdue: due 16m ago; vault-sync last run failed: exit-code (exit status 1)')
+    expect(view.reason).toBe('memory-reconcile is disabled; t3-auto-update is overdue: due 16m ago; kb-sync last run failed: exit-code (exit status 1)')
   })
 })
 

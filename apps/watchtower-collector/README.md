@@ -82,7 +82,7 @@ timers card and ccusage run a few child processes at a time rather than all at o
 - `src/memory.ts` — `/proc/meminfo` and PSI parsing and the memory thresholds, shared by homelab's
   memory card and the LNV-LGN5 one
 - `src/t3-stale.ts` — the T3 version and days-behind card, from argus-config's `hooks/t3-stale.py`.
-- `src/timer-freshness.ts`, `src/vault-sync.ts`, `src/memory-reconcile.ts` — the silent-failure
+- `src/timer-freshness.ts`, `src/kb-sync.ts`, `src/memory-reconcile.ts` — the silent-failure
   checks, each shared by homelab's own card and the LNV-LGN5 one read from the shim
 - `src/github-api.ts` — the REST client the main-CI and runner-queue cards share: ETag
   revalidation (a 304 costs no rate limit) and never refetching a finished run's jobs
@@ -153,7 +153,7 @@ remembers, each dated from its `scan:Age`. Once homelab's own scan app ships
 | `memory-mcp-fetch-install.timer` | user | memory-mcp's daily fetch-install |
 | `session-tasks.timer` | user | the daily briefing and memory consolidation |
 | `inbox-ingest.timer` | user | cairn inbox ingest |
-| `repo-git-sync.timer`, `vault-git-sync.timer` | user | keep `~/repos`, `~/cairn` and `~/CORTEX` current |
+| `repo-git-sync.timer`, `kb-git-sync.timer` | user | keep `~/repos`, `~/cairn` and `~/CORTEX` current |
 | `runner-watchdog.timer` | user | clears wedged Actions runners |
 | `cloudflared.service` | system | the Cloudflare tunnel |
 | `tailscaled.service` | system | the tailnet everything cross-host rides on |
@@ -375,7 +375,7 @@ Things that fail without telling anyone (argus#686):
 | Card | `degraded` | `down` |
 |---|---|---|
 | `homelab:timers` | any `--user` timer disabled, not active, with nothing scheduled, over 5 minutes past its next run, or whose last run failed | — |
-| `homelab:vault:<name>` | `vault-staleness.sh` prints anything, or the vault is not a git checkout | — |
+| `homelab:vault:<name>` | `kb-staleness.sh` prints anything, or the vault is not a git checkout | — |
 | `notice-board:queue` | a message unacked (queued or claimed) for over 24 hours, or one gone dead in the last 7 days | the board does not answer |
 
 The timers card lists every timer `systemctl --user list-unit-files --type=timer` names, so a
@@ -387,10 +387,12 @@ A template (`loop-wake@.timer`) is skipped, since `systemctl show` refuses its n
 instances (`loop-wake@afk.timer`) come from `list-units` and are checked like any timer. A timer
 whose `show` fails is listed as `not-loaded` and the other timers are still judged.
 
-The vault cards run argus-config's `hooks/vault-staleness.sh` once per vault
+The vault cards run argus-config's `hooks/kb-staleness.sh` once per vault
 (`VAULT_STALENESS_DIRS=<dir>`), the check behind the session-start `Vault sync:` line, so the two
 cannot disagree: unpublished commits waiting over 4 hours, or `origin/main` moved while the clone
-has not fetched for 4 hours. The card shows the hook's own words.
+has not fetched for 4 hours. The card shows the hook's own words. The vault directories come from
+`KB_DIRS`, default `~/cairn,~/CORTEX`; the old `VAULT_DIRS` is still accepted until step 3
+([cairn/683](https://github.com/deanjstone/cairn/issues/683)).
 
 The notice-board card reads `GET /repos`, then the queued, claimed and dead messages of repos
 that have any, with the board's existing homelab device token. A dead message stays dead, so

@@ -134,17 +134,17 @@
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }},
-"vault-sync.timer": {"unit": {
-  "Unit": "vault-sync.service",
+"kb-sync.timer": {"unit": {
+  "Unit": "kb-sync.service",
   "NextElapseUSecRealtime": "Fri 2026-10-16 13:30:00 UTC",
   "NextElapseUSecMonotonic": "0",
   "LastTriggerUSec": "Fri 2026-10-16 13:15:06 UTC",
   "Result": "success",
-  "Id": "vault-sync.timer",
+  "Id": "kb-sync.timer",
   "LoadState": "loaded",
   "ActiveState": "active",
   "SubState": "waiting",
-  "FragmentPath": "/home/deanj/.config/systemd/user/vault-sync.timer",
+  "FragmentPath": "/home/deanj/.config/systemd/user/kb-sync.timer",
   "UnitFileState": "enabled",
   "ActiveEnterTimestamp": "Fri 2026-10-16 07:27:12 UTC"
 }, "triggers": {
@@ -153,11 +153,11 @@
   "ExecMainStartTimestamp": "Fri 2026-10-16 13:15:06 UTC",
   "ExecMainExitTimestamp": "Fri 2026-10-16 13:15:12 UTC",
   "ExecMainStatus": "0",
-  "Id": "vault-sync.service",
+  "Id": "kb-sync.service",
   "LoadState": "loaded",
   "ActiveState": "inactive",
   "SubState": "dead",
-  "FragmentPath": "/home/deanj/.config/systemd/user/vault-sync.service",
+  "FragmentPath": "/home/deanj/.config/systemd/user/kb-sync.service",
   "UnitFileState": "linked",
   "ActiveEnterTimestamp": ""
 }}}

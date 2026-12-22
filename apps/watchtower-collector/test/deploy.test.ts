@@ -181,23 +181,31 @@ describe('deploy.sh Worker origin', () => {
   })
 })
 
-describe('deploy.sh vault defaults (cairn#314)', () => {
+describe('deploy.sh vault defaults (cairn#314, cairn#683)', () => {
   const envFile = () => path.join(home, '.config', 'argus', 'watchtower-collector.env')
 
-  it('defaults VAULT_DIRS to ~/cairn and ~/CORTEX and the WSL2 vaults to cairn,CORTEX', async () => {
+  it('defaults KB_DIRS to ~/cairn and ~/CORTEX and the WSL2 vaults to cairn,CORTEX', async () => {
     await runDeploy()
 
     const written = await readFile(envFile(), 'utf8')
-    expect(written).toMatch(new RegExp(`^VAULT_DIRS=${home}/cairn,${home}/CORTEX$`, 'm'))
+    expect(written).toMatch(new RegExp(`^KB_DIRS=${home}/cairn,${home}/CORTEX$`, 'm'))
     expect(written).toMatch(/^HOST_REPORT_WSL2_VAULTS=cairn,CORTEX$/m)
   })
 
   it('lets the deploy shell override the vault settings', async () => {
-    await runDeploy({ VAULT_DIRS: '/srv/cairn,/srv/CORTEX', HOST_REPORT_WSL2_VAULTS: 'cairn' })
+    await runDeploy({ KB_DIRS: '/srv/cairn,/srv/CORTEX', HOST_REPORT_WSL2_VAULTS: 'cairn' })
 
     const written = await readFile(envFile(), 'utf8')
-    expect(written).toMatch(/^VAULT_DIRS=\/srv\/cairn,\/srv\/CORTEX$/m)
+    expect(written).toMatch(/^KB_DIRS=\/srv\/cairn,\/srv\/CORTEX$/m)
     expect(written).toMatch(/^HOST_REPORT_WSL2_VAULTS=cairn$/m)
+  })
+
+  it('accepts the old VAULT_DIRS until step 3 and writes it as KB_DIRS', async () => {
+    await runDeploy({ VAULT_DIRS: '/srv/cairn,/srv/CORTEX' })
+
+    const written = await readFile(envFile(), 'utf8')
+    expect(written).toMatch(/^KB_DIRS=\/srv\/cairn,\/srv\/CORTEX$/m)
+    expect(written).not.toMatch(/^VAULT_DIRS=/m)
   })
 })
 

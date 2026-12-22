@@ -17,7 +17,7 @@ import { systemdFormatter } from './kinds/systemd'
 import { t3StaleFormatter } from './kinds/t3-stale'
 import { tailscaleFormatter } from './kinds/tailscale'
 import { timersFormatter } from './kinds/timers'
-import { vaultSyncFormatter } from './kinds/vault-sync'
+import { kbSyncFormatter } from './kinds/kb-sync'
 import type { CardContent, CardFormatter, CardView, DetailRow } from './types'
 import { formatAbsoluteTime, formatRelativeTime } from './units'
 
@@ -44,7 +44,7 @@ export const CARD_FORMATTERS: CardFormatter[] = [
   tailscaleFormatter,
   timersFormatter,
   memoryReconcileFormatter,
-  vaultSyncFormatter,
+  kbSyncFormatter,
   t3StaleFormatter,
   noticeBoardFormatter,
   endpointFormatter,

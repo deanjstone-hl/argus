@@ -66,7 +66,7 @@ function deps(overrides: Partial<HostDeps> = {}): HostDeps {
 const HEARTBEAT_PATH = '/home/deanj/.argus/memory-reconcile-heartbeat.json'
 const HEARTBEAT = '{"lastRunAt":"2026-10-16T13:27:11.964Z","ok":true,"written":0,"deleted":0,"committed":false,"refusals":[{"key":"project-linux-server","reason":"hash-mismatch","detail":"no longer hashes","seenAt":"2026-09-29T00:47:15.970Z"}]}'
 const UNPUBLISHED = "Vault sync: cairn has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal."
-const HOOK = '/home/deanj/.argus/hooks/vault-staleness.sh'
+const HOOK = '/home/deanj/.argus/hooks/kb-staleness.sh'
 // hooks/t3-stale.py --no-state on WSL2, 2026-11-11.
 const T3_READING = '{"host": "wsl2", "active": "0.1.8-nightly.20261109.4399", "channel": "nightly", "threshold_days": 3, "newest": "0.1.9", "behind_days": 1, "stale": false}'
 const T3_HOOK = '/home/deanj/.argus/hooks/t3-stale.py'
@@ -250,7 +250,7 @@ describe('silent-failure parts of the report', () => {
     expect((await collectHostReport(CONFIG, broken)).memoryReconcile?.error).toMatch(/JSON/)
   })
 
-  it('runs vault-staleness.sh once per vault and keeps its lines', async () => {
+  it('runs kb-staleness.sh once per vault and keeps its lines', async () => {
     const runs: string[] = []
     const base = deps()
     const report = await collectHostReport(CONFIG, { ...base, runVaultHook: async (hook, dir) => (runs.push(`${hook} ${dir}`), base.runVaultHook(hook, dir)) })
