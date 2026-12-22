@@ -1,10 +1,10 @@
 [
   {
-    "service_key": "endpoint:api.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "endpoint:api.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "url": "https://api.myargus.cc/watchtower/checks",
+      "url": "https://api.example.test/watchtower/checks",
       "expected": 401,
       "expectedRedirectHost": null,
       "statusCode": 401,
@@ -15,11 +15,11 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "endpoint:memory.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "endpoint:memory.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "url": "https://memory.myargus.cc/mcp",
+      "url": "https://memory.example.test/mcp",
       "expected": 401,
       "expectedRedirectHost": null,
       "statusCode": 401,
@@ -30,11 +30,11 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "endpoint:vault.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "endpoint:vault.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "url": "https://vault.myargus.cc/mcp",
+      "url": "https://vault.example.test/mcp",
       "expected": 401,
       "expectedRedirectHost": null,
       "statusCode": 401,
@@ -45,26 +45,26 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "endpoint:mail.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "endpoint:mail.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "url": "https://mail.myargus.cc/",
+      "url": "https://mail.example.test/",
       "expected": 302,
       "expectedRedirectHost": "cloudflareaccess.com",
       "statusCode": 302,
-      "redirectHost": "team.cloudflareaccess.com",
+      "redirectHost": "cloudflareaccess.com",
       "latencyMs": 185,
       "slowAfterMs": 3000
     },
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "endpoint:mcp.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "endpoint:mcp.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "url": "https://mcp.myargus.cc/email/mcp",
+      "url": "https://mcp.example.test/email/mcp",
       "expected": 401,
       "expectedRedirectHost": null,
       "statusCode": 401,
@@ -75,11 +75,11 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "endpoint:watchtower.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "endpoint:watchtower.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "url": "https://watchtower.myargus.cc/",
+      "url": "https://watchtower.example.test/",
       "expected": 200,
       "expectedRedirectHost": null,
       "statusCode": 200,
@@ -90,19 +90,19 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "tls:api.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "tls:api.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "host": "api.myargus.cc",
+      "host": "api.example.test",
       "validFrom": "2026-10-04T04:45:22.000Z",
       "validTo": "2027-01-02T05:45:06.000Z",
       "daysLeft": 77,
       "issuer": "Google Trust Services WE1",
-      "subject": "myargus.cc",
+      "subject": "example.test",
       "names": [
-        "myargus.cc",
-        "*.myargus.cc"
+        "example.test",
+        "*.example.test"
       ],
       "degradedBelowDays": 21,
       "downBelowDays": 7
@@ -110,19 +110,19 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "tls:memory.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "tls:memory.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "host": "memory.myargus.cc",
+      "host": "memory.example.test",
       "validFrom": "2026-10-04T04:45:22.000Z",
       "validTo": "2027-01-02T05:45:06.000Z",
       "daysLeft": 77,
       "issuer": "Google Trust Services WE1",
-      "subject": "myargus.cc",
+      "subject": "example.test",
       "names": [
-        "myargus.cc",
-        "*.myargus.cc"
+        "example.test",
+        "*.example.test"
       ],
       "degradedBelowDays": 21,
       "downBelowDays": 7
@@ -130,20 +130,20 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "tls:vault.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "tls:vault.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "host": "vault.myargus.cc",
+      "host": "vault.example.test",
       "validFrom": "2026-09-13T03:37:33.000Z",
       "validTo": "2026-12-12T04:37:30.000Z",
       "daysLeft": 56,
       "issuer": "Google Trust Services WE1",
-      "subject": "myargus.cc",
+      "subject": "example.test",
       "names": [
-        "myargus.cc",
-        "vault.myargus.cc",
-        "*.vault.myargus.cc"
+        "example.test",
+        "vault.example.test",
+        "*.vault.example.test"
       ],
       "degradedBelowDays": 21,
       "downBelowDays": 7
@@ -151,20 +151,20 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "tls:mail.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "tls:mail.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "host": "mail.myargus.cc",
+      "host": "mail.example.test",
       "validFrom": "2026-10-07T01:25:08.000Z",
       "validTo": "2027-01-05T02:24:56.000Z",
       "daysLeft": 80,
       "issuer": "Google Trust Services WE1",
-      "subject": "myargus.cc",
+      "subject": "example.test",
       "names": [
-        "myargus.cc",
-        "mail.myargus.cc",
-        "*.mail.myargus.cc"
+        "example.test",
+        "mail.example.test",
+        "*.mail.example.test"
       ],
       "degradedBelowDays": 21,
       "downBelowDays": 7
@@ -172,19 +172,19 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "tls:mcp.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "tls:mcp.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "host": "mcp.myargus.cc",
+      "host": "mcp.example.test",
       "validFrom": "2026-10-04T04:45:22.000Z",
       "validTo": "2027-01-02T05:45:06.000Z",
       "daysLeft": 77,
       "issuer": "Google Trust Services WE1",
-      "subject": "myargus.cc",
+      "subject": "example.test",
       "names": [
-        "myargus.cc",
-        "*.myargus.cc"
+        "example.test",
+        "*.example.test"
       ],
       "degradedBelowDays": 21,
       "downBelowDays": 7
@@ -192,18 +192,18 @@
     "checked_at": "2026-10-16T15:42:30Z"
   },
   {
-    "service_key": "tls:watchtower.myargus.cc",
-    "host": "myargus.cc",
+    "service_key": "tls:watchtower.example.test",
+    "host": "example.test",
     "status": "healthy",
     "detail": {
-      "host": "watchtower.myargus.cc",
+      "host": "watchtower.example.test",
       "validFrom": "2026-09-08T10:34:57.000Z",
       "validTo": "2026-12-07T11:34:53.000Z",
       "daysLeft": 51,
       "issuer": "Google Trust Services WE1",
-      "subject": "watchtower.myargus.cc",
+      "subject": "watchtower.example.test",
       "names": [
-        "watchtower.myargus.cc"
+        "watchtower.example.test"
       ],
       "degradedBelowDays": 21,
       "downBelowDays": 7
@@ -218,7 +218,7 @@
       "script": "reader-api",
       "windowMinutes": 60,
       "api": true,
-      "route": "api.read.myargus.cc",
+      "route": "api.read.example.test",
       "invocations": {
         "requests": 1,
         "errors": 0,
@@ -227,7 +227,7 @@
         }
       },
       "http": null,
-      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on myargus.cc)",
+      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on example.test)",
       "thresholds": {
         "minRequests": 20,
         "serverErrorRateDegraded": 0.02,
@@ -246,7 +246,7 @@
       "script": "argus-memory-mcp",
       "windowMinutes": 60,
       "api": true,
-      "route": "memory.myargus.cc",
+      "route": "memory.example.test",
       "invocations": {
         "requests": 1,
         "errors": 0,
@@ -255,7 +255,7 @@
         }
       },
       "http": null,
-      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on myargus.cc)",
+      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on example.test)",
       "thresholds": {
         "minRequests": 20,
         "serverErrorRateDegraded": 0.02,
@@ -300,7 +300,7 @@
       "script": "argus-agent-email-mcp",
       "windowMinutes": 60,
       "api": true,
-      "route": "mcp.myargus.cc/email/*",
+      "route": "mcp.example.test/email/*",
       "invocations": {
         "requests": 1,
         "errors": 0,
@@ -309,7 +309,7 @@
         }
       },
       "http": null,
-      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on myargus.cc)",
+      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on example.test)",
       "thresholds": {
         "minRequests": 20,
         "serverErrorRateDegraded": 0.02,
@@ -328,14 +328,14 @@
       "script": "argus-email",
       "windowMinutes": 60,
       "api": false,
-      "route": "mail.myargus.cc",
+      "route": "mail.example.test",
       "invocations": {
         "requests": 0,
         "errors": 0,
         "byStatus": {}
       },
       "http": null,
-      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on myargus.cc)",
+      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on example.test)",
       "thresholds": {
         "minRequests": 20,
         "serverErrorRateDegraded": 0.02,
@@ -354,7 +354,7 @@
       "script": "argus-vault-agent-relay",
       "windowMinutes": 60,
       "api": true,
-      "route": "vault.myargus.cc",
+      "route": "vault.example.test",
       "invocations": {
         "requests": 2,
         "errors": 0,
@@ -363,7 +363,7 @@
         }
       },
       "http": null,
-      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on myargus.cc)",
+      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on example.test)",
       "thresholds": {
         "minRequests": 20,
         "serverErrorRateDegraded": 0.02,
@@ -382,7 +382,7 @@
       "script": "argus-watchtower-api",
       "windowMinutes": 60,
       "api": true,
-      "route": "api.myargus.cc/watchtower/*",
+      "route": "api.example.test/watchtower/*",
       "invocations": {
         "requests": 452,
         "errors": 0,
@@ -391,7 +391,7 @@
         }
       },
       "http": null,
-      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on myargus.cc)",
+      "httpUnavailable": "The Cloudflare token cannot read zone analytics (needs Zone > Analytics: Read on example.test)",
       "thresholds": {
         "minRequests": 20,
         "serverErrorRateDegraded": 0.02,

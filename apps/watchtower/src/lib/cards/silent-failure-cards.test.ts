@@ -5,12 +5,12 @@ import { CARD_FORMATTERS, formatCard } from './registry.js'
 import type { CardView, DetailRow } from './types.js'
 
 // The silent-failure cards, produced by running the collector's own checks
-// on data captured on 2026-10-16 around 13:27 UTC: every --user timer on
-// homelab (its syncthing-drift-poller.timer really was stuck) and on WSL2,
-// WSL2's real memory-reconcile heartbeat with its one refusal,
-// kb-staleness.sh's real output for a clone with commits unpublished
-// since 05:00, and the notice board's real repo list with two argus
-// messages added unacked and one dead, since none were waiting that day.
+// on synthetic data in the shape captured on 2026-10-16 around 13:27 UTC:
+// every --user timer on homelab (one of them stuck) and on a second host, a
+// memory-reconcile heartbeat with one refusal,
+// kb-staleness.sh's output for a clone with commits unpublished since 05:00,
+// and the notice board's repo list with two messages added unacked and one
+// dead, since none were waiting that day.
 const FIXTURES = JSON.parse(
   readFileSync(new URL('./__fixtures__/silent-failure-cards.json', import.meta.url), 'utf8'),
 ) as ServiceCheck[]
@@ -76,13 +76,13 @@ describe('timer freshness', () => {
   })
 
   it('sums up a healthy host', () => {
-    const view = card(fixture('lnv-lgn5:timers'))
+    const view = card(fixture('sample-host:timers'))
     expect(view.summary).toBe('all 6 timers on time')
     expect(section(view, 'Needs attention')).toBeUndefined()
   })
 
   it('says why each kind of problem will stop a timer', () => {
-    const check = fixture('lnv-lgn5:timers')
+    const check = fixture('sample-host:timers')
     const timers = (check.detail as { timers: Array<Record<string, unknown>> }).timers
     const set = (name: string, change: Record<string, unknown>) => Object.assign(timers.find((timer) => timer.timer === name)!, change)
     set('memory-reconcile.timer', { problem: 'disabled', unitFileState: 'disabled' })
@@ -97,7 +97,7 @@ describe('timer freshness', () => {
 
 describe('memory-reconcile', () => {
   it('leads with the refusal waiting for the owner', () => {
-    const view = card(fixture('lnv-lgn5:memory-reconcile'))
+    const view = card(fixture('sample-host:memory-reconcile'))
     expect(view.title).toBe('memory-reconcile')
     expect(view.reason).toBe('1 refusal to settle (hash-mismatch); each one’s detail is in ~/.argus/memory-reconcile-heartbeat.json')
     expect(view.summary).toBe('last ran 3m ago · 1 refusal')
@@ -107,14 +107,14 @@ describe('memory-reconcile', () => {
       ['Written', '0'],
       ['Deleted', '0'],
     ])
-    expect(pairs(section(view, 'Refusals')?.rows ?? [])).toEqual([['project-linux-server', 'hash-mismatch · first seen 18d ago']])
+    expect(pairs(section(view, 'Refusals')?.rows ?? [])).toEqual([['sample-project', 'hash-mismatch · first seen 18d ago']])
   })
 
   it('says a stopped reconciler stopped, and a failed one why', () => {
-    const stale = fixture('lnv-lgn5:memory-reconcile')
+    const stale = fixture('sample-host:memory-reconcile')
     Object.assign(stale.detail as object, { lastRunAt: '2026-10-16T10:00:00.000Z', refusals: [] })
     expect(card(stale).reason).toBe('Last ran 4h ago; it should run every 20m')
-    const failed = fixture('lnv-lgn5:memory-reconcile')
+    const failed = fixture('sample-host:memory-reconcile')
     Object.assign(failed.detail as object, { ok: false, lastError: 'vault lock held', refusals: [] })
     failed.status = 'down'
     expect(card(failed).reason).toBe('Last run failed: vault lock held')
@@ -123,22 +123,22 @@ describe('memory-reconcile', () => {
 
 describe('vault sync', () => {
   it('shows the session-start hook’s own words when publishing has stopped', () => {
-    const view = card(fixture('lnv-lgn5:vault:CONTEXT'))
-    expect(view.title).toBe('CONTEXT sync')
-    expect(view.reason).toBe("CONTEXT has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal.")
+    const view = card(fixture('sample-host:vault:sample-vault'))
+    expect(view.title).toBe('sample-vault sync')
+    expect(view.reason).toBe("sample-vault has 3 unpublished commit(s), oldest 8h — publishing has stopped. Check the vault sync timer's journal.")
   })
 
   it('reads as in step when the hook is silent', () => {
-    const view = card(fixture('homelab:vault:CONTEXT'))
+    const view = card(fixture('homelab:vault:sample-vault'))
     expect(view.summary).toBe('published and fetching')
-    expect(pairs(view.rows)).toEqual([['Path', '~/CONTEXT']])
+    expect(pairs(view.rows)).toEqual([['Path', '~/sample-vault']])
   })
 
   it('says when the vault is not a checkout', () => {
-    const check = fixture('lnv-lgn5:vault:CORTEX')
+    const check = fixture('sample-host:vault:sample-vault-2')
     Object.assign(check.detail as object, { checkout: false })
     check.status = 'degraded'
-    expect(card(check).reason).toBe('~/CORTEX is not a git checkout')
+    expect(card(check).reason).toBe('~/sample-vault-2 is not a git checkout')
   })
 })
 
@@ -153,7 +153,7 @@ describe('notice board', () => {
       ['Oldest', '1d ago'],
       ['Dead', '1 (1 this week)'],
     ])
-    expect(pairs(section(view, 'Repos')?.rows ?? [])).toEqual([['argus', '1 queued · 1 claimed · 1 dead · oldest 1d ago']])
+    expect(pairs(section(view, 'Repos')?.rows ?? [])).toEqual([['sample-repo-a', '1 queued · 1 claimed · 1 dead · oldest 1d ago']])
   })
 
   it('reads an empty queue plainly', () => {

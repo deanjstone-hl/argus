@@ -5,15 +5,15 @@ import { createNoticeBoardAdapter, NOTICE_BOARD_OLD_UNACKED_MS, NOTICE_BOARD_REC
 
 vi.mock('../record-check.js', () => ({ recordCheck: vi.fn() }))
 
-// The board's real GET /repos, 2026-10-16 13:26 UTC: six repos, every
-// message acked. The unacked and dead messages below are made up in the
-// shape of the board's Message rows, since none existed to capture.
+// Synthetic GET /repos in the board's shape: six repos, every message acked.
+// The unacked and dead messages below are made up in the shape of the
+// board's Message rows.
 const REPOS = JSON.parse(readFileSync(new URL('../__fixtures__/notice-board-repos.json', import.meta.url), 'utf8'))
 const NOW = Date.parse('2026-10-16T13:30:00Z')
 const HOUR = 3_600_000
 const URL_ = 'http://127.0.0.1:3790'
-const ARGUS = 'github.com/deanjstone/argus'
-const CONFIG = 'github.com/deanjstone/argus-config'
+const ARGUS = 'github.com/example-org/sample-repo-a'
+const CONFIG = 'github.com/example-org/sample-repo-e'
 
 function message(repo: string, state: string, createdAt: string) {
   return { id: `01J${createdAt}`, repo_key: repo, kind: 'handoff', state, created_at: createdAt, attempts: state === 'dead' ? 5 : 0 }
