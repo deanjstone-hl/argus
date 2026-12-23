@@ -1,4 +1,4 @@
-// The links registry (deanjstone-hl/frontend, ADR-0004) is vendored: one links.json at the repo root,
+// The links registry (deanjstone/frontend, ADR-0004) is vendored: one links.json at the repo root,
 // and a links.ts + links-core.ts copy inside each package that builds URLs. Node services are
 // built with tsc, which cannot resolve the `@/lib/...` alias at run time, so their copies import
 // `./links-core.js`. scripts/vendor-links.sh writes all of them; this pins that they stay one
@@ -28,10 +28,10 @@ const linksJson = () => {
 }
 
 describe('link check upstream', () => {
-  it('reads the frontend registry from deanjstone-hl, never the old owner path', () => {
+  it('reads the frontend registry from deanjstone, never the old owner path', () => {
     const script = read('scripts/link-check.sh')
-    expect(script).toContain('https://raw.githubusercontent.com/deanjstone-hl/frontend/main/registry/links/links.json')
-    expect(script).not.toMatch(/deanjstone\/frontend/)
+    expect(script).toContain('https://raw.githubusercontent.com/deanjstone/frontend/main/registry/links/links.json')
+    expect(script).not.toMatch(/deanjstone-hl\/frontend/)
   })
 })
 

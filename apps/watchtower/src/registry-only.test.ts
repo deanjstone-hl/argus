@@ -1,4 +1,4 @@
-// #671: the dashboard is built only from deanjstone-hl/frontend registry components.
+// #671: the dashboard is built only from deanjstone/frontend registry components.
 // Every UI primitive must be a registry item installed by the shadcn CLI, and app code
 // composes those primitives and the theme's tokens rather than hand-rolling its own.
 import { readdirSync, readFileSync } from 'node:fs'
@@ -9,7 +9,7 @@ import { describe, expect, it } from 'vitest'
 
 const SRC = fileURLToPath(new URL('./', import.meta.url))
 
-// registry.json item names at the pinned tag (v3.39.0, components.json).
+// registry.json item names at the pinned tag (v3.44.0, components.json).
 const REGISTRY_ITEMS = new Set([
   'theme', 'utils', 'button', 'card', 'label', 'input', 'dialog', 'tabs', 'table', 'badge', 'alert-dialog', 'avatar', 'checkbox', 'collapsible', 'drawer', 'dropdown-menu', 'popover', 'progress', 'scroll-area', 'select', 'separator', 'sheet', 'skeleton', 'slider', 'sonner', 'switch', 'textarea', 'message', 'bubble', 'marker', 'attachment', 'message-scroller', 'tooltip', 'use-mobile', 'item', 'empty', 'sidebar', 'spinner', 'field', 'input-group', 'toggle', 'toggle-group', 'button-group', 'link-pill', 'app-shell', 'app-switcher', 'page-header', 'empty-page', 'settings-page', 'login', 'nav-link', 'use-theme-preference',
 ])

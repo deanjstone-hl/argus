@@ -78,7 +78,7 @@ deploy scripts, systemd units) runs the scripts suite. The whole suite runs once
 ## Links come from the registry
 
 Every myargus and tailnet URL in this repo is built from `links.json`, the registry vendored from
-[`deanjstone-hl/frontend`](https://github.com/deanjstone-hl/frontend) (ADR-0004). Code uses the vendored
+[`deanjstone/frontend`](https://github.com/deanjstone/frontend) (ADR-0004). Code uses the vendored
 builders (`appUrl`, `routeUrl`, `apiUrl`, `mcpUrl`, `switcherApps`, `COOKIE_DOMAIN`) from
 `apps/watchtower/src/lib/links.ts`, `apps/watchtower-collector/src/lib/links.ts` and
 `apps/agent-engine/src/lib/links.ts`; scripts use `bash scripts/links.sh api watchtower-api`. A
