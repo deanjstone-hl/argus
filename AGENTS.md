@@ -145,7 +145,7 @@ it; see `ecosystem/README.md`) is its own workflow, `ecosystem-skills.yml`, whic
 
 URLs come from the vendored links registry (`links.json`, `*/src/lib/links.ts`), never from a
 literal; `bash scripts/link-check.sh` enforces it in CI and `bash scripts/vendor-links.sh vX.Y.Z`
-re-vendors it from `deanjstone-hl/frontend`. See the README's "Links come from the registry".
+re-vendors it from `deanjstone/frontend`. See the README's "Links come from the registry".
 
 ## Governance
 

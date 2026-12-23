@@ -51,7 +51,7 @@ if [[ -z $registry ]]; then
   done
 fi
 if [[ -z $registry || ! -f $registry ]]; then
-  echo "link-check: no links.json found; install it with 'shadcn add deanjstone-hl/frontend/links-data' or set LINKS_JSON" >&2
+  echo "link-check: no links.json found; install it with 'shadcn add deanjstone/frontend/links-data' or set LINKS_JSON" >&2
   exit 2
 fi
 command -v jq > /dev/null || { echo "link-check: jq is required" >&2; exit 2; }
@@ -135,7 +135,7 @@ else
 fi
 
 drift_lines=()
-upstream_url="${LINKS_UPSTREAM:-https://raw.githubusercontent.com/deanjstone-hl/frontend/main/registry/links/links.json}"
+upstream_url="${LINKS_UPSTREAM:-https://raw.githubusercontent.com/deanjstone/frontend/main/registry/links/links.json}"
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 if curl -fsS --max-time 15 "$upstream_url" -o "$scratch/upstream.json" 2> "$scratch/curl.err" \
@@ -143,7 +143,7 @@ if curl -fsS --max-time 15 "$upstream_url" -o "$scratch/upstream.json" 2> "$scra
   mine="$(jq -r '.revision' "$registry")"
   theirs="$(jq -r '.revision' "$scratch/upstream.json")"
   if [[ $mine -lt $theirs ]]; then
-    drift_lines+=("links.json is at revision $mine, frontend's is at revision $theirs: run 'shadcn add -o deanjstone-hl/frontend/links-data'")
+    drift_lines+=("links.json is at revision $mine, frontend's is at revision $theirs: run 'shadcn add -o deanjstone/frontend/links-data'")
   elif [[ $mine -eq $theirs ]] && [[ "$(jq -S . "$registry")" != "$(jq -S . "$scratch/upstream.json")" ]]; then
     drift_lines+=("links.json differs from frontend's at the same revision $mine: edit it in frontend, not here")
   fi
