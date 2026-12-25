@@ -104,9 +104,9 @@ function readLog(path: string): string[] {
 }
 
 // The pnpm calls `ci.sh --changed root` makes, and the env each one saw.
-function ciRun(changedFile: string, extraEnv: Record<string, string> = {}, options: ScratchOptions = {}) {
+function ciRun(changedFile: string, extraEnv: Record<string, string> = {}, options: ScratchOptions = {}, parts: string[] = []) {
   const { work, log, env } = scratchRepo(changedFile, extraEnv, options);
-  const result = spawnSync("bash", ["scripts/ci.sh", "--changed", "root"], { cwd: work, encoding: "utf8", env });
+  const result = spawnSync("bash", ["scripts/ci.sh", "--changed", "root", ...parts], { cwd: work, encoding: "utf8", env });
   if (result.status !== 0) throw new Error(`ci.sh exited ${result.status}: ${result.stdout}${result.stderr}`);
   return { calls: readLog(log), seen: readLog(`${log}.env`) };
 }
@@ -155,6 +155,41 @@ describe("ci.sh --changed when a member and a root-level file both changed", () 
   it("names the root project the way package.json does", () => {
     const rootPackage = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { name: string };
     expect(rootPackage.name).toBe("argus");
+  });
+});
+
+// CI runs `root` as three parts on three runners. What matters is that no check falls between them.
+describe("ci.sh root <part>", () => {
+  const ciYml = readFileSync(fileURLToPath(new URL("../.github/workflows/ci.yml", import.meta.url)), "utf8");
+  const parts = (/\n {8}part: \[([^\]]+)\]/.exec(ciYml)?.[1] ?? "").split(", ");
+  const part = (name: string, file: string, env: Record<string, string> = {}) =>
+    ciRun(file, env, { gitleaks: true }, [name]).calls.filter((call) => !call.includes(" install ") && !call.includes(" list "));
+  const isPackageTest = (call: string) => call.endsWith(" run test");
+
+  it("adds up to a whole `root` run, each check in exactly one part", () => {
+    const whole = part("all", "package.json").filter((call) => !isPackageTest(call));
+    const split = parts.flatMap((name) => part(name, "package.json")).filter((call) => !isPackageTest(call));
+    expect(whole.length).toBeGreaterThan(4);
+    expect(split.sort()).toEqual(whole.sort());
+  });
+
+  it("tests one package in loop-state and every other one in tests, by exclusion, so a new package is never missed", () => {
+    expect(part("loop-state", "package.json")).toEqual(["pnpm --filter @argus/loop-state-mcp --if-present --workspace-concurrency=1 run test"]);
+    expect(part("tests", "package.json").filter(isPackageTest)).toEqual([
+      "pnpm -r --filter !@argus/loop-state-mcp --filter !argus --if-present --workspace-concurrency=1 run test",
+    ]);
+    const name = (JSON.parse(readFileSync(fileURLToPath(new URL("../apps/loop-state-mcp/package.json", import.meta.url)), "utf8")) as { name: string }).name;
+    expect(name).toBe("@argus/loop-state-mcp");
+  });
+
+  it("with --changed, runs loop-state's tests only when it is selected, and the scrub scan for docs once", () => {
+    expect(part("loop-state", "apps/loop-state-mcp/x.ts", { FAKE_CHANGED_MEMBER: "apps/loop-state-mcp" }).some(isPackageTest)).toBe(true);
+    expect(part("loop-state", "apps/one/x.ts", { FAKE_CHANGED_MEMBER: "apps/one" })).toEqual([]);
+    expect(parts.flatMap((name) => part(name, "docs/guide.md")).filter((call) => call.startsWith("scrub-scan"))).toHaveLength(1);
+  });
+
+  it("refuses a part it does not know", () => {
+    expect(() => ciRun("package.json", {}, {}, ["chekcs"])).toThrow(/exited 2/);
   });
 });
 

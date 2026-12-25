@@ -77,6 +77,11 @@ deploy scripts, systemd units) runs the scripts suite. The whole suite runs once
 `Daily full suite passed`, is what the Release gate reads. The pnpm store is cached on
 `pnpm-lock.yaml`.
 
+CI runs the root workspace as three jobs side by side, one per part of `scripts/ci.sh root`: `checks`
+(typecheck, lint, build, docs index, public-safe rules), `loop-state` (the slowest package's tests) and
+`tests` (every other package's tests and the scripts suite). `scripts/ci.sh root` with no part, `pnpm check`
+and the pre-push hook still run them all in one go.
+
 ## Links come from the registry
 
 Every myargus and tailnet URL in this repo is built from `links.json`, the registry vendored from
