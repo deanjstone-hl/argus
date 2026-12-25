@@ -2239,7 +2239,41 @@ export function openStore(options: StoreOptions) {
     ON CONFLICT (role, thread_id) DO UPDATE SET last_wake_at = excluded.last_wake_at, last_reason = excluded.last_reason,
                                                 pending_since = COALESCE(wakes.pending_since, excluded.pending_since)`)
   const clearWake = db.prepare('UPDATE wakes SET pending_since = NULL WHERE role = ? AND thread_id = ?')
-  const countTicks = db.prepare('SELECT recorded_by, COUNT(*) AS n FROM ticks WHERE role = ? AND at >= ? GROUP BY recorded_by')
+  const selectLastTick = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM ticks')
+  const countTicksById = db.prepare('SELECT recorded_by, COUNT(*) AS n FROM ticks WHERE role = ? AND id > ? AND id <= ? GROUP BY recorded_by')
+  const countTicksByTime = db.prepare('SELECT recorded_by, COUNT(*) AS n FROM ticks WHERE role = ? AND at >= ? AND at < ? GROUP BY recorded_by')
+
+  type TickCounts = Record<TickRecorder, number>
+  interface TickTally {
+    /** `total` covers the ticks up to this id. */
+    lastId: number
+    total: TickCounts
+    /** `expired` covers the ticks recorded before this time. */
+    cutoff: number
+    expired: TickCounts
+  }
+  /**
+   * The tick counts `status_read` shows, kept running per role: `ticks` only ever grows, and recounting all of it
+   * cost more than the rest of the read. In memory: a restart costs one full count. Call it outside a transaction,
+   * since a rollback would leave a tick counted that was never written.
+   */
+  const tickTallies = new Map<TickingRole, TickTally>()
+
+  function tickCounts(of: TickingRole): { last_7_days: TickCounts; all_time: TickCounts } {
+    const cutoff = now() - TICK_COUNT_WINDOW_MS
+    const lastId = Number((selectLastTick.get() as Row).id)
+    const known = tickTallies.get(of)
+    // A clock that stepped back can put an expired tick inside the window again, so count from the start.
+    const from = known !== undefined && known.cutoff <= cutoff ? known : { lastId: 0, total: { model: 0, client: 0 }, cutoff: 0, expired: { model: 0, client: 0 } }
+    const plus = (counts: TickCounts, rows: Row[]): TickCounts => {
+      const added = Object.fromEntries(rows.map((row) => [String(row.recorded_by), Number(row.n)]))
+      return { model: counts.model + (added.model ?? 0), client: counts.client + (added.client ?? 0) }
+    }
+    const total = lastId === from.lastId ? from.total : plus(from.total, countTicksById.all(of, from.lastId, lastId) as Row[])
+    const expired = cutoff === from.cutoff ? from.expired : plus(from.expired, countTicksByTime.all(of, from.cutoff, cutoff) as Row[])
+    tickTallies.set(of, { lastId, total, cutoff, expired })
+    return { last_7_days: { model: total.model - expired.model, client: total.client - expired.client }, all_time: total }
+  }
   const setApprovals = db.prepare("UPDATE slots SET pending_approvals = ? WHERE issue = ? AND state = 'running'")
   const selectApprovals = db.prepare("SELECT issue, pending_approvals FROM slots WHERE state = 'running' AND pending_approvals > 0 ORDER BY issue")
   const selectRunningHostIssues = db.prepare("SELECT issue FROM slots WHERE host = ? AND state = 'running'")
@@ -3613,16 +3647,12 @@ export function openStore(options: StoreOptions) {
         budget_exempt_running: budgetExemptRunning(),
       }
       const cadence_minutes = cadenceMs / 60_000
-      const ticks = (since: number) => {
-        const counts = Object.fromEntries((countTicks.all(of, since) as Row[]).map((count) => [String(count.recorded_by), Number(count.n)]))
-        return { model: counts.model ?? 0, client: counts.client ?? 0 }
-      }
       const wakeThread = holderOf(of) ?? (row ? String(row.thread_id) : null)
       const wakeRow = wakeThread === null ? undefined : (selectWake.get(of, wakeThread) as Row | undefined)
       const pendingSince = wakeRow?.pending_since == null ? null : Number(wakeRow.pending_since)
       const tickProvenance = {
         // Model ticks are counted from the argus#831 migration; earlier ticks were not logged.
-        ticks: { last_7_days: ticks(now() - TICK_COUNT_WINDOW_MS), all_time: ticks(0) },
+        ticks: tickCounts(of),
         wake: {
           thread_id: wakeThread,
           last_wake_at: wakeRow ? iso(Number(wakeRow.last_wake_at)) : null,

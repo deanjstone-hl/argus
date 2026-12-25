@@ -19,7 +19,7 @@ description: Check a change to loop-state's slot lifecycle or cap counting again
 cd apps/loop-state-mcp && npx vitest run test/slot-model.test.ts
 ```
 
-It takes about 35 s. `SLOT_MODEL_DEPTH=5 SLOT_MODEL_WALK_STEPS=200000` searches deeper; use that after a large change. CI runs the default bound through `scripts/ci.sh` whenever loop-state changes, and in the daily full run.
+It takes about 15 s. `SLOT_MODEL_DEPTH=5 SLOT_MODEL_WALK_STEPS=200000` searches deeper; use that after a large change. CI runs the default bound through `scripts/ci.sh` whenever loop-state changes, and in the daily full run.
 
 ## Reading a failure
 
