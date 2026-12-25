@@ -64,12 +64,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
 
+  # One job per part of `scripts/ci.sh root`, side by side: run in turn they were nearly all of
+  # CI's wall time. scripts/ci-changed.test.ts pins that the three parts add up to the whole.
   build:
-    name: Build
+    name: Build (${{ matrix.part }})
     needs: changes
     # !cancelled() and the result test: a failed Changes must build nothing.
     if: ${{ !cancelled() && needs.changes.result == 'success' && needs.changes.outputs.root == 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [checks, loop-state, tests]
     steps:
       # A PR run checks only what the PR touches (`scripts/ci.sh --changed`), which
       # needs the history to find the merge base with main. A push to main is scoped too
@@ -103,6 +109,7 @@ jobs:
       # The scrub scan in scripts/public-safe.test.ts needs gitleaks (argus#1207). A pinned
       # release, checked against its published sha256, never a moving download.
       - name: Install gitleaks
+        if: matrix.part == 'tests'
         env:
           GITLEAKS_VERSION: 8.30.1
           GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
@@ -123,7 +130,7 @@ jobs:
       # once a day instead (daily-full.yml), and the Release gate needs that run green and
       # under 24 hours old, so a scoped push never skips a test for good.
       - name: CI (root workspace)
-        run: scripts/ci.sh ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && '--changed' || '' }} root
+        run: scripts/ci.sh ${{ (github.event_name == 'pull_request' || github.event_name == 'push') && '--changed' || '' }} root ${{ matrix.part }}
         env:
           # The push's `before`: origin/main already holds HEAD on a push to main, so the merge
           # base would select nothing. Empty on a pull request (the merge base is right there).

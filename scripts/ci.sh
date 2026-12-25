@@ -5,6 +5,10 @@
 #
 #   scripts/ci.sh                   root workspace, then every nested package
 #   scripts/ci.sh root              root workspace and repo scripts only
+#   scripts/ci.sh root <part>       one third of `root`, so CI can run the three on separate runners:
+#                                   `checks` (typecheck, lint, build, docs index, public-safe),
+#                                   `loop-state` (the slowest package's tests) and `tests` (every
+#                                   other package's tests, and the scripts tests)
 #   scripts/ci.sh nested <package>  one nested-workspace package (apps/<package>)
 #   scripts/ci.sh ecosystem-skills <skills-dir>...
 #                                   the ecosystem manifest's skill entries against
@@ -99,8 +103,18 @@ readonly repo_script_code_paths=(
   'apps/*/deploy.sh' 'apps/*/systemd/*' 'apps/*/.env.example' 'apps/*/wrangler.jsonc'
 )
 
+# The package whose tests take as long as all the others together. CI gives it a runner of its own;
+# the `tests` part is everything but this one, so a new package is tested without being listed.
+readonly slow_package=loop-state-mcp
+
 changed_only=false
 base_ref=""
+# Which part of `root` to run: all, checks, loop-state or tests.
+root_part=all
+
+runs_part() {
+  [[ "$root_part" == all || "$root_part" == "$1" ]]
+}
 
 group_start() {
   if [[ -n "${GITHUB_ACTIONS:-}" ]]; then
@@ -165,6 +179,8 @@ changed_paths() {
 
 run_root() {
   local filter_args=(-r)
+  # What the loop-state part tests: the slow package, unless --changed finds it untouched.
+  local slow_selected=true
   if [[ "$changed_only" == true ]]; then
     if [[ -n "$(changed_paths "${root_config_files[@]}")" ]]; then
       echo "Root config changed since $base_ref — checking the full root workspace."
@@ -186,17 +202,32 @@ run_root() {
       # Drop the root project from the steps: its scripts are `pnpm -r run ...`, so with it
       # selected, one changed member plus a README edit ran every package, unserialized.
       filter_args+=(--filter '!argus')
+      grep -qxF "$repo_root/apps/$slow_package" <<<"$selected" || slow_selected=false
     fi
   fi
 
+  if [[ "$root_part" == loop-state && "$slow_selected" == false ]]; then
+    echo "$slow_package unchanged since $base_ref — skipping."
+    return
+  fi
+
   step "Install (root)" pnpm install --frozen-lockfile
-  step "Typecheck (root)" pnpm "${filter_args[@]}" "${serial_args[@]}" --if-present run typecheck
-  step "Lint (root)" pnpm "${filter_args[@]}" "${serial_args[@]}" --if-present run lint
-  step "Build (root)" pnpm "${filter_args[@]}" "${serial_args[@]}" --if-present run build
+  if runs_part checks; then
+    step "Typecheck (root)" pnpm "${filter_args[@]}" "${serial_args[@]}" --if-present run typecheck
+    step "Lint (root)" pnpm "${filter_args[@]}" "${serial_args[@]}" --if-present run lint
+    step "Build (root)" pnpm "${filter_args[@]}" "${serial_args[@]}" --if-present run build
+  fi
   # Serialized deliberately: Workers packages (watchtower and any other)
   # each spawn their own workerd via @cloudflare/vitest-pool-workers, and run concurrently
   # on the 4-core homelab runner they starve each other into failures that look
   # like logic bugs (argus#345). Raise to 2 before reverting it outright.
+  case "$root_part" in
+    all) ;;
+    checks) return ;;
+    loop-state) filter_args=(--filter "@argus/$slow_package") ;;
+    # An exclusion makes pnpm count the root project in, and its test script is `pnpm -r run test`.
+    tests) filter_args+=(--filter "!@argus/$slow_package" --filter '!argus') ;;
+  esac
   step "Test (root)" pnpm "${filter_args[@]}" --if-present --workspace-concurrency=1 run test
 }
 
@@ -217,9 +248,12 @@ run_repo_scripts() {
     fi
   fi
 
-  step "Docs index" node scripts/docs-list.ts --check
-  # No workflow may name the Secrets Manager token: deploys read values on the host (argus#325).
-  step "Public-safe workflows" node scripts/public-safe-rules.ts --no-bws-token
+  if runs_part checks; then
+    step "Docs index" node scripts/docs-list.ts --check
+    # No workflow may name the Secrets Manager token: deploys read values on the host (argus#325).
+    step "Public-safe workflows" node scripts/public-safe-rules.ts --no-bws-token
+  fi
+  runs_part tests || return 0
 
   if [[ "$docs_only" == true ]]; then
     # Only docs/ changed since $base_ref: the docs index above is what it can break. The public
@@ -311,6 +345,13 @@ main() {
 
   case "${1:-all}" in
     root)
+      case "${2:-all}" in
+        all | checks | loop-state | tests) root_part="${2:-all}" ;;
+        *)
+          echo "ci.sh: unknown root part '$2' (known: checks, loop-state, tests)" >&2
+          exit 2
+          ;;
+      esac
       run_root
       run_repo_scripts
       ;;
@@ -339,7 +380,7 @@ main() {
       record_pass "$checked"
       ;;
     *)
-      echo "usage: scripts/ci.sh [--changed] [all | root | nested <package> | ecosystem-skills <skills-dir>...]" >&2
+      echo "usage: scripts/ci.sh [--changed] [all | root [checks|loop-state|tests] | nested <package> | ecosystem-skills <skills-dir>...]" >&2
       exit 2
       ;;
   esac
