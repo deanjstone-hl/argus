@@ -74,7 +74,7 @@ export function ippResponse(statusCode: number, groups: Array<[tag: number, attr
     ['attributes-charset', TAG.charset, ['utf-8']],
     ['attributes-natural-language', TAG.language, ['en']],
   ]
-  const parts = [header]
+  const parts: Buffer[] = [header]
   for (const [tag, attributes] of [[TAG.operation, operation] as const, ...groups]) {
     parts.push(Buffer.from([tag]), ...attributes.flatMap(attributeBytes))
   }
