@@ -180,6 +180,9 @@ run_root() {
         echo "No root-workspace package changed since $base_ref — skipping root."
         return
       fi
+      # Drop the root project from the steps: its scripts are `pnpm -r run ...`, so with it
+      # selected, one changed member plus a README edit ran every package, unserialized.
+      filter_args+=(--filter '!argus')
     fi
   fi
 
