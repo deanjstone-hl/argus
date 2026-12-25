@@ -57,6 +57,8 @@ scripts/ci.sh --changed               # only what differs from origin/main, plus
 scripts/ci.sh                         # everything: root workspace, then any nested package
 ```
 
+A whole check that passes on a clean checkout records its commit in the worktree's git directory (`ci-check-passed`), and the pre-push hook skips the gate when every pushed commit is that one and the pass is under a day old. So `pnpm check` followed by `git push`, or a push retried after the gate passed, runs the tests once. A new or amended commit, uncommitted or untracked files during the check, a failed or partial check (`root`, `nested`), or a caller's `CI_BASE_REF` all leave the gate running. GitHub CI never reads the record.
+
 Serial mode ([argus#36](https://github.com/deanjstone-hl/argus/issues/36)): on a host with under 12 GiB of RAM
 (WSL2, homelab) `pnpm check` and the pre-push hook run one package at a time, with `VITEST_MAX_WORKERS=1`
 and a 1536 MB heap cap, so a full gate stays under the memory-pressure gate instead of starting about 20 node
