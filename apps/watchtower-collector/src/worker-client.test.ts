@@ -44,12 +44,6 @@ test('recordCheck sends no authorization header when no token is set', async () 
   assert.equal((init.headers as Record<string, string>).authorization, undefined)
 })
 
-test('recordCheck resolves on a 2xx response', async () => {
-  vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 204 }))
-
-  await assert.doesNotReject(recordCheck({ service_key: 'x', host: 'homelab', status: 'healthy' }))
-})
-
 test('recordCheck throws on a non-2xx response', async () => {
   vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('server error', { status: 500 }))
 

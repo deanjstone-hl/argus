@@ -52,6 +52,7 @@ describe('runner queue adapter', () => {
         {
           repo: 'deanjstone/argus',
           waiting: 8,
+          // 35 self-hosted jobs in the fixture, 8 still queued: a queued job's placeholder start is no pickup.
           jobs: 27,
           medianWaitSeconds: 1699,
           p90WaitSeconds: 3800,
@@ -60,12 +61,6 @@ describe('runner queue adapter', () => {
         { repo: 'deanjstone/neocortex', waiting: 0, oldestWaiting: null, jobs: 0, medianWaitSeconds: null, p90WaitSeconds: null, maxWaitSeconds: null },
       ],
     })
-  })
-
-  it('does not count a queued job’s placeholder start time as a pickup', async () => {
-    const result = await runCheck(adapter(serve().api))
-    // 35 self-hosted jobs in the fixture, 8 of them still queued.
-    expect(result.detail).toMatchObject({ repos: [{ jobs: 27 }, {}] })
   })
 
   it('is healthy when recent jobs started quickly and nothing waits', async () => {

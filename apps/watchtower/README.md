@@ -47,6 +47,8 @@ No `deploy.sh`. The Worker workflow runs on the homelab deploy runner and is han
 `scripts/bws-env.sh` reads the Cloudflare tokens, account id and D1 database id there from Secrets
 Manager (`docs/public-cutover.md`, *Deploy values*). The dashboard is retired and has no deploy
 workflow; [argus/45](https://github.com/deanjstone-hl/argus/issues/45) removes its code.
+Its card and theme tests live with the UI in ops-hub (`apps/ops-hub-web/test/watchtower/`); only the kill-switch test
+stays here, beside the Worker's own tests.
 
 - **Worker API** — `.github/workflows/watchtower-deploy-worker.yml`, on a push to `deploy`
   touching this app, `packages/watchtower-contract/` or `packages/bearer-auth/` (or a dispatch on

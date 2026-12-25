@@ -329,12 +329,6 @@ describe('createCcusageRunner: incremental daily scan', () => {
   const spawned = () => state.calls.map((call) => (call.env?.CLAUDE_CONFIG_DIR === configDir ? 'full' : 'scoped'))
   const tokensByDay = (output: string) => Object.fromEntries((JSON.parse(output) as { daily: Array<{ period: string; totalTokens: number }> }).daily.map((d) => [d.period, d.totalTokens]))
 
-  it('does not scope the first daily scan, which totals every day', async () => {
-    transcript('p/old.jsonl', clock - 300 * HOUR_MS)
-    await runner()(DAILY)
-    expect(state.calls[0]?.env?.CLAUDE_CONFIG_DIR).toBe(configDir)
-  })
-
   it('reads everything the first time', async () => {
     transcript('p/old.jsonl', clock - 300 * HOUR_MS)
     const output = await runner()(DAILY)
