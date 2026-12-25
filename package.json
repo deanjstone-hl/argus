@@ -9,7 +9,7 @@
     "lint": "pnpm -r --if-present run lint",
     "build": "pnpm -r --if-present run build",
     "test": "pnpm -r --if-present run test",
-    "test:scripts": "vitest run --dir scripts --testTimeout=30000 --hookTimeout=30000",
+    "test:scripts": "vitest run --config scripts/vitest.config.ts --dir scripts --testTimeout=30000 --hookTimeout=30000",
     "check": "bash scripts/ci.sh --changed",
     "docs:list": "node scripts/docs-list.ts"
   },

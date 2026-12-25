@@ -13,6 +13,9 @@ set -euo pipefail
 
 repo="${1:?usage: make-deploy-checkout.sh <repo-dir>}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The caller's global git config is not part of the fixture: its hooks (a secret scan per commit)
+# made every checkout about 0.5 s slower on a developer host.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 
