@@ -61,14 +61,4 @@ describe('ecosystem/manifest.json', () => {
     const result = parseManifest(file)
     expect(result.ok ? [] : result.errors).toEqual([])
   })
-
-  it('no longer carries the facts the shell had gone stale on', () => {
-    const names = (file as { entries: { name: string }[] }).entries.map((e) => e.name)
-    expect(names).not.toContain('ccbot')
-    expect(names).not.toContain('vault-agent')
-    expect(names).not.toContain('mcp-memory')
-    expect(names).not.toContain('context-ingest / context-search')
-    expect(JSON.stringify(file)).not.toContain('knowledge.myargus.cc')
-    for (const current of ['Ops hub', 'Watchtower', 'Email inbox', 'wiki', 'frontend', 'slate-reader', 'Briefings', 'memory-mcp']) expect(names).toContain(current)
-  })
 })

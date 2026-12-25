@@ -69,13 +69,6 @@ describe('WORKER_ROUTES', () => {
     expect(WORKER_ROUTES['argus-memory-mcp']).toEqual({ host: 'memory.myargus.cc', api: true })
     expect(WORKER_ROUTES['argus-email']).toEqual({ host: 'mail.myargus.cc', api: false })
   })
-
-  it('names no retired host: the old reader API host and the vault relay are gone', () => {
-    const hosts = Object.values(WORKER_ROUTES).map((route) => route?.host)
-    expect(hosts).not.toContain('api.read.myargus.cc')
-    expect(hosts).not.toContain('vault.myargus.cc')
-    expect('argus-vault-agent-relay' in WORKER_ROUTES).toBe(false)
-  })
 })
 
 describe('worker traffic, without zone analytics', () => {

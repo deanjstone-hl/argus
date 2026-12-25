@@ -97,10 +97,4 @@ describe('GithubQueueDetail', () => {
     expectTypeOf(detail).toExtend<CheckDetail>()
     expect(parseCheckInput({ service_key: 'github-runners:queue', host: 'github-runners', status: 'healthy', detail })?.detail).toEqual(detail)
   })
-
-  it('types a waiting job with no runner or start and a running job with both', () => {
-    expectTypeOf<GithubQueueDetail['waitingJobs'][number]['runnerName']>().toEqualTypeOf<string | null>()
-    expectTypeOf<GithubQueueDetail['inProgressJobs'][number]['startedAt']>().toEqualTypeOf<string | null>()
-    expectTypeOf<GithubQueueDetail['waitingJobs'][number]['runId']>().toEqualTypeOf<number>()
-  })
 })

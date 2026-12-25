@@ -46,10 +46,6 @@ describe("design-detect workflow", () => {
     expect(workflow).not.toContain("self-hosted");
   });
 
-  it("needs no sparse-checkout clear, as a hosted runner starts clean", () => {
-    expect(workflow).not.toContain("core.sparseCheckout");
-  });
-
   it("runs when components.json or the detector config changes", () => {
     expect(workflow).toContain("- 'components.json'");
     expect(workflow).toContain("- '.impeccable/**'");

@@ -237,8 +237,7 @@ describe('ArgusRegistry', () => {
         taskType: 'invalid',
         prompt: 123,
       });
-      expect(result).toBeTypeOf('string');
-      expect(result?.split(';').length).toBeGreaterThanOrEqual(1);
+      expect(result).toMatch(/^taskType: .+; prompt: .+$/);
     });
   });
 });
