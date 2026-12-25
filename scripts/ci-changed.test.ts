@@ -9,12 +9,12 @@ const ciScript = fileURLToPath(new URL("./ci.sh", import.meta.url));
 const hookScript = fileURLToPath(new URL("../.githooks/pre-push", import.meta.url));
 const heavyLockScript = fileURLToPath(new URL("./heavy-lock.sh", import.meta.url));
 
-// Stands in for pnpm: logs each call, and answers `list` with the repo root alone,
-// which ci.sh reads as "no workspace member changed".
+// Stands in for pnpm: logs each call, and answers `list` with the repo root alone, which ci.sh reads
+// as "no workspace member changed", plus FAKE_CHANGED_MEMBER when a test sets it.
 const fakePnpm = `#!/usr/bin/env bash
 echo "pnpm $*" >> "$CI_TEST_LOG"
 echo "VITEST_MAX_WORKERS=\${VITEST_MAX_WORKERS:-} NODE_OPTIONS=\${NODE_OPTIONS:-}" >> "$CI_TEST_LOG.env"
-if [[ " $* " == *" list "* ]]; then pwd -P; fi
+if [[ " $* " == *" list "* ]]; then pwd -P; [[ -z "\${FAKE_CHANGED_MEMBER:-}" ]] || echo "$(pwd -P)/$FAKE_CHANGED_MEMBER"; fi
 `;
 
 function git(cwd: string, ...args: string[]): void {
@@ -136,6 +136,25 @@ describe("ci.sh --changed root", () => {
 
   it("skips the scripts tests and the root workspace for an unrelated file", () => {
     expect(pnpmCalls("README.md")).not.toContain("pnpm run test:scripts");
+  });
+});
+
+// pnpm gives a file outside every member (README.md, .claude/, scripts/) to the root project. The root's
+// scripts are `pnpm -r run ...`, so selecting it beside one changed member ran every package, in parallel
+// even in serial mode.
+describe("ci.sh --changed when a member and a root-level file both changed", () => {
+  it("runs each step on the changed members only, never on the root project", () => {
+    const calls = pnpmCalls("apps/one/README.md", { FAKE_CHANGED_MEMBER: "apps/one" });
+    for (const script of ["typecheck", "lint", "build", "test"]) {
+      const step = calls.filter((call) => call.endsWith(` run ${script}`));
+      expect(step).toHaveLength(1);
+      expect(step[0]).toMatch(/^pnpm --filter \.\.\.\[[0-9a-f]{40}\] --filter !argus /);
+    }
+  });
+
+  it("names the root project the way package.json does", () => {
+    const rootPackage = JSON.parse(readFileSync(fileURLToPath(new URL("../package.json", import.meta.url)), "utf8")) as { name: string };
+    expect(rootPackage.name).toBe("argus");
   });
 });
 
