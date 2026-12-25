@@ -290,6 +290,90 @@ describe("ci.sh serial mode", () => {
   });
 });
 
+// The hook repeats what `pnpm check` just did. ci.sh records the commit a clean, passing check covered, and the
+// hook skips the gate for exactly that commit.
+describe("pre-push after a passing check", () => {
+  const zero = "0".repeat(40);
+
+  function hookScratch(extraEnv: Record<string, string> = {}) {
+    const { work, log, env } = scratchRepo("scripts/other.test.ts", extraEnv);
+    mkdirSync(join(work, ".githooks"));
+    copyFileSync(hookScript, join(work, ".githooks", "pre-push"));
+    git(work, "add", "-A");
+    git(work, "commit", "--quiet", "-m", "hook");
+    const head = () => spawnSync("git", ["rev-parse", "HEAD"], { cwd: work, encoding: "utf8" }).stdout.trim();
+    // Each returns whether the gate ran the scripts tests.
+    const ran = (command: string[], input = "") => {
+      writeFileSync(log, "");
+      const result = spawnSync("bash", command, { cwd: work, encoding: "utf8", env, input });
+      return { status: result.status, output: `${result.stdout}${result.stderr}`, gated: readLog(log).some((call) => call.includes("test:scripts")) };
+    };
+    const check = (...args: string[]) => ran(["scripts/ci.sh", ...(args.length > 0 ? args : ["--changed"])]);
+    const push = (...shas: string[]) => ran([".githooks/pre-push"], shas.map((sha) => `refs/heads/x ${sha} refs/heads/x ${zero}\n`).join(""));
+    const stamp = join(work, ".git", "ci-check-passed");
+    return { work, head, check, push, stamp };
+  }
+
+  it("skips the gate for the commit a check just passed on, and says so", () => {
+    const { head, check, push } = hookScratch();
+    expect(check()).toMatchObject({ status: 0, gated: true });
+    const pushed = push(head());
+    expect(pushed).toMatchObject({ status: 0, gated: false });
+    expect(pushed.output).toContain("already passed");
+  });
+
+  it("runs the gate when no check has passed, and a retry of that push then skips it", () => {
+    const { head, push } = hookScratch();
+    expect(push(head())).toMatchObject({ status: 0, gated: true });
+    expect(push(head())).toMatchObject({ status: 0, gated: false });
+  });
+
+  it("runs the gate for a new commit, an amended one, and a push that also carries another commit", () => {
+    const { work, head, check, push } = hookScratch();
+    check();
+    const checked = head();
+    git(work, "commit", "--quiet", "--amend", "-m", "reworded");
+    expect(push(head()).gated).toBe(true);
+    git(work, "commit", "--quiet", "--allow-empty", "-m", "next");
+    expect(push(head(), checked).gated).toBe(true);
+  });
+
+  it("does not record a check that ran on uncommitted or untracked files", () => {
+    const { work, head, check, push } = hookScratch();
+    writeFileSync(join(work, "untracked.ts"), "x\n");
+    expect(check().status).toBe(0);
+    expect(push(head()).gated).toBe(true);
+  });
+
+  it("does not record a failed check", () => {
+    const { work, head, check, push } = hookScratch();
+    writeFileSync(join(work, "..", "bin", "node"), "#!/usr/bin/env bash\nexit 1\n");
+    expect(check().status).not.toBe(0);
+    writeFileSync(join(work, "..", "bin", "node"), "#!/usr/bin/env bash\nexit 0\n");
+    expect(push(head()).gated).toBe(true);
+  });
+
+  it("does not record a partial check", () => {
+    const { head, check, push } = hookScratch();
+    expect(check("--changed", "root").status).toBe(0);
+    expect(push(head()).gated).toBe(true);
+  });
+
+  it("does not record a check against a caller's own base", () => {
+    const { head, check, push } = hookScratch({ CI_BASE_REF: "$BASE" });
+    expect(check().status).toBe(0);
+    expect(push(head()).gated).toBe(true);
+  });
+
+  it("runs the gate again once the pass is over a day old, or its record is unreadable", () => {
+    const { head, push, stamp } = hookScratch();
+    writeFileSync(stamp, `${head()} ${Math.floor(Date.now() / 1000) - 86_401}\n`);
+    expect(push(head()).gated).toBe(true);
+    writeFileSync(stamp, `${head()} soon\n`);
+    expect(push(head()).gated).toBe(true);
+  });
+});
+
 describe("ci.yml checkout depth", () => {
   it("never picks 0 in the middle of an && / || expression, where it is falsy", () => {
     // `cond && 0 || 1` is 1 even when cond holds, which left the PR run shallow and

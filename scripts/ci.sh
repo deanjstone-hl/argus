@@ -24,6 +24,9 @@
 # with under CI_SERIAL_MAX_MEM_MB of RAM (default 12288: WSL2 is about 5 GB, homelab 7.8 GB).
 # So `pnpm check` and the pre-push hook run serially on a small host with no flag.
 #
+# A whole check (no `root` or `nested`) that passes on a clean checkout records its commit, and the
+# pre-push hook skips the gate for that commit for a day (record_pass below).
+#
 # A schedule or dispatch run passes no --changed: the daily full run (daily-full.yml) is the
 # whole suite, and the Release gate counts it (argus#65, argus-config#1595).
 #
@@ -280,7 +283,26 @@ run_ecosystem_skills() {
   step "Ecosystem skills" node scripts/ecosystem/sync-skills.ts --check "${skills_args[@]}"
 }
 
+# The commit HEAD names when nothing in the checkout differs from it, else empty.
+clean_head() {
+  if [[ -z "$(git status --porcelain)" ]]; then
+    git rev-parse HEAD
+  fi
+}
+
+# Records that the whole local check passed on commit $1, so .githooks/pre-push does not run it again for
+# that commit. Only a check of exactly that commit counts: the checkout was clean before and after. CI and a
+# caller's own CI_BASE_REF record nothing. The file sits in this worktree's git directory.
+record_pass() {
+  local checked="$1"
+  [[ -n "$checked" && -z "${GITHUB_ACTIONS:-}" && -z "${CI_BASE_REF:-}" ]] || return 0
+  [[ "$(clean_head)" == "$checked" ]] || return 0
+  echo "$checked $(date +%s)" > "$(git rev-parse --git-path ci-check-passed)"
+}
+
 main() {
+  local checked
+  checked="$(clean_head)"
   if [[ "${1:-}" == "--changed" ]]; then
     changed_only=true
     shift
@@ -314,6 +336,7 @@ main() {
       for package in "${nested_packages[@]}"; do
         run_nested "$package"
       done
+      record_pass "$checked"
       ;;
     *)
       echo "usage: scripts/ci.sh [--changed] [all | root | nested <package> | ecosystem-skills <skills-dir>...]" >&2
