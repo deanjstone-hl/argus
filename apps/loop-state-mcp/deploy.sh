@@ -62,12 +62,12 @@ fi
 step "[2/5] Bitwarden Secrets Manager token"
 BWS_TOKEN_FILE="${HOME}/.bws_token"
 # shellcheck source=/dev/null
-[[ -z "${BWS_ACCESS_TOKEN:-}" && -f "$BWS_TOKEN_FILE" ]] && source "$BWS_TOKEN_FILE"
+if [[ -z "${BWS_ACCESS_TOKEN:-}" && -f "$BWS_TOKEN_FILE" ]]; then set -a; . "$BWS_TOKEN_FILE"; set +a; fi
 [[ -n "${BWS_ACCESS_TOKEN:-}" ]] || fail "BWS_ACCESS_TOKEN not set — see ${BWS_TOKEN_FILE}"
 ok "BWS token loaded"
 
 step "[3/5] Fetching role tokens + writing ${ENV_FILE}"
-SECRETS_JSON="$(bws secret list --access-token "$BWS_ACCESS_TOKEN" -o json)"
+SECRETS_JSON="$(bws secret list -o json)"
 bws_secret() { jq -r --arg k "$1" '.[] | select(.key==$k) | .value' <<<"$SECRETS_JSON"; }
 
 # Every token is checked before anything is written, so a bad secret leaves no .env.
