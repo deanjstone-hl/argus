@@ -250,6 +250,9 @@ run_repo_scripts() {
 
   if runs_part checks; then
     step "Docs index" node scripts/docs-list.ts --check
+    # Ratchets: no new violation of a frozen rule (scripts/ratchet.mjs, scripts/ratchets/). Lower a
+    # baseline with `node scripts/ratchet.mjs --tighten` once a file improves; never raise one.
+    step "Ratchets" node scripts/ratchet.mjs
     # No workflow may name the Secrets Manager token: deploys read values on the host (argus#325).
     step "Public-safe workflows" node scripts/public-safe-rules.ts --no-bws-token
   fi
