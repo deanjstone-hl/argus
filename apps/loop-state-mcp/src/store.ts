@@ -286,7 +286,7 @@ export interface ProviderPoolReadingsInput {
 }
 
 /** argus#229: why a provider is currently out of routing. `headroom`: over the +10 line (argus#248). */
-export type ProviderDropReason = 'pace' | 'low_remaining' | 'retry_after' | 'window' | 'full_stop' | 'headroom'
+export type ProviderDropReason = 'pace' | 'low_remaining' | 'retry_after' | 'window' | 'full_stop' | 'headroom' | 'expired'
 
 /** argus#229: a provider's stored reading and live routing state as status_read returns it. */
 export interface ProviderStatus {
@@ -858,9 +858,10 @@ const ANTIGRAVITY_POOL_PROVIDERS = {
   claude_gpt: 'antigravity-claude-gpt',
 } as const
 
+const CLAUDE_API_PROVIDER = 'claude-api'
 const HEADROOM_PROVIDERS: ReadonlySet<string> = new Set([
   'antigravity',
-  'claude-api',
+  CLAUDE_API_PROVIDER,
   ANTIGRAVITY_POOL_PROVIDERS.gemini,
   ANTIGRAVITY_POOL_PROVIDERS.claude_gpt,
 ])
@@ -1717,7 +1718,9 @@ export function openStore(options: StoreOptions) {
 
     // argus#262: a probe counts as fresh once it is recorded after the provider's last reset or drop-out.
     const probeCurrent = reading.probedAt !== null && reading.probedAt >= Math.max(reading.resetsAt ?? 0, reading.outUntil ?? 0)
-    const out_reason: ProviderDropReason | null = retryActive ? 'retry_after' : null
+    // argus#286 (config/2421): a claude-api credit grant whose window has ended is spent; no start until a new grant is read.
+    const grantEnded = reading.provider === CLAUDE_API_PROVIDER && reading.resetsAt !== null && reading.resetsAt <= at
+    const out_reason: ProviderDropReason | null = retryActive ? 'retry_after' : grantEnded ? 'expired' : null
     return {
       provider: reading.provider,
       used_percent: reading.used,
@@ -1731,9 +1734,9 @@ export function openStore(options: StoreOptions) {
       headroom: null,
       window_days: reading.windowDays,
       rung: 'normal',
-      in_routing: !retryActive,
+      in_routing: out_reason === null,
       out_reason,
-      needs_probe: !retryActive && !ignored && !hasReading && !probeCurrent,
+      needs_probe: !retryActive && !grantEnded && !ignored && !hasReading && !probeCurrent,
     }
   }
 
