@@ -128,13 +128,13 @@ describe('sign-in (OAuth 2.1 with PKCE)', () => {
 })
 
 describe('tools over /mcp', () => {
-  it('lists five read-only tools', async () => {
+  it('lists seven read-only tools', async () => {
     const { app } = makeApp([...githubRoutes(4242), ...installationRoutes])
     const token = await obtainAccessToken(app)
     const reply = await rpc(app, token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const body = (await reply.json()) as { result: { tools: Array<{ name: string; annotations: { readOnlyHint: boolean } }> } }
     expect(body.result.tools.map((tool) => tool.name).sort()).toEqual(
-      ['code_search', 'read_file', 'recent_commits', 'list_repos', 'repo_tree'].sort(),
+      ['code_search', 'glossary_terms', 'vault_search', 'read_file', 'recent_commits', 'list_repos', 'repo_tree'].sort(),
     )
     expect(body.result.tools.every((tool) => tool.annotations.readOnlyHint)).toBe(true)
   })
