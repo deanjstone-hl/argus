@@ -22,6 +22,8 @@ overrides:
   "js-yaml": "^4.3.2"
   "minimatch@>=7 <11": "^11.0.1"
   postcss: "^8.5.23"
+  # GHSA-67xj-gfww-g738: quadratic selector parsing (fixed in 7.1.8).
+  postcss-selector-parser: "^7.1.8"
   "proxy-addr": "^2.0.8"
   qs: "^6.16.1"
   sharp: "^0.35.5"
