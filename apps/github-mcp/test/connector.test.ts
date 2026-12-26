@@ -134,7 +134,7 @@ describe('tools over /mcp', () => {
     const reply = await rpc(app, token, { jsonrpc: '2.0', id: 2, method: 'tools/list' })
     const body = (await reply.json()) as { result: { tools: Array<{ name: string; annotations: { readOnlyHint: boolean } }> } }
     expect(body.result.tools.map((tool) => tool.name).sort()).toEqual(
-      ['code_search', 'glossary_terms', 'vault_search', 'read_file', 'recent_commits', 'list_repos', 'repo_tree'].sort(),
+      ['code_search', 'glossary_terms', 'vault_search', 'ai_plan_usage', 'read_file', 'recent_commits', 'list_repos', 'repo_tree'].sort(),
     )
     expect(body.result.tools.every((tool) => tool.annotations.readOnlyHint)).toBe(true)
   })
