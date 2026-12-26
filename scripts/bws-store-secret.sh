@@ -17,19 +17,27 @@
 #   SECRET_PREFIX     optional: warn when the pasted value does not start with it.
 #   BWS_TOKEN_FILE    file that sets BWS_ACCESS_TOKEN (default ~/.bws_token). A
 #                     BWS_ACCESS_TOKEN already in the environment is used as it is.
+#   BWS_ORGANIZATION_ID  optional: the organization; default is the one `bws secret list` reports.
+#   BWS_SDK_PYTHON    optional: the Python that has bitwarden-sdk (default python3). The pinned
+#                     install is in docs/runbooks/bws-store-secret.md.
 #
-# Creates the secret, or replaces its value with `bws secret edit --value` when the key
-# already exists in that project; an existing note is kept unless SECRET_NOTE or an expiry is
-# given. Prints lengths and the key, never the value. `--dry-run` says what it would do and
-# changes nothing (it reads the secret list, never prompts).
+# The write goes through the Bitwarden Python SDK (scripts/bws-store-secret-sdk.py), not through
+# `bws secret create|edit`: `bws` takes the value as a positional argument, which shows in the
+# process list. The value travels only on the helper's stdin; `bws` is called for listing only.
+#
+# Creates the secret, or replaces its value when the key already exists in that project; an
+# existing note is kept unless SECRET_NOTE or an expiry is given. Prints lengths and the key,
+# never the value. `--dry-run` says what it would do and changes nothing (it reads the secret
+# list, never prompts, never calls the SDK).
 #
 # Exit: 0 stored (or dry run), 1 failed or nothing pasted, 2 a malformed call.
-#
-# `bws` 2.x has no stdin form for a value, so while it runs the value is in that one `bws`
-# process's arguments, visible only to this user. The same trade-off as scripts/owner-steps/1207.sh.
 set -euo pipefail
 
 usage="usage: $0 [--dry-run]   (set BWS_SECRET_KEY and BWS_PROJECT_ID or BWS_SIBLING_KEY; see the header)"
+
+script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+sdk_helper="$script_dir/bws-store-secret-sdk.py"
+python_bin="${BWS_SDK_PYTHON:-python3}"
 
 dry_run=false
 case "$#:${1:-}" in
@@ -95,7 +103,10 @@ if [ -z "$project" ]; then
 fi
 echo "Project: $project"
 
+organization="${BWS_ORGANIZATION_ID:-$(jq -r '[.[] | .organizationId // empty][0] // empty' <<< "$listing")}"
+
 existing_id="$(jq -r --arg k "$key" --arg p "$project" '[.[] | select(.key == $k and .projectId == $p)][0].id // empty' <<< "$listing")"
+existing_note="$(jq -r --arg k "$key" --arg p "$project" '[.[] | select(.key == $k and .projectId == $p)][0].note // empty' <<< "$listing")"
 unset listing
 
 if [ "$dry_run" = true ]; then
@@ -110,8 +121,21 @@ if [ "$dry_run" = true ]; then
   exit 0
 fi
 
-read -rsp "Paste the value for $key, then Enter: " value || true
-echo
+if [ -z "$organization" ]; then
+  echo "bws-store-secret: could not tell the organization; set BWS_ORGANIZATION_ID" >&2
+  exit 1
+fi
+if ! "$python_bin" -c 'import bitwarden_sdk' > /dev/null 2>&1; then
+  echo "bws-store-secret: $python_bin cannot import the Python SDK (bitwarden-sdk). Install the pinned version (runbook), or set BWS_SDK_PYTHON." >&2
+  exit 1
+fi
+
+if [ -t 0 ]; then
+  read -rsp "Paste the value for $key, then Enter: " value || true
+  echo
+else
+  IFS= read -r value || true
+fi
 if [ -z "$value" ]; then
   echo "Nothing pasted, nothing stored."
   exit 1
@@ -124,19 +148,25 @@ else
   echo "Warning: value does not start with $prefix (${#value} chars)." >&2
 fi
 
-note_args=()
-[ -z "$note" ] || note_args=(--note "$note")
+# On a replace, keep the existing note unless a new one was given.
+store_note="$note"
+if [ -n "$existing_id" ] && [ -z "$store_note" ]; then
+  store_note="$existing_note"
+fi
 
-write_ok=true
 if [ -n "$existing_id" ]; then
   echo "Key exists; replacing its value."
-  bws secret edit "$existing_id" --value "$value" "${note_args[@]}" > /dev/null || write_ok=false
 else
-  bws secret create "$key" "$value" "$project" "${note_args[@]}" > /dev/null || write_ok=false
+  echo "Creating $key."
 fi
+
+write_ok=true
+printf '%s' "$value" | BWS_ORGANIZATION_ID="$organization" BWS_STORE_KEY="$key" \
+  BWS_STORE_PROJECT="$project" BWS_STORE_NOTE="$store_note" BWS_STORE_EXISTING_ID="$existing_id" \
+  "$python_bin" "$sdk_helper" || write_ok=false
 unset value
 if [ "$write_ok" = false ]; then
-  echo "Store FAILED: bws refused the write for $key" >&2
+  echo "Store FAILED: the SDK refused the write for $key" >&2
   exit 1
 fi
 

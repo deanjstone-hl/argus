@@ -40,6 +40,21 @@ BWS_SECRET_KEY=example-service-token BWS_PROJECT_ID=<project-uuid> bash scripts/
 | `SECRET_EXPIRES` | no | `YYYY-MM-DD`. The note then ends `Expires <date>` |
 | `SECRET_PREFIX` | no | Warns (and still stores) when the pasted value does not start with it |
 | `BWS_TOKEN_FILE` | no | File that sets `BWS_ACCESS_TOKEN` (default `~/.bws_token`); a `BWS_ACCESS_TOKEN` already in the environment is used instead |
+| `BWS_ORGANIZATION_ID` | no | The organization. Default: the one `bws secret list` reports |
+| `BWS_SDK_PYTHON` | no | The Python that has `bitwarden-sdk` (default `python3`) |
+
+## One-time setup: the pinned SDK
+
+The write goes through the Bitwarden Python SDK, pinned to `bitwarden-sdk==2.1.0`, in a venv
+outside the repo:
+
+```bash
+python3 -m venv ~/.argus/bws-sdk-venv
+~/.argus/bws-sdk-venv/bin/pip install bitwarden-sdk==2.1.0
+export BWS_SDK_PYTHON=~/.argus/bws-sdk-venv/bin/python
+```
+
+The script checks the import before it prompts and names this step if it is missing.
 
 A GitHub fine-grained token: set `SECRET_PREFIX=github_pat_`. `SECRET_EXPIRES` then defaults to 12
 months from today, the standing rule for those tokens; set it to override. Put the date in the note
@@ -50,17 +65,27 @@ so the renewal is visible in the vault.
 - A missing required variable, a malformed `SECRET_EXPIRES` or an unknown argument exits 2 before
   anything is read or called.
 - An empty paste prints `Nothing pasted, nothing stored.` and exits 1.
-- The key already exists in that project: the value is replaced with `bws secret edit --value`, never
+- The key already exists in that project: the value is replaced through the SDK's update, never
   a second secret. An existing note is kept unless `SECRET_NOTE` or an expiry is given.
 - After the write it lists the secrets and exits 1 with `Store FAILED` unless the key is visible.
 - It prints the project, the length of the paste and the key. Never the value.
+- The value is read from the hidden prompt on a terminal, or from stdin when stdin is not a terminal.
 
-While `bws` runs, the value is in that one process's arguments (`bws` 2.x has no stdin form), visible
-only to the same user for that moment.
+## How the value travels
+
+`bws` is called only to list secrets. The create or replace goes through
+`scripts/bws-store-secret-sdk.py`: the value goes to that process on stdin, and the key, project,
+organization, note and token go in its environment. None of it is on a command line, so the value
+is in no process's argument list.
 
 ## Tests
 
-`scripts/bws-store-secret.test.ts` runs the real script against a stub `bws` on `PATH`; the real
-Secrets Manager is never called. It covers create, replace, a missing variable, an empty paste, a
-wrong prefix, the expiry note, the dry run and that the value never reaches stdout or stderr. The
-repo's script tests are vitest (`pnpm run test:scripts`), so this suite is too.
+`scripts/bws-store-secret.test.ts` runs the real script against two stubs in a throwaway directory: a
+`bws` that answers `secret list` only, and a `bitwarden_sdk` package on `PYTHONPATH` that records its
+calls. The real Secrets Manager is never called. It covers create, replace, a missing variable, an
+empty paste, a wrong prefix, the expiry note, the dry run, a failed SDK write, a missing SDK, and that
+the value appears in no `bws` or SDK argument list and no output. The repo's script tests are vitest
+(`pnpm run test:scripts`), so this suite is too.
+
+The SDK call signatures were checked against the pinned `bitwarden-sdk==2.1.0` wheel (`create`,
+`update`, `login_access_token`, `client_settings_from_dict`). No live call was made.

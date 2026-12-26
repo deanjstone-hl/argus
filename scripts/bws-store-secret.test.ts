@@ -5,66 +5,109 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-// scripts/bws-store-secret.sh stores one secret in Bitwarden Secrets Manager from a hidden
-// prompt (argus#21). Every case runs the real script against a stub `bws` that keeps its
-// "store" in a JSON file in a throwaway directory: the real Secrets Manager is never called.
+// scripts/bws-store-secret.sh stores one secret in Bitwarden Secrets Manager (argus#21, Refs #377).
+// The write goes through the Python SDK (bitwarden-sdk), never through `bws secret create|edit`,
+// whose value is a positional argument visible in the process list. Every case runs the real script
+// against two stubs in a throwaway directory:
+//   - a `bws` on PATH that answers `secret list` only, and logs its argv (it must never be asked to write);
+//   - a `bitwarden_sdk` package on PYTHONPATH that records each call to $STUB_STORE and logs its argv.
+// The real Secrets Manager is never called.
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = join(root, "scripts", "bws-store-secret.sh");
 
 const SECRET = "sUp3r-s3cret-VALUE-9f8e7d";
-const PROJECT = "stub-project-one";
-const OTHER_PROJECT = "stub-project-two";
+// The SDK takes UUIDs for the organization and project ids, so the stubs use UUID-shaped ids.
+const PROJECT = "11111111-1111-4111-8111-111111111111";
+const OTHER_PROJECT = "22222222-2222-4222-8222-222222222222";
+const ORGANIZATION = "33333333-3333-4333-8333-333333333333";
 
-// A stand-in for `bws` 2.x: `secret list -o json`, `secret create KEY VALUE PROJECT [--note N]`
-// and `secret edit ID --value V [--note N]`, over $STUB_STORE. Every call is logged to $STUB_LOG
-// (the log is the one place the value may appear, standing for the process's own arguments).
 const stubBws = `#!/usr/bin/env bash
 set -euo pipefail
 echo "bws $*" >> "$STUB_LOG"
-[ "$1" = secret ] || exit 64
-sub="$2"
-shift 2
-note=""
-args=()
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --note) note="$2"; shift 2 ;;
-    --value) value="$2"; shift 2 ;;
-    -o) shift 2 ;;
-    *) args+=("$1"); shift ;;
-  esac
-done
-case "$sub" in
-  list)
-    cat "$STUB_STORE"
-    ;;
-  create)
-    [ -z "\${STUB_FAIL_WRITE:-}" ] || { echo "stub: write refused" >&2; exit 1; }
-    tmp="$STUB_STORE.tmp"
-    jq --arg k "\${args[0]}" --arg v "\${args[1]}" --arg p "\${args[2]}" --arg n "$note" \\
-      '. + [{id: ("new-" + $k), key: $k, value: $v, projectId: $p, note: $n}]' "$STUB_STORE" > "$tmp"
-    mv "$tmp" "$STUB_STORE"
-    echo '{"id":"stub"}'
-    ;;
-  edit)
-    [ -z "\${STUB_FAIL_WRITE:-}" ] || { echo "stub: write refused" >&2; exit 1; }
-    tmp="$STUB_STORE.tmp"
-    jq --arg id "\${args[0]}" --arg v "$value" --arg n "$note" --argjson hasNote "$([ -n "$note" ] && echo true || echo false)" \\
-      'map(if .id == $id then .value = $v | (if $hasNote then .note = $n else . end) else . end)' "$STUB_STORE" > "$tmp"
-    mv "$tmp" "$STUB_STORE"
-    echo '{"id":"stub"}'
-    ;;
-  *) exit 64 ;;
-esac
+if [ "$1" = secret ] && [ "$2" = list ]; then
+  cat "$STUB_STORE"
+  exit 0
+fi
+echo "stub bws: only 'secret list' is allowed" >&2
+exit 64
 `;
 
-type Row = { id: string; key: string; value: string; projectId: string; note?: string };
+const stubSdk = `import json, os, sys
+
+STORE = os.environ["STUB_STORE"]
+LOG = os.environ["STUB_LOG"]
+
+
+def _log(line):
+    with open(LOG, "a", encoding="utf-8") as handle:
+        handle.write(line + "\\n")
+
+
+def _rows():
+    with open(STORE, encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def _save(rows):
+    with open(STORE, "w", encoding="utf-8") as handle:
+        json.dump(rows, handle)
+
+
+class DeviceType:
+    SDK = "SDK"
+
+
+def client_settings_from_dict(settings):
+    return settings
+
+
+class _Auth:
+    def login_access_token(self, access_token, state_file=None):
+        _log("sdk login " + json.dumps({"token_present": bool(access_token)}))
+
+
+class _Secrets:
+    def create(self, organization_id, key, value, note, project_ids):
+        _log("sdk create " + json.dumps({"argv": sys.argv, "key": key}))
+        if os.environ.get("STUB_FAIL_WRITE"):
+            raise RuntimeError("stub: write refused")
+        rows = _rows()
+        rows.append({"id": "new-" + key, "key": key, "value": value, "note": note,
+                     "projectId": str(project_ids[0]), "organizationId": str(organization_id)})
+        _save(rows)
+        return {"id": "new-" + key}
+
+    def update(self, organization_id, secret_id, key, value, note, project_ids):
+        _log("sdk update " + json.dumps({"argv": sys.argv, "id": secret_id}))
+        if os.environ.get("STUB_FAIL_WRITE"):
+            raise RuntimeError("stub: write refused")
+        rows = _rows()
+        for row in rows:
+            if row["id"] == secret_id:
+                row.update({"value": value, "note": note, "key": key})
+        _save(rows)
+        return {"id": secret_id}
+
+
+class BitwardenClient:
+    def __init__(self, settings, *rest):
+        self._settings = settings
+
+    def auth(self):
+        return _Auth()
+
+    def secrets(self):
+        return _Secrets()
+`;
+
+type Row = { id: string; key: string; value: string; projectId: string; organizationId: string; note?: string };
 
 let dir: string;
 let home: string;
 let storeFile: string;
 let logFile: string;
+let sdkDir: string;
 
 const writeStore = (rows: Row[]) => writeFileSync(storeFile, JSON.stringify(rows));
 const readStore = (): Row[] => JSON.parse(readFileSync(storeFile, "utf8"));
@@ -73,6 +116,7 @@ const readLog = () => readFileSync(logFile, "utf8");
 const baseEnv = (): Record<string, string> => ({
   BWS_SECRET_KEY: "example-token",
   BWS_PROJECT_ID: PROJECT,
+  BWS_ORGANIZATION_ID: ORGANIZATION,
 });
 
 function run(args: string[], env: Record<string, string | undefined>, input = `${SECRET}\n`) {
@@ -80,6 +124,7 @@ function run(args: string[], env: Record<string, string | undefined>, input = `$
     HOME: home,
     USER: "tester",
     PATH: `${join(dir, "bin")}:${process.env.PATH ?? "/usr/bin:/bin"}`,
+    PYTHONPATH: sdkDir,
     STUB_STORE: storeFile,
     STUB_LOG: logFile,
   };
@@ -94,15 +139,18 @@ const output = (result: ReturnType<typeof run>) => `${result.stdout}\n${result.s
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "bws-store-secret-"));
   home = join(dir, "home");
+  sdkDir = join(dir, "sdk");
   mkdirSync(join(dir, "bin"), { recursive: true });
+  mkdirSync(join(sdkDir, "bitwarden_sdk"), { recursive: true });
   mkdirSync(home, { recursive: true });
   storeFile = join(dir, "store.json");
-  logFile = join(dir, "bws.log");
+  logFile = join(dir, "calls.log");
   writeFileSync(logFile, "");
   writeStore([]);
   const stub = join(dir, "bin", "bws");
   writeFileSync(stub, stubBws);
   chmodSync(stub, 0o755);
+  writeFileSync(join(sdkDir, "bitwarden_sdk", "__init__.py"), stubSdk);
   writeFileSync(join(home, ".bws_token"), "BWS_ACCESS_TOKEN=stub-access-token\n");
 });
 
@@ -115,17 +163,18 @@ describe("scripts/bws-store-secret.sh", () => {
     expect(spawnSync("bash", ["-n", script]).status).toBe(0);
   });
 
-  it("creates the secret in BWS_PROJECT_ID and confirms it", () => {
+  it("creates the secret in BWS_PROJECT_ID through the SDK and confirms it", () => {
     const result = run([], baseEnv());
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("Stored: example-token");
     expect(readStore()).toEqual([
-      expect.objectContaining({ key: "example-token", value: SECRET, projectId: PROJECT }),
+      expect.objectContaining({ key: "example-token", value: SECRET, projectId: PROJECT, organizationId: ORGANIZATION }),
     ]);
+    expect(readLog()).toContain("sdk create");
   });
 
   it("creates the secret in the project of BWS_SIBLING_KEY", () => {
-    writeStore([{ id: "s1", key: "sibling-token", value: "x", projectId: OTHER_PROJECT }]);
+    writeStore([{ id: "s1", key: "sibling-token", value: "x", projectId: OTHER_PROJECT, organizationId: ORGANIZATION }]);
     const result = run([], { BWS_SECRET_KEY: "example-token", BWS_SIBLING_KEY: "sibling-token" });
     expect(result.status).toBe(0);
     expect(readStore().find((row) => row.key === "example-token")?.projectId).toBe(OTHER_PROJECT);
@@ -135,29 +184,29 @@ describe("scripts/bws-store-secret.sh", () => {
     const result = run([], { BWS_SECRET_KEY: "example-token", BWS_SIBLING_KEY: "no-such-key" });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("no-such-key");
-    expect(readLog()).not.toMatch(/secret (create|edit)/);
+    expect(readLog()).not.toContain("sdk create");
   });
 
-  it("replaces the value of an existing key with `secret edit`, never creating a second one", () => {
-    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT, note: "old note" }]);
+  it("replaces the value of an existing key with an SDK update, never creating a second one", () => {
+    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT, organizationId: ORGANIZATION, note: "old note" }]);
     const result = run([], baseEnv());
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("replacing");
     const rows = readStore();
     expect(rows).toHaveLength(1);
     expect(rows[0]).toMatchObject({ id: "s1", value: SECRET });
-    expect(readLog()).toContain("secret edit s1");
-    expect(readLog()).not.toContain("secret create");
+    expect(readLog()).toContain("sdk update");
+    expect(readLog()).not.toContain("sdk create");
   });
 
-  it("leaves the existing note alone when no note is given", () => {
-    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT, note: "old note" }]);
+  it("keeps the existing note when no note is given", () => {
+    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT, organizationId: ORGANIZATION, note: "old note" }]);
     run([], baseEnv());
     expect(readStore()[0]?.note).toBe("old note");
   });
 
   it("matches an existing key only inside the project it stores into", () => {
-    writeStore([{ id: "s9", key: "example-token", value: "elsewhere", projectId: OTHER_PROJECT }]);
+    writeStore([{ id: "s9", key: "example-token", value: "elsewhere", projectId: OTHER_PROJECT, organizationId: ORGANIZATION }]);
     const result = run([], baseEnv());
     expect(result.status).toBe(0);
     const rows = readStore();
@@ -165,10 +214,33 @@ describe("scripts/bws-store-secret.sh", () => {
     expect(rows.find((row) => row.id === "s9")?.value).toBe("elsewhere");
   });
 
+  it("never asks bws to write: every bws call is `secret list`", () => {
+    run([], baseEnv());
+    const bwsCalls = readLog().split("\n").filter((line) => line.startsWith("bws "));
+    expect(bwsCalls.length).toBeGreaterThan(0);
+    expect(bwsCalls.every((line) => line.startsWith("bws secret list"))).toBe(true);
+  });
+
+  it("takes the organization from the secret list when BWS_ORGANIZATION_ID is not set", () => {
+    writeStore([{ id: "s1", key: "sibling-token", value: "x", projectId: OTHER_PROJECT, organizationId: ORGANIZATION }]);
+    const { BWS_ORGANIZATION_ID: _unused, ...envWithoutOrganization } = baseEnv();
+    const result = run([], { ...envWithoutOrganization, BWS_PROJECT_ID: OTHER_PROJECT });
+    expect(result.status).toBe(0);
+    expect(readStore().find((row) => row.key === "example-token")?.organizationId).toBe(ORGANIZATION);
+  });
+
+  it("exits 1 with a clear message when no organization can be found", () => {
+    const { BWS_ORGANIZATION_ID: _unused, ...envWithoutOrganization } = baseEnv();
+    const result = run([], envWithoutOrganization);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("BWS_ORGANIZATION_ID");
+    expect(readLog()).not.toContain("sdk create");
+  });
+
   it.each([
     ["BWS_SECRET_KEY", { BWS_PROJECT_ID: PROJECT }],
     ["BWS_PROJECT_ID", { BWS_SECRET_KEY: "example-token" }],
-  ])("refuses to run with %s missing, before prompting or calling bws", (name, env) => {
+  ])("refuses to run with %s missing, before prompting or calling bws or the SDK", (name, env) => {
     const result = run([], env);
     expect(result.status).toBe(2);
     expect(result.stderr).toContain(name);
@@ -186,7 +258,7 @@ describe("scripts/bws-store-secret.sh", () => {
     const result = run([], baseEnv(), "\n");
     expect(result.status).toBe(1);
     expect(result.stdout).toContain("Nothing pasted, nothing stored.");
-    expect(readLog()).not.toMatch(/secret (create|edit)/);
+    expect(readLog()).not.toContain("sdk create");
     expect(readStore()).toEqual([]);
   });
 
@@ -202,6 +274,15 @@ describe("scripts/bws-store-secret.sh", () => {
     expect(result.status).toBe(0);
     expect(output(result)).toContain("prefix OK");
     expect(output(result)).not.toContain("does not start with");
+  });
+
+  it("keeps the value out of every process argv: bws and the SDK, on create and on update", () => {
+    run([], baseEnv());
+    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT, organizationId: ORGANIZATION }]);
+    run([], baseEnv());
+    expect(readLog()).toContain("sdk create");
+    expect(readLog()).toContain("sdk update");
+    expect(readLog()).not.toContain(SECRET);
   });
 
   it("never prints the value to stdout or stderr: success, replace, empty, wrong prefix, failed write, dry run", () => {
@@ -240,19 +321,20 @@ describe("scripts/bws-store-secret.sh", () => {
     expect(readStore()[0]?.note).toBe("Expires 2027-01-02");
   });
 
-  it("exits 1 when the key is not visible after the write", () => {
+  it("exits 1 with Store FAILED when the SDK refuses the write", () => {
     const result = run([], { ...baseEnv(), STUB_FAIL_WRITE: "1" });
     expect(result.status).toBe(1);
     expect(output(result)).toContain("Store FAILED");
+    expect(readStore()).toEqual([]);
   });
 
-  it("--dry-run says what it would do without prompting, writing or reading a value", () => {
-    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT }]);
+  it("--dry-run says what it would do without prompting, writing or calling the SDK", () => {
+    writeStore([{ id: "s1", key: "example-token", value: "old-value", projectId: PROJECT, organizationId: ORGANIZATION }]);
     const result = run(["--dry-run"], baseEnv(), "");
     expect(result.status).toBe(0);
     expect(result.stdout).toContain("dry-run");
     expect(result.stdout).toContain("replace");
-    expect(readLog()).not.toMatch(/secret (create|edit)/);
+    expect(readLog()).not.toContain("sdk ");
     expect(readStore()[0]?.value).toBe("old-value");
   });
 
@@ -283,6 +365,13 @@ describe("scripts/bws-store-secret.sh", () => {
     });
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("bws");
+  });
+
+  it("exits 1 when the SDK module is not importable, naming the interpreter, not the value", () => {
+    const result = run([], { ...baseEnv(), PYTHONPATH: join(dir, "no-sdk-here"), BWS_SDK_PYTHON: "python3" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("bitwarden-sdk");
+    expect(output(result)).not.toContain(SECRET);
   });
 
   it.each([["--live"], ["--dry-run", "extra"], ["x"]])("exits 2 on arguments %j", (...args) => {
