@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Field, FieldError, FieldGroup, FieldLabel, FieldSeparator } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { StatusStrip } from "@/components/status-strip"
 
 type LoginProps = {
   appName: string
@@ -82,6 +83,7 @@ function Login({ appName, description, onPasskeySignIn, onEmailLink, onPassword,
         className
       )}
     >
+      <StatusStrip />
       <Card className="w-full max-w-sm">
         <CardHeader>
           <CardTitle role="heading" aria-level={1} className="font-heading text-lg font-semibold">
