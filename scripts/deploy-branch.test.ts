@@ -446,7 +446,9 @@ describe("the wiring", () => {
 
         it("runs only on the wsl2-deploy runner and takes no pull request", () => {
           expect(workflow()).toContain("runs-on: [self-hosted, wsl2-deploy]");
-          expect(workflow().match(/runs-on:/g)).toHaveLength(1);
+          // The deploy job is the only self-hosted one; the scope job decides on a hosted runner (argus#351).
+          expect(workflow().match(/runs-on:/g)).toHaveLength(2);
+          expect(workflow()).toContain("runs-on: ubuntu-latest");
           expect(events()).not.toMatch(/pull_request/);
           expect(workflow()).not.toMatch(/secrets\./);
         });
@@ -652,9 +654,9 @@ describe("deploy workflows that need no host run on GitHub-hosted runners", () =
   }
 
   for (const file of hostDeploys) {
-    it(`${file} has one job, on the homelab deploy runner (homelab#459)`, () => {
+    it(`${file} has one deploy job on the homelab deploy runner, beside a hosted scope job (homelab#459, argus#351)`, () => {
       const runners = [...read(`.github/workflows/${file}`).matchAll(/^\s+runs-on: (.+)$/gm)].map(match => match[1]);
-      expect(runners).toEqual(["[self-hosted, homelab, deploy]"]);
+      expect(runners).toEqual(["ubuntu-latest", "[self-hosted, homelab, deploy]"]);
     });
   }
 });

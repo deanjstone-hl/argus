@@ -10,6 +10,7 @@ on:
   push:
     branches: [deploy]
     paths:
+      - "pnpm-lock.yaml"
       - "apps/loop-state-mcp/**"
       - ".github/workflows/loop-state-mcp-deploy.yml"
   workflow_dispatch:
@@ -19,8 +20,27 @@ concurrency:
   group: loop-state-mcp-deploy
   cancel-in-progress: false
 jobs:
+  scope:
+    name: Decide whether loop-state-mcp changed
+    # A push that moves `deploy` asks deploy-scope.mjs whether this app's files or its resolved
+    # dependencies changed. Only then does the deploy job start (argus#351).
+    if: github.ref == 'refs/heads/deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: node scripts/deploy/deploy-scope.mjs --importer apps/loop-state-mcp --prefix apps/loop-state-mcp/ --prefix .github/workflows/loop-state-mcp-deploy.yml --before "$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")" --after "$GITHUB_SHA"
+
   deploy:
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/deploy'
+    needs: scope
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/deploy' && needs.scope.outputs.deploy == 'true'
     runs-on: [self-hosted, homelab, deploy]
     timeout-minutes: 90
     steps:

@@ -18,6 +18,7 @@ on:
   push:
     branches: [deploy]
     paths:
+      - "pnpm-lock.yaml"
       - "apps/watchtower/**"
       # Both are bundled into the Worker, so a change to either is a Worker change.
       - "packages/watchtower-contract/**"
@@ -38,10 +39,29 @@ defaults:
     working-directory: apps/watchtower
 
 jobs:
+  scope:
+    name: Decide whether watchtower changed
+    # A push that moves `deploy` asks deploy-scope.mjs whether this app's files or its resolved
+    # dependencies changed. Only then does the deploy job start (argus#351).
+    if: github.ref == 'refs/heads/deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: node scripts/deploy/deploy-scope.mjs --importer apps/watchtower --prefix apps/watchtower/ --prefix packages/watchtower-contract/ --prefix packages/bearer-auth/ --prefix .github/workflows/watchtower-deploy-worker.yml --before "$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")" --after "$GITHUB_SHA"
+
   deploy-worker:
     name: Deploy CF Worker
     # A dispatch can name any branch or tag; only `deploy` ships.
-    if: github.ref == 'refs/heads/deploy'
+    needs: scope
+    if: github.ref == 'refs/heads/deploy' && needs.scope.outputs.deploy == 'true'
     # A host deploy: the deploy-only runner label, never a repo variable.
     runs-on: [self-hosted, homelab, deploy]
     # The host standard heap cap: the runner shares 7.8 GB with production.
