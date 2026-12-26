@@ -510,7 +510,9 @@ describe("the wiring", () => {
   // behind every promote until someone ran it by hand (argus#982). Each Worker is either
   // wired or named here with the reason it is not.
   it("accounts for every Worker: a deploy workflow, or a named reason it ships by hand", () => {
-    const byHand: Record<string, string> = {};
+    const byHand: Record<string, string> = {
+      "github-mcp": "first deploy is the owner's `wrangler deploy` (apps/github-mcp/README.md owner steps); no deploy workflow yet",
+    };
     const workflows = readdirSync(join(root, ".github/workflows"))
       .filter(file => file.endsWith(".yml"))
       .map(file => read(`.github/workflows/${file}`));
