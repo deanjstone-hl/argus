@@ -37,6 +37,7 @@ const SAMPLES: Record<DirectiveKey, Partial<Record<KeyPlace, unknown>>> = {
   allow_lease_failover: { override: true },
   lift_budget_rung: { override: { slots: 1, weekly_ceiling_percent: 90 } },
   budget_lift_scope: { override: { maps: [], issues: ['o/r#1'] } },
+  lane_holds: { override: ['child'] },
   standing_orders: { record: [{ order: 'x', owner_quote: 'y', at: '2026-11-21T17:22:00+11:00' }] },
   owner_quiet_hours: { record: '22:00-07:00' },
   priority: { record: { maps: ['o/r#1'], labels: ['wave:w1'], paused: true } },

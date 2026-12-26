@@ -886,7 +886,7 @@ Only the `direction` role can read or write it, and its writes never wake the AF
 
 - **Children:** `child_start` records a thread Aquila launched or delegated; `child_close`
   records its verified outcome (`done`, `failed`, `abandoned`). `ledger_read` lists the open
-  ones (`include_closed` for all).
+  ones (`include_closed` for all). While a live `lane_holds` override holds the `child` lane (`{key: lane_holds, value: [child], until, reason}`), `child_start` refuses a child whose purpose names research, citing the entry and its `until`. An owner exception passes `owner_exception` set to the child's own issue (argus#242).
 - **Owner presence:** `owner_turn` at the start of every owner turn sets `last_owner_turn`. It counts from
   the `direction` holder or a registered owner thread (`owner_thread_set`, argus#54).
   The owner is present for 30 minutes after it, unless the turn passed `stepping_away`, which
