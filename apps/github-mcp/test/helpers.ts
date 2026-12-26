@@ -14,7 +14,7 @@ export const testEnv: Env = {
   GITHUB_APP_PRIVATE_KEY: rsaPrivateKeyPem,
   GITHUB_OAUTH_CLIENT_ID: 'oauth-client',
   GITHUB_OAUTH_CLIENT_SECRET: 'oauth-secret',
-  TOKEN_SECRET: 'test-secret-with-enough-length-0123456789',
+  TOKEN_SECRET: 'x'.repeat(48),
 }
 
 export type Route = (url: URL, init?: RequestInit) => Response | undefined
