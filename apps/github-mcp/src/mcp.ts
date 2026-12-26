@@ -1,3 +1,4 @@
+import { CONNECTOR_INSTRUCTIONS } from './instructions.ts'
 import type { ToolContext, ToolDefinition } from './tools.ts'
 
 const PROTOCOL_VERSION = '2025-06-18'
@@ -42,6 +43,7 @@ export const handleRpc = async (
             protocolVersion: PROTOCOL_VERSION,
             capabilities: { tools: {} },
             serverInfo: { name: 'argus-github-mcp', version: '0.1.0' },
+            instructions: CONNECTOR_INSTRUCTIONS,
           },
         },
       }
