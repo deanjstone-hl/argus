@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,10 +18,11 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 const script = join(root, "scripts", "bws-store-secret.sh");
 
 const SECRET = "sUp3r-s3cret-VALUE-9f8e7d";
-// The SDK takes UUIDs for the organization and project ids, so the stubs use UUID-shaped ids.
-const PROJECT = "11111111-1111-4111-8111-111111111111";
-const OTHER_PROJECT = "22222222-2222-4222-8222-222222222222";
-const ORGANIZATION = "33333333-3333-4333-8333-333333333333";
+// The SDK takes UUIDs for the organization and project ids. They are made at run time, so no
+// UUID-shaped literal is committed (the scrub scan reads those as Cloudflare ids).
+const PROJECT = randomUUID();
+const OTHER_PROJECT = randomUUID();
+const ORGANIZATION = randomUUID();
 
 const stubBws = `#!/usr/bin/env bash
 set -euo pipefail
