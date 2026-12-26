@@ -122,3 +122,77 @@ describe('provider headroom ladder (argus#248)', () => {
     }
   })
 })
+
+/**
+ * argus#305: Antigravity headroom per pool. Gemini models and the Claude/GPT pool are read and gated separately:
+ * one pool over its line stops new starts on that pool only.
+ */
+describe('antigravity per-pool headroom (argus#305)', () => {
+  it('a full claude_gpt pool refuses gpt starts and leaves gemini starts open', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      provider_readings: {
+        antigravity: { pools: { gemini: readingAt(clock.now(), 7, 0.4, 10), claude_gpt: readingAt(clock.now(), 7, 0.4, 55) } },
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers['antigravity-claude-gpt']).toMatchObject({ in_routing: false, out_reason: 'headroom' })
+    expect(pressure.providers['antigravity-gemini']).toMatchObject({ in_routing: true, out_reason: null })
+
+    const refused = await afk.call('slot_start', {
+      issue: 'deanjstone-hl/argus#11',
+      thread_id: 'p1',
+      provider: 'antigravity',
+      model: 'gpt-5-5',
+    })
+    expect(refused.isError).toBe(true)
+
+    const gemini = await afk.ok('slot_start', {
+      issue: 'deanjstone-hl/argus#12',
+      thread_id: 'p2',
+      provider: 'antigravity',
+      model: 'gemini-3-pro',
+    })
+    expect(gemini.slot.provider).toBe('antigravity')
+  })
+
+  it('a full gemini pool refuses gemini starts and leaves claude and gpt starts open', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      provider_readings: {
+        antigravity: { pools: { gemini: readingAt(clock.now(), 7, 0.4, 55), claude_gpt: readingAt(clock.now(), 7, 0.4, 10) } },
+      },
+    })
+
+    const refused = await afk.call('slot_start', {
+      issue: 'deanjstone-hl/argus#13',
+      thread_id: 'p3',
+      provider: 'antigravity',
+      model: 'gemini-3-pro',
+    })
+    expect(refused.isError).toBe(true)
+
+    const gpt = await afk.ok('slot_start', {
+      issue: 'deanjstone-hl/argus#14',
+      thread_id: 'p4',
+      provider: 'antigravity',
+      model: 'gpt-5-5',
+    })
+    expect(gpt.slot.provider).toBe('antigravity')
+  })
+
+  it('reads a single antigravity reading as before when no pools are given', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', { ...base, provider_readings: { antigravity: readingAt(clock.now(), 7, 0.4, 55) } })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.antigravity).toMatchObject({ in_routing: false, out_reason: 'headroom' })
+    expect(pressure.providers['antigravity-gemini']).toBeUndefined()
+  })
+})
