@@ -340,7 +340,8 @@ that sends the figures applies the ladder again. `budget_rung` reads null while 
 **Lifting the budget rung for a time-boxed sprint** ([argus#73](https://github.com/deanjstone/argus/issues/73)).
 The directives' `overrides` accept `{key: lift_budget_rung, value: {slots, models, weekly_ceiling_percent}, until, reason}`:
 `slots` is a positive integer at most `max_slots`, `weekly_ceiling_percent` is above 0 and at most 100, and `models`
-is a non-empty list of `sonnet` and/or `haiku` (default both; Opus is never allowed). `until` is exclusive and the
+is a non-empty list of `sonnet`, `haiku`, `gpt` (Codex models) and/or `gemini` (Antigravity models), matched by name in a
+`slot_start` model (default `sonnet` and `haiku`; Opus is never allowed). `until` is exclusive and the
 entry is time-boxed like the others. While it is live, the week used is under the ceiling and the budget rung is
 `no_opus` or `no_new_slots`: the effective total cap is `slots` (never above the directives total cap) in place of
 the ladder's cut, `slot_start` is no longer refused for a `no_new_slots` rung, and the effective level reads
