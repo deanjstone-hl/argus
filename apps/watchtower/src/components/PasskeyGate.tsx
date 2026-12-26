@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { supabase } from '../lib/supabase'
+import { StatusStrip } from '@/components/status-strip'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 
@@ -26,6 +27,7 @@ export default function PasskeyGate({ onEnrolled }: PasskeyGateProps) {
 
   return (
     <div className="min-h-app flex items-center justify-center px-edge pt-safe pb-safe">
+      <StatusStrip />
       <div className="w-full max-w-sm space-y-8 py-6">
         <div className="text-center">
           <h1 className="text-3xl font-bold tracking-tight">watchtower</h1>
