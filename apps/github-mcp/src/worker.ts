@@ -14,6 +14,7 @@ import { buildRegistry } from './tools.ts'
 const ACCESS_TTL_SECONDS = 3600
 const CODE_TTL_SECONDS = 60
 const PENDING_TTL_SECONDS = 600
+const REFRESH_TTL_SECONDS = 30 * 24 * 3600
 
 export interface AppDeps {
   fetcher: Fetcher
@@ -47,7 +48,7 @@ export const createApp = (depsOverride: Partial<AppDeps> = {}) => {
       authorization_endpoint: `${c.env.PUBLIC_URL}/authorize`,
       token_endpoint: `${c.env.PUBLIC_URL}/token`,
       response_types_supported: ['code'],
-      grant_types_supported: ['authorization_code'],
+      grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
       token_endpoint_auth_methods_supported: ['none'],
     }),
@@ -125,9 +126,39 @@ export const createApp = (depsOverride: Partial<AppDeps> = {}) => {
     return c.redirect(redirect.toString(), 302)
   })
 
+  const issueTokens = async (c: { env: Env }, sub: string) => {
+    const accessToken = await signPayload(
+      { kind: 'access', exp: deps.now() + ACCESS_TTL_SECONDS, sub },
+      c.env.TOKEN_SECRET,
+    )
+    const refreshToken = await signPayload(
+      { kind: 'refresh', exp: deps.now() + REFRESH_TTL_SECONDS, sub },
+      c.env.TOKEN_SECRET,
+    )
+    return {
+      access_token: accessToken,
+      token_type: 'Bearer',
+      expires_in: ACCESS_TTL_SECONDS,
+      refresh_token: refreshToken,
+    }
+  }
+
   app.post('/token', async (c) => {
     const form = await c.req.formData()
-    if (form.get('grant_type') !== 'authorization_code') return c.json({ error: 'unsupported_grant_type' }, 400)
+    const grantType = form.get('grant_type')
+    if (grantType === 'refresh_token') {
+      const refreshPayload = await verifyPayload(
+        String(form.get('refresh_token') ?? ''),
+        c.env.TOKEN_SECRET,
+        'refresh',
+        deps.now(),
+      )
+      if (!refreshPayload || !isOwner(String(refreshPayload.sub), c.env.OWNER_GITHUB_ID)) {
+        return c.json({ error: 'invalid_grant' }, 400)
+      }
+      return c.json(await issueTokens(c, String(refreshPayload.sub)))
+    }
+    if (grantType !== 'authorization_code') return c.json({ error: 'unsupported_grant_type' }, 400)
     const verifier = String(form.get('code_verifier') ?? '')
     const codePayload = await verifyPayload(String(form.get('code') ?? ''), c.env.TOKEN_SECRET, 'code', deps.now())
     if (!codePayload || form.get('redirect_uri') !== codePayload.redirectUri) {
@@ -136,11 +167,7 @@ export const createApp = (depsOverride: Partial<AppDeps> = {}) => {
     if (!(await pkceS256Matches(verifier, String(codePayload.codeChallenge)))) {
       return c.json({ error: 'invalid_grant' }, 400)
     }
-    const accessToken = await signPayload(
-      { kind: 'access', exp: deps.now() + ACCESS_TTL_SECONDS, sub: codePayload.sub },
-      c.env.TOKEN_SECRET,
-    )
-    return c.json({ access_token: accessToken, token_type: 'Bearer', expires_in: ACCESS_TTL_SECONDS })
+    return c.json(await issueTokens(c, String(codePayload.sub)))
   })
 
   app.post('/mcp', async (c) => {

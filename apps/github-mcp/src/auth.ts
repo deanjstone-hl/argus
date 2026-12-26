@@ -6,7 +6,7 @@ export const ALLOWED_REDIRECT_URIS = [
   'https://claude.com/api/mcp/auth_callback',
 ]
 
-export type TokenKind = 'pending' | 'code' | 'access'
+export type TokenKind = 'pending' | 'code' | 'access' | 'refresh'
 
 export interface SignedPayload {
   kind: TokenKind
