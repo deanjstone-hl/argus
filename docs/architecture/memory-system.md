@@ -1,10 +1,10 @@
 ---
 title: Memory System
 status: superseded
-superseded_by: deanjstone/memory-mcp docs/CONVENTIONS.md
+superseded_by: deanjstone/agent-memory apps/memory-mcp/docs/CONVENTIONS.md
 implemented: 2026-06-06
 tags: [memory, cortex, architecture]
-summary: Superseded 2026-06 memory design; the canonical spec is docs/CONVENTIONS.md in deanjstone/memory-mcp
+summary: Superseded 2026-06 memory design; the canonical spec is apps/memory-mcp/docs/CONVENTIONS.md in deanjstone/agent-memory
 read_when:
   - tracing how the memory system evolved
 ---
@@ -12,7 +12,7 @@ read_when:
 # Memory System
 
 > **Superseded — historical record of the 2026-06 design, not current state.** Canonical spec:
-> [`docs/CONVENTIONS.md` in `deanjstone/memory-mcp`](https://github.com/deanjstone/memory-mcp/blob/main/docs/CONVENTIONS.md). What changed:
+> [`apps/memory-mcp/docs/CONVENTIONS.md` in `deanjstone/agent-memory`](https://github.com/deanjstone/agent-memory/blob/main/apps/memory-mcp/docs/CONVENTIONS.md). What changed:
 >
 > - Memory lives in the `~/CONTEXT` vault, not `CORTEX/MEMORY/`. The index is `~/CONTEXT/MEMORY.md`;
 >   topic files are under `~/CONTEXT/02.MEMORY/`. The `~/.claude/memory` symlink was removed

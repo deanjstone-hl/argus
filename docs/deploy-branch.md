@@ -167,7 +167,7 @@ apps/agent-engine/deploy.sh homelab
 | `pnpm run worker:deploy` in watchtower | `bash ../../scripts/require-deploy-checkout.sh && …` |
 
 The memory MCP server, with its Worker, stdio release and `memory-mcp-fetch-install` timer, moved to
-[`deanjstone/memory-mcp`](https://github.com/deanjstone/memory-mcp) ([#1071](https://github.com/deanjstone/argus/issues/1071)),
+[`deanjstone/agent-memory`](https://github.com/deanjstone/agent-memory) (`apps/memory-mcp`) ([#1071](https://github.com/deanjstone/argus/issues/1071)),
 which deploys from its own `deploy` branch; argus holds no workflow or script for it. The shared inbox
 (`argus-email` Worker, `mail.myargus.cc`) did the same: it moved to
 [`deanjstone/email`](https://github.com/deanjstone/email) ([#1073](https://github.com/deanjstone/argus/issues/1073)),

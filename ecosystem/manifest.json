@@ -20,7 +20,7 @@
     {"name":"agent-cli","description":"The agent CLI: agent-engine client plus a few Claude Code utilities","category":"project","tags":["argus","apps/agent-cli"],"connects":["agent-engine","argus-config"]},
     {"name":"agent-engine","description":"HTTP server (port 3747) behind the agent CLI: chat, vector search, context API","category":"project","tags":["argus","apps/agent-engine"],"connects":["CONTEXT vault"]},
     {"name":"email","description":"Shared agent inbox on one Cloudflare Worker: web UI, threading, Web Push and an MCP server (mail.myargus.cc)","category":"project","tags":["deanjstone/email"],"connects":["Email inbox","argus-config"]},
-    {"name":"memory-mcp","description":"Persistent memory MCP server: Supabase-backed, stdio plus Cloudflare Worker (memory.myargus.cc)","category":"project","tags":["deanjstone/memory-mcp"],"connects":["CONTEXT vault","memorise"]},
+    {"name":"memory-mcp","description":"Persistent memory MCP server: Supabase-backed, stdio plus Cloudflare Worker (memory.myargus.cc)","category":"project","tags":["deanjstone/agent-memory"],"connects":["CONTEXT vault","memorise"]},
     {"name":"myargus","description":"pnpm and Turborepo monorepo for all myargus.cc web apps","category":"project","tags":["deanjstone/myargus"],"connects":["Shell","Stockade","Knowledge","Read","Briefings","frontend"]},
     {"name":"frontend","description":"Shared shadcn/ui component registry and design tokens","category":"project","tags":["deanjstone/frontend"],"connects":["myargus","atto1","argus"]},
     {"name":"slate-reader","description":"Reader PWA for EPUB, PDF, web articles and Markdown notes, built for an iPad 2","category":"project","tags":["deanjstone/slate-reader"]},
