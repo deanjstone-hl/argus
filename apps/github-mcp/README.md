@@ -20,10 +20,17 @@ Every call writes one audit line to the Worker log: time, tool, tier, result. No
 
 - `/authorize` (PKCE S256 required) sends the owner to GitHub sign-in.
 - `/oauth/github/callback` accepts only the owner's GitHub user id (`OWNER_GITHUB_ID`). Any other account gets 403.
-- `/token` exchanges the code (PKCE verified) for a one-hour access token.
-- `/mcp` requires that token. No token, a bad token or another subject gets 401.
+- `/token` exchanges the code (PKCE verified) for a one-hour access token and a 30-day refresh token.
+- `/token` with `grant_type=refresh_token` renews the access token and returns a new refresh token, with no sign-in page. The refresh token is signed for the owner's account only; a refresh token for any other account is refused.
+- `/mcp` requires an access token. No token, a bad token or another subject gets 401.
 - Redirect URIs are limited to the claude.ai and claude.com MCP callbacks.
-- Tokens are HMAC-signed with `TOKEN_SECRET`. There is no storage and no refresh token: claude.ai signs in again after an hour.
+- Tokens are HMAC-signed with `TOKEN_SECRET`. There is no storage, so nothing is recorded per token.
+
+How long a sign-in lasts: the owner signs in once, and the refresh token lasts 30 days from its last issue. Each renewal issues a new refresh token that expires 30 days after that renewal, so an active connector stays signed in. A connector that is idle for 30 days signs in again.
+
+How to revoke: rotate `TOKEN_SECRET` (`openssl rand -hex 32`, then `pnpm dlx wrangler secret put TOKEN_SECRET`). Every access and refresh token signed with the old value stops working at once. Then sign in again from claude.ai.
+
+Known gap: because there is no store, an old refresh token stays valid until it expires even after it has been renewed. Reuse detection needs a store (a D1 or KV binding), which is not in this change.
 
 ## GitHub access
 
@@ -55,5 +62,5 @@ Tests use a fake `fetch`, so they make no network calls.
 ## Limits
 
 - `code_search` with an owner uses GitHub's `user:` qualifier. Its match for organisations is unverified here; check it before relying on an organisation search.
-- No refresh tokens: sign-in repeats hourly.
+- Refresh tokens are not single-use: a renewed refresh token does not revoke its predecessor until expiry (see Sign-in).
 - No dynamic client registration: only the two claude.ai callbacks are accepted.
