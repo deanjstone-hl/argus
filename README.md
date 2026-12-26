@@ -42,7 +42,10 @@ pnpm run test                    # every root-workspace package
 pnpm run test:scripts            # the repo-level tests under scripts/ (ci.sh adds --maxWorkers=1 outside GitHub Actions)
 pnpm run docs:list               # every doc under docs/ with its summary and read_when
 python3 scripts/check-deploy-concurrency.py   # every deploy-push workflow has a workflow-level concurrency block (needs PyYAML; also runs in test:scripts)
+node scripts/ratchet.mjs         # ratchet checks: no new violation of a frozen rule (scripts/ratchets/); --tighten lowers a baseline after a fix
 ```
+
+Ratchets freeze today's violation count per file in `scripts/ratchets/<rule>.baseline.json`. Existing code passes; a file above its frozen count fails `ci.sh` (the `Ratchets` step). After fixing violations, run `node scripts/ratchet.mjs --tighten` and commit the lower baseline. A baseline never rises.
 
 Every package is a member of the root workspace. A package that carries its own pnpm workspace
 and lockfile would be listed in `nested_packages` in `scripts/ci.sh` and excluded in
