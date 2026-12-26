@@ -10,6 +10,7 @@ import {
   budgetRungLift,
   directivesProblems,
   ignoreWeeklyBudgetLive,
+  laneHoldsLive,
   leaseFailoverAllowedLive,
   maxSlotsOverrideLive,
   paceSlotBonus,
@@ -1881,6 +1882,22 @@ export function openStore(options: StoreOptions) {
   function budgetRungLiftOfDirectives(): BudgetRungLift | null {
     const row = selectCurrentDirectives.get() as Row | undefined
     return row === undefined ? null : budgetRungLift(JSON.parse(String(row.record)), now())
+  }
+
+  /**
+   * argus#242: refuse a research child while a live `lane_holds: [child]` override is in the directives. The
+   * refusal names the entry and its `until`. An owner exception naming the child's own issue lets that one start through.
+   */
+  function refuseIfResearchChildHeld(input: { purpose: string; issue?: string; owner_exception?: string }): void {
+    if (!/\bresearch\b/i.test(input.purpose)) return
+    if (input.owner_exception !== undefined && input.owner_exception === input.issue) return
+    const row = selectCurrentDirectives.get() as Row | undefined
+    if (row === undefined) return
+    const hold = laneHoldsLive(JSON.parse(String(row.record)), now()).find((live) => live.lane === 'child')
+    if (hold === undefined) return
+    throw new Refused(
+      `research child refused: lane_holds (child) is live until ${hold.until} (${hold.reason}); start it only with owner_exception naming its issue`,
+    )
   }
 
   /** argus-config/1772: the time-live `budget_lift_scope` on the current record, or null when none is live. */
@@ -3810,13 +3827,15 @@ export function openStore(options: StoreOptions) {
       }
     },
 
-    childStart(role: Role, input: { thread_id: string; purpose: string; issue?: string }): { child: Child } {
+    childStart(role: Role, input: { thread_id: string; purpose: string; issue?: string; owner_exception?: string }): { child: Child } {
       permit(role, 'child_start')
       requireText(input.thread_id, 'thread_id')
       requireText(input.purpose, 'purpose')
       if (input.issue !== undefined) requireIssue(input.issue)
+      if (input.owner_exception !== undefined) requireIssue(input.owner_exception)
       return write(() => {
         if (selectChild.get(input.thread_id)) throw new Refused(`child ${input.thread_id} is already in the ledger`)
+        refuseIfResearchChildHeld(input)
         db.prepare('INSERT INTO ledger_children (thread_id, purpose, issue, started_at) VALUES (?, ?, ?, ?)').run(
           input.thread_id,
           input.purpose,

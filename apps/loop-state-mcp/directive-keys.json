@@ -97,6 +97,9 @@
   "budget_lift_scope": [
     "override"
   ],
+  "lane_holds": [
+    "override"
+  ],
   "standing_orders": [
     "record"
   ],

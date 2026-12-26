@@ -623,8 +623,9 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         description: 'Put a thread you launched or delegated in your ledger. Each tick re-verifies the open children and closes the done ones.',
         inputSchema: {
           thread_id: threadId.describe('The child thread.'),
-          purpose: z.string().describe('What it is for, one line.'),
+          purpose: z.string().describe('What it is for, one line. A purpose naming research is refused while a live lane_holds child override is in the directives.'),
           issue: issue.optional(),
+          owner_exception: issue.optional().describe('The owner exception for a held research child: the child\'s own issue, the one entry that lets it start through a live lane_holds child override.'),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },

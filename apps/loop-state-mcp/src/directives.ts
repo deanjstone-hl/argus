@@ -229,6 +229,14 @@ const budgetLiftScopeCheck: Check = (value, key) => {
   )
 }
 
+/** argus#242: the lanes a `lane_holds` override may hold. `child` is the research child lane. */
+const LANE_HOLD_LANES: string[] = ['child']
+
+const laneHoldCheck: Check = (value, key) =>
+  Array.isArray(value) && value.length > 0 && value.every((lane) => LANE_HOLD_LANES.includes(lane))
+    ? []
+    : [`${key} must be a non-empty list of ${LANE_HOLD_LANES.join(', ')}`]
+
 const overrides: Check = (value, key, maxSlots) => {
   if (value === null) return []
   if (!Array.isArray(value)) return [`${key} must be a list`]
@@ -277,6 +285,7 @@ const KEY_RULES = {
   allow_lease_failover: { override: (value, key) => unless(value === true, `${key} must be true`) },
   lift_budget_rung: { override: liftCheck },
   budget_lift_scope: { override: budgetLiftScopeCheck },
+  lane_holds: { override: laneHoldCheck },
   standing_orders: { record: standingOrders },
   owner_quiet_hours: { record: ownerQuietHoursCheck },
   priority: { record: priorityCheck },
@@ -409,6 +418,24 @@ export function budgetLiftScopeLive(record: unknown, atMs: number): BudgetLiftSc
     maps: [...new Set(scopes.flatMap((scope) => scope['maps'] as string[]))],
     issues: [...new Set(scopes.flatMap((scope) => scope['issues'] as string[]))],
   }
+}
+
+/** A lane held by a live `lane_holds` override, with the entry's own `until` and `reason` for the refusal text. */
+export interface LaneHold {
+  lane: string
+  until: string
+  reason: string
+}
+
+/** argus#242: the lanes held by the `lane_holds` overrides live in `record` at `atMs`. */
+export function laneHoldsLive(record: unknown, atMs: number): LaneHold[] {
+  if (!isMapping(record) || !Array.isArray(record['overrides'])) return []
+  return record['overrides'].flatMap((entry) => {
+    if (!isMapping(entry) || entry['key'] !== 'lane_holds') return []
+    const until = untilMs(entry['until'])
+    if (until === null || atMs >= until || laneHoldCheck(entry['value'], 'lane_holds', undefined).length > 0) return []
+    return (entry['value'] as string[]).map((lane) => ({ lane, until: String(entry['until']), reason: String(entry['reason']) }))
+  })
 }
 
 /** argus#228: whether a live `allow_lease_failover` override is in `record` at `atMs`. */
