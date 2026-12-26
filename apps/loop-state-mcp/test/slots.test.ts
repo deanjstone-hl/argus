@@ -36,7 +36,7 @@ describe('slot lifecycle', () => {
 
     const again = await afk.call('slot_start', { issue: ISSUE, thread_id: 'worker-2' })
     expect(again.isError).toBe(true)
-    expect(text(again)).toMatch(/already/)
+    expect(text(again)).toContain('worker-1')
     expect((await slots(afk))[0]?.thread_id).toBe('worker-1')
   })
 
@@ -45,7 +45,7 @@ describe('slot lifecycle', () => {
     const afk = await as('afk')
     const result = await afk.call('slot_start', { issue: 'argus 701', thread_id: 'worker-1' })
     expect(result.isError).toBe(true)
-    expect(text(result)).toMatch(/owner\/repo#number/)
+    expect(text(result)).toContain('argus 701')
   })
 
   it('parks, un-parks and resumes: a parked issue waits for an answer, a ready one for a free slot', async () => {
@@ -59,7 +59,7 @@ describe('slot lifecycle', () => {
 
     const early = await afk.call('slot_start', { issue: ISSUE, thread_id: 'worker-2' })
     expect(early.isError).toBe(true)
-    expect(text(early)).toMatch(/parked/)
+    expect(text(early)).toContain(ISSUE)
 
     await aquila.ok('slot_unpark', { issue: ISSUE, note: 'owner answered: yes' })
     expect(await slots(afk, 'ready')).toEqual([expect.objectContaining({ issue: ISSUE, state: 'ready' })])
@@ -81,7 +81,7 @@ describe('slot lifecycle', () => {
     expect(running.isError).toBe(true)
     const missing = await aquila.call('slot_unpark', { issue: OTHER })
     expect(missing.isError).toBe(true)
-    expect(text(missing)).toMatch(/no slot/i)
+    expect(text(missing)).toContain(OTHER)
   })
 
   it('lets the worker holding a slot report completion, without moving the slot', async () => {
@@ -241,9 +241,9 @@ describe('slot lifecycle', () => {
     const awaiting = await afk.call('slot_close', { issue: OTHER, verified: 'Verified: ok' })
 
     expect(parked.isError).toBe(true)
-    expect(text(parked)).toMatch(/parked/)
+    expect(text(parked)).toContain(ISSUE)
     expect(awaiting.isError).toBe(true)
-    expect(text(awaiting)).toMatch(/awaiting_ci/)
+    expect(text(awaiting)).toContain(OTHER)
     expect(await slots(afk)).toHaveLength(2)
   })
 

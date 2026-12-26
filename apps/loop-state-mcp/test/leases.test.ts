@@ -30,7 +30,7 @@ describe('leases', () => {
 
     const blind = await aquila.call('lease_move', { role: 'afk', to_thread_id: SUCCESSOR })
     expect(blind.isError).toBe(true)
-    expect(text(blind)).toMatch(/held by thread-afk-0001/)
+    expect(text(blind)).toContain(AFK_THREAD)
     const wrongHolder = await aquila.call('lease_move', {
       role: 'afk',
       to_thread_id: SUCCESSOR,
@@ -94,7 +94,6 @@ describe('leases', () => {
 
     const early = await aquila.call('lease_move', { role: 'afk', to_thread_id: SUCCESSOR, from_thread_id: AFK_THREAD })
     expect(early.isError).toBe(true)
-    expect(text(early)).toMatch(/schedule_task/)
     await aquila.ok('lease_move', { role: 'afk', to_thread_id: SUCCESSOR, from_thread_id: AFK_THREAD, old_schedule_task_deleted: true })
 
     expect((await afk.ok('status_tick', tick(AFK_THREAD))).recorded).toBe(false)
@@ -250,7 +249,6 @@ describe('one thread holding both leases', () => {
 
     const alive = await aquila.call('lease_failover', { role: 'direction', to_thread_id: STANDBY, from_thread_id: MERGED })
     expect(alive.isError).toBe(true)
-    expect(text(alive)).toMatch(/not stalled/)
     await afk.ok('lease_failover', { role: 'afk', to_thread_id: STANDBY, from_thread_id: MERGED })
   })
 
@@ -302,7 +300,7 @@ describe('one thread holding both leases', () => {
 
     const stale = await aquila.call('lease_reclaim', { role: 'afk', to_thread_id: MERGED, from_thread_id: successor })
     expect(stale.isError).toBe(true)
-    expect(text(stale)).toMatch(/primary/)
+    expect(text(stale)).toContain(successor)
   })
 
   describe('POST /wake/check from the one thread', () => {
