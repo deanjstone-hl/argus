@@ -20,8 +20,13 @@ const HOSTS = ['wsl2', 'homelab']
 const ORDER_GROUPS = ['bug', 'homelab', 'map_child', 'rest']
 const OVERRIDE_FIELDS = ['key', 'value', 'until', 'reason']
 const LIFT_FIELDS = ['slots', 'models', 'weekly_ceiling_percent']
-/** argus#73: the worker models a `lift_budget_rung` override may allow; Opus is never one of them. */
-const LIFT_MODELS = ['sonnet', 'haiku'] as const
+/**
+ * argus#73: the worker models a `lift_budget_rung` override may allow, matched by name: sonnet and haiku (Claude),
+ * gpt (Codex) and gemini (Antigravity). Opus is never one of them.
+ */
+const LIFT_MODELS = ['sonnet', 'haiku', 'gpt', 'gemini'] as const
+/** argus#73: the models a lift names when it leaves `models` out. */
+const LIFT_DEFAULT_MODELS = ['sonnet', 'haiku'] as const
 const PACE_BONUS_FIELDS = ['below_pace', 'total_cap']
 const WORKER_MODEL_FIELDS = ['model', 'until']
 const WORKER_MODELS = ['sonnet', 'haiku'] as const
@@ -156,7 +161,7 @@ const liftCheck: Check = (value, key, maxSlots) => {
   if (isPositiveInteger(maxSlots) && value['slots'] > maxSlots) return [`${key} slots must be at most max_slots`]
   const ceiling = value['weekly_ceiling_percent']
   if (!(isPositiveNumber(ceiling) && ceiling <= 100)) return [`${key} weekly_ceiling_percent must be above 0 and at most 100`]
-  if ('models' in value && !modelsOf(value['models'])) return [`${key} models must be a non-empty list of sonnet and/or haiku`]
+  if ('models' in value && !modelsOf(value['models'])) return [`${key} models must be a non-empty list of sonnet, haiku, gpt and/or gemini`]
   return []
 }
 
@@ -383,7 +388,7 @@ export function budgetRungLift(record: unknown, atMs: number): BudgetRungLift | 
     const lift = value as Mapping
     return {
       slots: lift['slots'] as number,
-      models: 'models' in lift ? (modelsOf(lift['models']) as string[]) : [...LIFT_MODELS],
+      models: 'models' in lift ? (modelsOf(lift['models']) as string[]) : [...LIFT_DEFAULT_MODELS],
       weeklyCeilingPercent: lift['weekly_ceiling_percent'] as number,
       until,
     }

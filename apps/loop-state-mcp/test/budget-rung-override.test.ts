@@ -37,6 +37,12 @@ describe('the lift_budget_rung override in the validator', () => {
     expect(result.isError).toBeFalsy()
   })
 
+  it('accepts Codex (gpt) and Antigravity (gemini) models in models', async () => {
+    const aquila = await ownerPresent(world())
+    const result = await setDirectives(aquila, [lift({ slots: 2, models: ['gpt', 'gemini'], weekly_ceiling_percent: 64 })])
+    expect(result.isError).toBeFalsy()
+  })
+
   it('defaults the models, so a value of slots and a ceiling is valid', async () => {
     const aquila = await ownerPresent(world())
     const result = await setDirectives(aquila, [lift({ slots: 2, weekly_ceiling_percent: 85 })])
@@ -50,8 +56,9 @@ describe('the lift_budget_rung override in the validator', () => {
     [{ slots: 5, weekly_ceiling_percent: 85 }, /slots must be at most max_slots/],
     [{ slots: 2, weekly_ceiling_percent: 101 }, /weekly_ceiling_percent must be above 0 and at most 100/],
     [{ slots: 2, weekly_ceiling_percent: 0 }, /weekly_ceiling_percent must be above 0 and at most 100/],
-    [{ slots: 2, weekly_ceiling_percent: 85, models: ['opus'] }, /models must be a non-empty list of sonnet and\/or haiku/],
-    [{ slots: 2, weekly_ceiling_percent: 85, models: [] }, /models must be a non-empty list of sonnet and\/or haiku/],
+    [{ slots: 2, weekly_ceiling_percent: 85, models: ['opus'] }, /models must be a non-empty list of sonnet, haiku, gpt and\/or gemini/],
+    [{ slots: 2, weekly_ceiling_percent: 85, models: ['claude-opus-5-5'] }, /models must be a non-empty list of sonnet, haiku, gpt and\/or gemini/],
+    [{ slots: 2, weekly_ceiling_percent: 85, models: [] }, /models must be a non-empty list of sonnet, haiku, gpt and\/or gemini/],
     [{ slots: 2, weekly_ceiling_percent: 85, extra: 1 }, /unknown field: extra/],
     ['2', /lift_budget_rung must be a mapping/],
   ])('refuses the value %j', async (value, problem) => {
@@ -170,6 +177,20 @@ describe('the worker model limit', () => {
     expect(text(opus)).toMatch(/budget override allows only sonnet, haiku/)
     expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1', model: 'claude-sonnet-5-5' })).isError).toBeFalsy()
     expect((await w.afk.call('slot_start', { issue: B, thread_id: 'w2', model: 'Haiku' })).isError).toBeFalsy()
+  })
+
+  it('admits Codex and Antigravity models the override names, and still refuses Opus', async () => {
+    const w = await ladderWorld()
+    await w.afk.ok('status_tick', w.tick(NO_NEW_SLOTS, { slot_cap: 4 }))
+    const aquila = await ownerPresent(w)
+    await setDirectives(aquila, [lift({ slots: 3, models: ['gpt', 'gemini'], weekly_ceiling_percent: 64 })])
+
+    const sonnet = await w.afk.call('slot_start', { issue: A, thread_id: 'w1', model: 'claude-sonnet-5-5' })
+    expect(sonnet.isError).toBe(true)
+    expect(text(sonnet)).toMatch(/budget override allows only gpt, gemini workers/)
+    expect((await w.afk.call('slot_start', { issue: A, thread_id: 'w1', model: 'gpt-5-5' })).isError).toBeFalsy()
+    expect((await w.afk.call('slot_start', { issue: B, thread_id: 'w2', model: 'gemini-3-pro' })).isError).toBeFalsy()
+    expect((await w.afk.call('slot_start', { issue: C, thread_id: 'w3', model: 'claude-opus-5-5' })).isError).toBe(true)
   })
 
   it('does not restrict the model when the override is not what lets the start through', async () => {
