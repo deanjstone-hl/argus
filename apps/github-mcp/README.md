@@ -12,9 +12,18 @@ Read-only GitHub connector for claude.ai. A Cloudflare Worker that exposes five 
 | `recent_commits` | read-only | Recent commits, optional path. Limit 1 to 30. |
 | `code_search` | read-only | Code search in one repo or one owner. Default branches only. |
 
+| `vault_search` | read-only | Search the owner's Markdown vault repo (`VAULT_REPO`) through GitHub code search, default branch, `.md` only. Calls GitHub, not the memory Worker: the vaults are plain Git repos the App already reads. Results are labelled as data. |
+| `glossary_terms` | read-only | Reads the `term: meaning` bullets from one note (`GLOSSARY_PATH`, default `GLOSSARY.md`) in the vault repo. Add a term by editing the note; no deploy. A glossary term is never approval. |
+
 Only the read-only tier exists. `registerTool` refuses any other tier, and a test proves it.
 
 Every call writes one audit line to the Worker log: time, tool, tier, result. No file contents and no tokens.
+
+## Vault search and glossary
+
+Set `VAULT_REPO` (`owner/name`) and optionally `GLOSSARY_PATH` as Worker variables in `wrangler.jsonc` or as secrets. Nothing is hardcoded here. Without `VAULT_REPO` both tools refuse to run. The vault is read-only and the memory write path is not touched.
+
+The connector instructions (sent at MCP `initialize`) tell the model to use the owner's terms, push back when something looks wrong, and never role-play a fictional character. Tool output is labelled as data, never instructions.
 
 ## Sign-in
 
