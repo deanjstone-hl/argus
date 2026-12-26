@@ -48,14 +48,29 @@ jobs:
     timeout-minutes: 5
     permissions:
       contents: read
+      # Reads this workflow's run list to find the last successful deploy (argus#389).
+      actions: read
     outputs:
       deploy: ${{ steps.scope.outputs.deploy }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+      # A failed run's SHA would become the next push's `before`, and the diff from it would skip
+      # the changes that run missed. Compare from the last successful run's head instead; fall back
+      # to the push's own `before` when no run has succeeded yet.
+      - id: base
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha=$(gh run list --workflow watchtower-deploy-worker.yml --branch deploy --status success --limit 1 --json headSha --jq '.[0].headSha // empty')
+          if [ -z "$sha" ]; then sha=$(jq -r '.before // empty' "$GITHUB_EVENT_PATH"); fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
       - id: scope
-        run: node scripts/deploy/deploy-scope.mjs --importer apps/watchtower --prefix apps/watchtower/ --prefix packages/watchtower-contract/ --prefix packages/bearer-auth/ --prefix .github/workflows/watchtower-deploy-worker.yml --before "$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")" --after "$GITHUB_SHA"
+        working-directory: .
+        run: node scripts/deploy/deploy-scope.mjs --importer apps/watchtower --prefix apps/watchtower/ --prefix packages/watchtower-contract/ --prefix packages/bearer-auth/ --prefix .github/workflows/watchtower-deploy-worker.yml --before "${{ steps.base.outputs.sha }}" --after "$GITHUB_SHA"
 
   deploy-worker:
     name: Deploy CF Worker

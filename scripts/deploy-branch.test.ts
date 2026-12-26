@@ -258,6 +258,25 @@ describe("the wiring", () => {
   describe("watchtower deploy workflow", () => {
     const workflow = () => read(".github/workflows/watchtower-deploy-worker.yml");
 
+    // The job's default working directory is apps/watchtower, but deploy-scope.mjs lives at the
+    // repo root (argus#389): the scope step must run from the root or it cannot find the script.
+    it("runs the scope script from the repo root, not the app folder (argus#389)", () => {
+      const text = workflow();
+      const scope = text.slice(text.indexOf("      - id: scope\n"), text.indexOf("\n  deploy-worker:"));
+      expect(scope).toContain("working-directory: .");
+      expect(scope).toContain("node scripts/deploy/deploy-scope.mjs");
+    });
+
+    // A failed run leaves its SHA as the next push's `before`, so comparing from it would drop the
+    // Watchtower changes that run missed (argus#389). The base is the last successful run's head.
+    it("compares from the last successful run of this workflow, not the previous push (argus#389)", () => {
+      const text = workflow();
+      const scope = text.slice(text.indexOf("      - id: base\n"), text.indexOf("\n  deploy-worker:"));
+      expect(scope).toContain("gh run list --workflow watchtower-deploy-worker.yml --branch deploy --status success");
+      expect(text.slice(text.indexOf("  scope:"), text.indexOf("  deploy-worker:"))).toContain("actions: read");
+      expect(scope).toContain('--before "${{ steps.base.outputs.sha }}"');
+    });
+
     it("can be dispatched, but only from the deploy branch", () => {
       expect(workflow().split("\njobs:")[0]).toContain("workflow_dispatch:");
       expect(workflow()).toContain("if: github.ref == 'refs/heads/deploy'");
