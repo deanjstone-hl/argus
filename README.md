@@ -111,7 +111,8 @@ bash scripts/bws-store-secret.sh --dry-run   # same variables; says create or re
 ```
 
 `BWS_PROJECT_ID` replaces `BWS_SIBLING_KEY`; `SECRET_NOTE`, `SECRET_EXPIRES`, `SECRET_PREFIX` and
-`BWS_TOKEN_FILE` are optional. Runbook: [`docs/runbooks/bws-store-secret.md`](docs/runbooks/bws-store-secret.md).
+`BWS_TOKEN_FILE` are optional. The write goes through the pinned Python SDK (`bitwarden-sdk==2.1.0`,
+set up once as the runbook says), so the value never reaches a command line. Runbook: [`docs/runbooks/bws-store-secret.md`](docs/runbooks/bws-store-secret.md).
 
 ## Branches, PRs and releases
 
