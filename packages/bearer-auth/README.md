@@ -6,7 +6,7 @@ It is constant-time (both sides are SHA-256 digested through `crypto.subtle`, so
 `timingSafeEqual(a, b)` is the same comparison for credentials that are not `Bearer` headers.
 
 Consumed by `apps/watchtower` (`POST /checks`) and `apps/watchtower-usage-shim`.
-`deanjstone/memory-mcp` carries its own vendored copy.
+`deanjstone/agent-memory` (`apps/memory-mcp`) carries its own vendored copy.
 
 ## Plain JS, not TypeScript
 
