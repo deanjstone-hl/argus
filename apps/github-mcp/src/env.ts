@@ -8,6 +8,8 @@ export interface Env {
   TOKEN_SECRET: string
   VAULT_REPO?: string
   GLOSSARY_PATH?: string
+  WATCHTOWER_API_URL?: string
+  WATCHTOWER_READ_TOKEN?: string
 }
 
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>
