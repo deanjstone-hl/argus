@@ -688,3 +688,20 @@ describe('a start that names a non-Claude provider is gated by its own rung, not
     expect(result).toMatchObject({ resumed: true, slot: { issue: A, state: 'running' } })
   })
 })
+
+describe('claude-api monthly credit cap (argus#286, config/2421)', () => {
+  it('drops claude-api out of routing once its credit grant window has ended, even with no reading after', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    await afk.ok('status_tick', {
+      ...base,
+      provider_readings: {
+        'claude-api': { used_percent: 20, resets_at: new Date(clock.now() + 2 * DAY).toISOString(), window_days: 31 },
+      },
+    })
+    clock.advance(3 * DAY)
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers['claude-api']).toMatchObject({ in_routing: false, out_reason: 'expired' })
+  })
+})
