@@ -17,6 +17,7 @@ on:
   push:
     branches: [deploy]
     paths:
+      - "pnpm-lock.yaml"
       - "apps/agent-engine/**"
       - ".github/workflows/agent-engine-deploy.yml"
   workflow_dispatch:
@@ -31,11 +32,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  scope:
+    name: Decide whether agent-engine changed
+    # A push that moves `deploy` asks deploy-scope.mjs whether this app's files or its resolved
+    # dependencies changed. Only then does the deploy job start (argus#351).
+    if: github.ref == 'refs/heads/deploy'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        run: node scripts/deploy/deploy-scope.mjs --importer apps/agent-engine --prefix apps/agent-engine/ --prefix .github/workflows/agent-engine-deploy.yml --before "$(jq -r '.before // empty' "$GITHUB_EVENT_PATH")" --after "$GITHUB_SHA"
+
   deploy:
     name: Deploy agent-engine on WSL2
     # Only a push to `deploy` ships; the same file on any other ref does not. The runner cannot
     # filter by branch, so this line is the filter.
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/deploy'
+    needs: scope
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/deploy' && needs.scope.outputs.deploy == 'true'
     runs-on: [self-hosted, wsl2-deploy]
     timeout-minutes: 30
     steps:

@@ -64,6 +64,12 @@ Path filters apply to the range a push brings. Creating `deploy` at a commit alr
 filter for a new branch that brings no new commits]. That is harmless while production
 already matches `main`; run the workflow's last `main` run as the check.
 
+A push that changes only `pnpm-lock.yaml` reaches every app workflow, because each lists it in
+`paths:`. Each then runs a hosted `scope` job, `scripts/deploy/deploy-scope.mjs`, and the deploy job
+starts only when that app's own files, one of the install inputs (`package.json`,
+`pnpm-workspace.yaml`, `.npmrc`) or the app's resolved dependency set changed (argus#351). A lockfile
+change that touches no deployed app starts no deploy job. A dispatch always deploys.
+
 ## No versions
 
 The push to `deploy` deploys and nothing else. The `Release` workflow, its gate and the release
