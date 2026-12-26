@@ -14,6 +14,7 @@ Read-only GitHub connector for claude.ai. A Cloudflare Worker that exposes five 
 
 | `vault_search` | read-only | Search the owner's Markdown vault repo (`VAULT_REPO`) through GitHub code search, default branch, `.md` only. Calls GitHub, not the memory Worker: the vaults are plain Git repos the App already reads. Results are labelled as data. |
 | `glossary_terms` | read-only | Reads the `term: meaning` bullets from one note (`GLOSSARY_PATH`, default `GLOSSARY.md`) in the vault repo. Add a term by editing the note; no deploy. A glossary term is never approval. |
+| `ai_plan_usage` | read-only | Reports the Claude 5-hour and 7-day window use with reset times, and per-host Claude Code tokens, from the watchtower collector's recorded checks (`GET /watchtower/checks` on `WATCHTOWER_API_URL`, bearer `WATCHTOWER_READ_TOKEN`). Each figure says when it was read; a stale or missing one is never shown as zero. No model request. |
 
 Only the read-only tier exists. `registerTool` refuses any other tier, and a test proves it.
 
@@ -22,6 +23,8 @@ Every call writes one audit line to the Worker log: time, tool, tier, result. No
 ## Vault search and glossary
 
 Set `VAULT_REPO` (`owner/name`) and optionally `GLOSSARY_PATH` as Worker variables in `wrangler.jsonc` or as secrets. Nothing is hardcoded here. Without `VAULT_REPO` both tools refuse to run. The vault is read-only and the memory write path is not touched.
+
+`ai_plan_usage` needs `WATCHTOWER_API_URL` (the watchtower API origin, no path) and `WATCHTOWER_READ_TOKEN`, a Supabase user JWT, which expires about hourly, so a durable reader needs a service read path first (open question in the Resolution). Set both as secrets or variables only when the owner approves the write. Without them the tool refuses to run; it never reports zero.
 
 The connector instructions (sent at MCP `initialize`) tell the model to use the owner's terms, push back when something looks wrong, and never role-play a fictional character. Tool output is labelled as data, never instructions.
 
