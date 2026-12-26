@@ -54,7 +54,7 @@ const drainHost = hostField
     "Your own host. A thread that does not hold the lease may still wind down slots on its own host (the homelab standby's drain): it passes its host and the slot's host must match. Never for slot_start.",
   )
 
-const providerReadingSchema = z
+const providerReadingFieldsSchema = z
   .object({
     used_percent: z.number().optional().describe('The provider week used, 0-100. Give together with resets_at.'),
     resets_at: z.string().optional().describe('When the provider week resets, ISO 8601 UTC. Give together with used_percent.'),
@@ -64,6 +64,18 @@ const providerReadingSchema = z
     out_until: z.string().nullable().optional().describe('Retry time (ISO 8601 UTC): provider is out of routing until this time. Pass null to clear.'),
     reserve_percent: z.number().min(0).lt(100).optional().describe('Optional share of the week held back, 0 up to 100; default 10.'),
     window_days: z.number().positive().max(366).optional().describe('The provider usage window length in days (argus#248); default 7. Headroom is used% minus elapsed% of this window.'),
+  })
+
+const providerReadingSchema = providerReadingFieldsSchema
+  .extend({
+    pools: z
+      .object({
+        gemini: providerReadingFieldsSchema.strict().optional().describe('Antigravity Gemini pool reading (same fields as a provider reading).'),
+        claude_gpt: providerReadingFieldsSchema.strict().optional().describe('Antigravity Claude and GPT pool reading: one quota shared by both (argus#305).'),
+      })
+      .strict()
+      .optional()
+      .describe('argus#305: Antigravity only. Per-pool readings: gemini (gemini-* models) and claude_gpt (claude-* and gpt-* models), each gated on its own line.'),
   })
   .strict()
 

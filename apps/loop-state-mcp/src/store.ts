@@ -275,6 +275,14 @@ export interface ProviderReadingInput {
   reserve_percent?: number
   /** argus#248: the provider's usage window length in days (default 7). Its headroom is taken over this window. */
   window_days?: number
+  /** argus#305: Antigravity's pools, each read and gated on its own. Only antigravity takes pools. */
+  pools?: ProviderPoolReadingsInput
+}
+
+/** argus#305: a per-pool reading. `gemini` is the Gemini models; `claude_gpt` is the Claude and GPT models (one quota). */
+export interface ProviderPoolReadingsInput {
+  gemini?: Omit<ProviderReadingInput, 'pools'>
+  claude_gpt?: Omit<ProviderReadingInput, 'pools'>
 }
 
 /** argus#229: why a provider is currently out of routing. `headroom`: over the +10 line (argus#248). */
@@ -844,7 +852,26 @@ const CLAUDE_PROVIDER = 'claude'
  * argus#248 (owner, 17 Dec 2026 21:06 AEDT): these providers take the headroom ladder of argus#247 over their own
  * window instead of the pace ladder. A provider over its line stops only its own starts (see `evaluateProviders`).
  */
-const HEADROOM_PROVIDERS: ReadonlySet<string> = new Set(['antigravity', 'claude-api'])
+/** argus#305: the synthetic provider names an Antigravity pool is stored and gated under. */
+const ANTIGRAVITY_POOL_PROVIDERS = {
+  gemini: 'antigravity-gemini',
+  claude_gpt: 'antigravity-claude-gpt',
+} as const
+
+const HEADROOM_PROVIDERS: ReadonlySet<string> = new Set([
+  'antigravity',
+  'claude-api',
+  ANTIGRAVITY_POOL_PROVIDERS.gemini,
+  ANTIGRAVITY_POOL_PROVIDERS.claude_gpt,
+])
+
+/** argus#305: the Antigravity pool a model draws on: gemini-* from the Gemini pool, claude-* and gpt-* from the shared Claude/GPT pool. */
+function antigravityPoolOf(provider: string, model: string | undefined): string | null {
+  if (provider !== 'antigravity' || model === undefined) return null
+  if (/^gemini/i.test(model)) return ANTIGRAVITY_POOL_PROVIDERS.gemini
+  if (/^(claude|gpt)/i.test(model)) return ANTIGRAVITY_POOL_PROVIDERS.claude_gpt
+  return null
+}
 const DEFAULT_WINDOW_DAYS = 7
 const MAX_WINDOW_DAYS = 366
 /** argus#229 (Decision 11): a non-Claude provider leaves routing at pace above 1.25 or under 10% left (Claude follows the headroom ladder, argus#247). */
@@ -1263,8 +1290,26 @@ export function openStore(options: StoreOptions) {
     headroomRung: BudgetRung
   }
 
+  /** argus#305: `antigravity.pools` becomes one synthetic provider per pool, read and stored like any provider. */
   function parseProviderReadings(readings: Record<string, ProviderReadingInput> | undefined): ParsedProviderReading[] {
     if (readings === undefined) return []
+    const flat: Record<string, ProviderReadingInput> = {}
+    for (const [rawProvider, entry] of Object.entries(readings)) {
+      const { pools, ...direct } = entry
+      if (pools !== undefined) {
+        if (rawProvider !== 'antigravity') throw new Refused(`provider_readings.${rawProvider}: only antigravity takes pools`)
+        for (const [poolName, poolEntry] of Object.entries(pools)) {
+          if (poolEntry === undefined) continue
+          if (!(poolName in ANTIGRAVITY_POOL_PROVIDERS)) throw new Refused(`provider_readings.antigravity.pools: unknown pool "${poolName}"`)
+          flat[ANTIGRAVITY_POOL_PROVIDERS[poolName as keyof typeof ANTIGRAVITY_POOL_PROVIDERS]] = poolEntry
+        }
+      }
+      if (Object.keys(direct).length > 0 || pools === undefined) flat[rawProvider] = direct
+    }
+    return parseFlatProviderReadings(flat)
+  }
+
+  function parseFlatProviderReadings(readings: Record<string, ProviderReadingInput>): ParsedProviderReading[] {
     const parsed: ParsedProviderReading[] = []
     for (const [rawProvider, entry] of Object.entries(readings)) {
       const provider = requireProvider(rawProvider)
@@ -2681,6 +2726,15 @@ export function openStore(options: StoreOptions) {
       // argus#248: over +5 on a headroom provider, no Opus start there; its other starts continue.
       if (providerStatus && HEADROOM_PROVIDERS.has(effectiveProvider) && model !== undefined && /opus/i.test(model) && rungIndex(providerStatus.rung) >= rungIndex('no_opus')) {
         throw new Refused(`provider ${effectiveProvider} is over its headroom line (+5): no Opus starts on it`)
+      }
+      // argus#305: an Antigravity start is gated by its model's pool; a full pool stops only its own models' starts.
+      const poolProvider = antigravityPoolOf(effectiveProvider, model)
+      const poolStatus = poolProvider === null ? undefined : statuses[poolProvider]
+      if (poolProvider !== null && poolStatus !== undefined && !poolStatus.in_routing) {
+        throw new Refused(`pool ${poolProvider} is out of routing: ${poolStatus.out_reason ?? 'out'}, so this ${model} start is refused; the other pool still starts`)
+      }
+      if (poolProvider !== null && poolStatus !== undefined && rungIndex(poolStatus.rung) >= rungIndex('no_new_slots')) {
+        throw new Refused(`pool ${poolProvider} is at ${poolStatus.rung}: no new ${model} starts on it until it eases`)
       }
       // argus#270: a non-Claude start is gated by that provider's own rung, never by the worst provider's.
       if (!claudeStart && providerStatus !== undefined && rungIndex(providerStatus.rung) >= rungIndex('no_new_slots')) {

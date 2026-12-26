@@ -7,16 +7,26 @@ import { createMcpServer } from './mcp.js'
 import { authenticate, type Role, type RoleToken } from './roles.js'
 import { HOSTS, Refused, type Store } from './store.js'
 
-const providerReadingBody = z
-  .object({
-    used_percent: z.number().optional(),
-    resets_at: z.string().optional(),
-    window_used_percent: z.number().optional(),
-    window_resets_at: z.string().optional(),
-    recorded_at: z.string().optional(),
-    out_until: z.string().nullable().optional(),
-    reserve_percent: z.number().min(0).lt(100).optional(),
-    window_days: z.number().positive().max(366).optional(),
+const providerReadingFieldsBody = z.object({
+  used_percent: z.number().optional(),
+  resets_at: z.string().optional(),
+  window_used_percent: z.number().optional(),
+  window_resets_at: z.string().optional(),
+  recorded_at: z.string().optional(),
+  out_until: z.string().nullable().optional(),
+  reserve_percent: z.number().min(0).lt(100).optional(),
+  window_days: z.number().positive().max(366).optional(),
+})
+
+const providerReadingBody = providerReadingFieldsBody
+  .extend({
+    pools: z
+      .object({
+        gemini: providerReadingFieldsBody.strict().optional(),
+        claude_gpt: providerReadingFieldsBody.strict().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
 
