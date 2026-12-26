@@ -10,6 +10,10 @@ export interface Env {
   GLOSSARY_PATH?: string
   WATCHTOWER_API_URL?: string
   WATCHTOWER_READ_TOKEN?: string
+  HUB_API_URL?: string
+  HUB_WIDGET_CLIENT_ID?: string
+  HUB_WIDGET_CLIENT_SECRET?: string
+  HUB_EDGE_SECRET?: string
 }
 
 export type Fetcher = (input: string, init?: RequestInit) => Promise<Response>

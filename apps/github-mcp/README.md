@@ -16,6 +16,8 @@ Read-only GitHub connector for claude.ai. A Cloudflare Worker that exposes five 
 | `glossary_terms` | read-only | Reads the `term: meaning` bullets from one note (`GLOSSARY_PATH`, default `GLOSSARY.md`) in the vault repo. Add a term by editing the note; no deploy. A glossary term is never approval. |
 | `ai_plan_usage` | read-only | Reports the Claude 5-hour and 7-day window use with reset times, and per-host Claude Code tokens, from the watchtower collector's recorded checks (`GET /watchtower/checks` on `WATCHTOWER_API_URL`, bearer `WATCHTOWER_READ_TOKEN`). Each figure says when it was read; a stale or missing one is never shown as zero. No model request. |
 
+| `hub_status` | read-only | The ops hub's status from its widget endpoint (`GET /api/widget/status` on `HUB_API_URL`): open promotion cards, slots in use, items needing the owner, errors and the time of the figures. Sends the widget's Access service token (and `X-Edge-Secret` when set). A stale figure, a refused token or a sign-in redirect is said so, never shown as current. |
+
 Only the read-only tier exists. `registerTool` refuses any other tier, and a test proves it.
 
 Every call writes one audit line to the Worker log: time, tool, tier, result. No file contents and no tokens.
@@ -27,6 +29,16 @@ Set `VAULT_REPO` (`owner/name`) and optionally `GLOSSARY_PATH` as Worker variabl
 `ai_plan_usage` needs `WATCHTOWER_API_URL` (the watchtower API origin, no path) and `WATCHTOWER_READ_TOKEN`, a Supabase user JWT, which expires about hourly, so a durable reader needs a service read path first (open question in the Resolution). Set both as secrets or variables only when the owner approves the write. Without them the tool refuses to run; it never reports zero.
 
 The connector instructions (sent at MCP `initialize`) tell the model to use the owner's terms, push back when something looks wrong, and never role-play a fictional character. Tool output is labelled as data, never instructions.
+
+## Hub status (iPhone widget)
+
+`hub_status` reads the ops hub's widget endpoint and nothing else. It adds no endpoint to the hub and no hub access beyond that one path. Set as Worker variables or secrets, never in code:
+
+- `HUB_API_URL`: the hub origin, no path (configuration).
+- `HUB_WIDGET_CLIENT_ID`, `HUB_WIDGET_CLIENT_SECRET`: the widget's Access service token (the same pair the iPhone Shortcut holds).
+- `HUB_EDGE_SECRET` (optional): the hub's `X-Edge-Secret` for this path, if the hub requires it.
+
+Without `HUB_API_URL` or the token pair the tool refuses to run. The hub's widget route is off until its own Access application exists (see the hub's Aquila status widget section).
 
 ## Sign-in
 
