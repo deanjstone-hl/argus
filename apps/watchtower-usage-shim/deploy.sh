@@ -32,12 +32,12 @@ command -v jq  &>/dev/null && ok "jq found"      || fail "jq not found"
 
 step "[2/3] Bitwarden Secrets Manager token"
 BWS_TOKEN_FILE="${HOME}/.bws_token"
-[[ -f "$BWS_TOKEN_FILE" ]] && source "$BWS_TOKEN_FILE"
+if [[ -f "$BWS_TOKEN_FILE" ]]; then set -a; . "$BWS_TOKEN_FILE"; set +a; fi
 : "${BWS_ACCESS_TOKEN:?BWS_ACCESS_TOKEN not set — see ${BWS_TOKEN_FILE}}"
 ok "BWS token loaded"
 
 step "[3/3] Fetching secret + writing ${ENV_FILE}"
-SECRETS_JSON="$(bws secret list --access-token "$BWS_ACCESS_TOKEN" -o json)"
+SECRETS_JSON="$(bws secret list -o json)"
 bws_secret() { echo "$SECRETS_JSON" | jq -r --arg k "$1" '.[] | select(.key==$k) | .value' 2>/dev/null || true; }
 
 USAGE_SHIM_TOKEN=$(bws_secret "watchtower-usage-shim-token-wsl2")
