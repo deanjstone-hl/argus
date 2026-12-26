@@ -1,0 +1,23 @@
+{
+  "name": "@argus/github-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Read-only GitHub MCP connector for claude.ai: list repos, tree, read file, recent commits, code search, behind owner sign-in on a Cloudflare Worker",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit -p tsconfig.test.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "hono": "^4.13.16"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "typescript": "~5.8.3",
+    "vitest": "^4.1.12"
+  }
+}
