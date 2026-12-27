@@ -910,7 +910,8 @@ of several reads over issue comments and directives. A migration creates it; no 
   current rulings only: an expired ruling, or one another ruling supersedes, is never returned. An
   issue also matches its repo's rulings. Each match is `exact` (scope or question hit) or `similar`
   (at least half the query's words in the question or ruling). The reply holds at most 3 matches in
-  800 characters. `conflict: true` means two current rulings on the same question disagree; both are
+  800 characters, except that the first match is always returned even when one full-size ruling is
+  larger than 800 characters; `omitted` counts the matches dropped to fit. `conflict: true` means two current rulings on the same question disagree; both are
   returned. No match is `status: "no_match"`, an explicit empty result and never an error.
 - **Limits:** a lookup informs only. It grants no approval, and one-time approvals of live
   commands are never stored as rulings. Matching is word-based (`LIKE`-style over the stored text),

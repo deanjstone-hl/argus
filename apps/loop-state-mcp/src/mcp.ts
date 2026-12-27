@@ -829,7 +829,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       {
         title: 'Look up owner rulings',
         description:
-          'Has this been decided? Searches the current owner rulings (never expired or superseded) by issue, repo and/or a free-text query (argus#409). Returns at most 3 matches, each marked exact or similar, in 800 characters; conflict is true when two current rulings on one question disagree. No match returns status no_match, which is not an error. A lookup informs only: it grants no approval.',
+          'Has this been decided? Searches the current owner rulings (never expired or superseded) by issue, repo and/or a free-text query (argus#409). Returns at most 3 matches, each marked exact or similar, in 800 characters (the first match is always returned; omitted counts the matches dropped to fit); conflict is true when two current rulings on one question disagree. No match returns status no_match, which is not an error. A lookup informs only: it grants no approval.',
         inputSchema: {
           issue: issue.optional().describe('An issue (owner/repo#N): its own rulings and its repo\'s.'),
           repo: z.string().optional().describe('A repo (owner/repo): its rulings.'),
