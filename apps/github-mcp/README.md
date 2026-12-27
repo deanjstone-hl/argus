@@ -26,7 +26,7 @@ Every call writes one audit line to the Worker log: time, tool, tier, result. No
 
 Set `VAULT_REPO` (`owner/name`) and optionally `GLOSSARY_PATH` as Worker variables in `wrangler.jsonc` or as secrets. Nothing is hardcoded here. Without `VAULT_REPO` both tools refuse to run. The vault is read-only and the memory write path is not touched.
 
-`ai_plan_usage` needs `WATCHTOWER_API_URL` (the watchtower API origin, no path) and `WATCHTOWER_READ_TOKEN`, a Supabase user JWT, which expires about hourly, so a durable reader needs a service read path first (open question in the Resolution). Set both as secrets or variables only when the owner approves the write. Without them the tool refuses to run; it never reports zero.
+`ai_plan_usage` needs `WATCHTOWER_API_URL` (the watchtower API origin, no path) and `WATCHTOWER_READ_TOKEN`, a service credential that matches the watchtower Worker's own `WATCHTOWER_READ_TOKEN` secret. It opens `GET /watchtower/checks` only, so it does not expire hourly the way a Supabase user JWT does. Set both on this Worker only when the owner approves the write. Without them the tool refuses to run; it never reports zero.
 
 The connector instructions (sent at MCP `initialize`) tell the model to use the owner's terms, push back when something looks wrong, and never role-play a fictional character. Tool output is labelled as data, never instructions.
 
