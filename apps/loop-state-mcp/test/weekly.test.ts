@@ -68,7 +68,7 @@ describe('slot starts under the budget ladder', () => {
     const refused = await afk.call('slot_start', { issue: 'deanjstone/argus#3', thread_id: 'w3' })
     expect(refused.isError).toBe(true)
     expect(refused.content[0]?.text).toMatch(/effective slot cap 2/)
-    expect((await afk.ok('slot_list')).slots).toHaveLength(2)
+    expect((await afk.ok('slot_list', { full: true })).slots).toHaveLength(2)
   })
 
   it('allows the second slot once the week is back under budget', async () => {

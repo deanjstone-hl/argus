@@ -14,7 +14,7 @@ const afkTick = { thread_id: AFK_THREAD, directives_version: 'v1', needs_owner: 
 
 type Caller = { ok: (name: string, args?: Record<string, unknown>) => Promise<any> }
 const slotsOf = async (caller: Caller) =>
-  ((await caller.ok('slot_list')).slots as { issue: string; thread_id: string; state: string; started_at: string }[]).map(
+  ((await caller.ok('slot_list', { full: true })).slots as { issue: string; thread_id: string; state: string; started_at: string }[]).map(
     ({ issue, thread_id, state }) => [issue, state, thread_id],
   )
 
@@ -154,7 +154,7 @@ describe('rebuild-from-GitHub', () => {
       [BUSY, 'parked', 'worker-2'],
       [QUIET, 'running', 'worker-3'],
     ])
-    const quiet = ((await afk.ok('slot_list')).slots as { issue: string; started_at: string }[]).find((slot) => slot.issue === QUIET)
+    const quiet = ((await afk.ok('slot_list', { full: true })).slots as { issue: string; started_at: string }[]).find((slot) => slot.issue === QUIET)
     expect(quiet?.started_at).toBe(quietStarted)
 
     // The reconcile is slot activity Aquila's gate sees.

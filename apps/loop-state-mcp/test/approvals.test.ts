@@ -48,7 +48,7 @@ describe('status_tick pending_approvals', () => {
     const { afk } = await running()
     await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 1 } }))
 
-    const slots = (await afk.ok('slot_list')).slots
+    const slots = (await afk.ok('slot_list', { full: true })).slots
     expect(slots.find((slot: any) => slot.issue === ISSUE)).toMatchObject({ pending_approvals: 1 })
     expect(slots.find((slot: any) => slot.issue === OTHER)).toMatchObject({ pending_approvals: 0 })
     expect((await afk.ok('status_read')).slots.pending_approvals).toEqual({ [ISSUE]: 1 })
@@ -187,7 +187,7 @@ describe('a slot with pending approvals clears when it is parked, closed, freed 
     await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 0 } }))
     await afk.ok('slot_park', { issue: ISSUE, note: 'interrupted, no prompt' })
     expect((await afk.ok('status_read')).slots.pending_approvals).toEqual({})
-    expect((await afk.ok('slot_list', { state: 'parked' })).slots[0]).toMatchObject({ pending_approvals: 0 })
+    expect((await afk.ok('slot_list', { state: 'parked', full: true })).slots[0]).toMatchObject({ pending_approvals: 0 })
   })
 
   it('slot_close and slot_free remove the slot, so its count goes with it', async () => {
@@ -273,7 +273,7 @@ describe('backwards compatibility', () => {
     const { afk } = await running()
     const tick = await afk.ok('status_tick', tickBody({ full: true }))
     expect(tick).toMatchObject({ recorded: true, slots: { cap: 3, used: 2, free: 1, parked: 0, ready: 0, pending_approvals: {} } })
-    for (const slot of (await afk.ok('slot_list')).slots) expect(slot.pending_approvals).toBe(0)
+    for (const slot of (await afk.ok('slot_list', { full: true })).slots) expect(slot.pending_approvals).toBe(0)
   })
 
   it('upgrades a version-5 db in place: slots keep their rows and read 0, and the migration is the only change', { timeout: MIGRATION_TEST_TIMEOUT_MS }, async () => {
@@ -286,7 +286,7 @@ describe('backwards compatibility', () => {
 
     const { as } = world({ path })
     const afk = await as('afk')
-    expect((await afk.ok('slot_list')).slots).toEqual([expect.objectContaining({ issue: ISSUE, state: 'running', pending_approvals: 0 })])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([expect.objectContaining({ issue: ISSUE, state: 'running', pending_approvals: 0 })])
 
     const upgraded = new DatabaseSync(path)
     expect(Number((upgraded.prepare('PRAGMA user_version').get() as { user_version: number }).user_version)).toBe(MIGRATIONS.length)
@@ -300,6 +300,6 @@ describe('backwards compatibility', () => {
     await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 1 } }))
     w.restart()
     const again = await w.as('afk')
-    expect((await again.ok('slot_list')).slots[0]).toMatchObject({ pending_approvals: 1 })
+    expect((await again.ok('slot_list', { full: true })).slots[0]).toMatchObject({ pending_approvals: 1 })
   })
 })

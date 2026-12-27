@@ -24,7 +24,7 @@ const MINIMAL = { cadence_minutes: 30, max_slots: 4, repo_holds: [], take_next: 
 
 type Slot = { issue: string; thread_id: string; state: string; ci_ref: string | null; note: string | null }
 type Caller = { ok: (name: string, args?: Record<string, unknown>) => Promise<any>; call: (name: string, args?: Record<string, unknown>) => Promise<any> }
-const slotOf = async (caller: Caller, issue: string) => ((await caller.ok('slot_list')).slots as Slot[]).find((slot) => slot.issue === issue)
+const slotOf = async (caller: Caller, issue: string) => ((await caller.ok('slot_list', { full: true })).slots as Slot[]).find((slot) => slot.issue === issue)
 
 async function started(issues: string[]) {
   const w = world()
@@ -342,7 +342,7 @@ describe('the awaiting_ci migration', { timeout: MIGRATION_TEST_TIMEOUT_MS }, ()
 
     const { as } = world({ path })
     const worker = await as('worker')
-    const slots = (await worker.ok('slot_list')).slots as Slot[]
+    const slots = (await worker.ok('slot_list', { full: true })).slots as Slot[]
     expect(slots.map((slot) => [slot.issue, slot.state])).toEqual([[A, 'running'], [B, 'parked']])
     expect(slots[0]).toMatchObject({ host: 'homelab', pending_approvals: 2, budget_exempt: true, ci_ref: null, report: { outcome: 'complete' } })
 

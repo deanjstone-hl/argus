@@ -97,7 +97,7 @@ describe('slots carry their host', () => {
     const afk = await as('afk')
     await afk.ok('slot_start', { issue: 'o/r#1', thread_id: 'worker-a' })
     await afk.ok('slot_start', { issue: 'o/r#2', thread_id: 'worker-b', host: 'homelab' })
-    const hosts = (await afk.ok('slot_list')).slots.map((slot: { issue: string; host: string }) => [slot.issue, slot.host])
+    const hosts = (await afk.ok('slot_list', { full: true })).slots.map((slot: { issue: string; host: string }) => [slot.issue, slot.host])
     expect(hosts).toEqual([
       ['o/r#1', 'wsl2'],
       ['o/r#2', 'homelab'],
@@ -122,6 +122,6 @@ describe('slots carry their host', () => {
     })
     expect(plan.changes).toEqual([])
     expect(plan.orphaned).toEqual([])
-    expect((await afk.ok('slot_list')).slots.map((slot: { issue: string }) => slot.issue)).toEqual(['o/r#1', 'o/r#2'])
+    expect((await afk.ok('slot_list', { full: true })).slots.map((slot: { issue: string }) => slot.issue)).toEqual(['o/r#1', 'o/r#2'])
   })
 })

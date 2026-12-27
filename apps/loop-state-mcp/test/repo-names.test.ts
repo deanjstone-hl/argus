@@ -35,16 +35,16 @@ describe.each([
     await aquila.ok('slot_unpark', { issue })
     await afk.ok('slot_start', { issue, thread_id: 'worker-1' })
     await worker.ok('slot_report', { issue, thread_id: 'worker-1', outcome: 'complete' })
-    expect((await afk.ok('slot_list')).slots).toEqual([expect.objectContaining({ issue: `${stored}#7`, state: 'running' })])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([expect.objectContaining({ issue: `${stored}#7`, state: 'running' })])
     await afk.ok('slot_close', { issue, verified: 'Verified: merged' })
-    expect((await afk.ok('slot_list')).slots).toEqual([])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([])
   })
 
   it('frees a slot under the other name', async () => {
     const afk = await world().as('afk')
     await afk.ok('slot_start', { issue: `${stored}#7`, thread_id: 'worker-1' })
     await afk.ok('slot_free', { issue: `${asked}#7`, reason: 'test' })
-    expect((await afk.ok('slot_list')).slots).toEqual([])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([])
   })
 
   it('rebuilds to no change when GitHub names the issue the other way', async () => {
@@ -73,5 +73,5 @@ it('keeps any other repo and any other owner apart', async () => {
   for (const [n, repo] of ['deanjstone/argus', 'deanjstone-hl/argus', 'someone/config', NEW].entries()) {
     await afk.ok('slot_start', { issue: `${repo}#7`, thread_id: `worker-${n}` })
   }
-  expect((await afk.ok('slot_list')).slots).toHaveLength(4)
+  expect((await afk.ok('slot_list', { full: true })).slots).toHaveLength(4)
 })

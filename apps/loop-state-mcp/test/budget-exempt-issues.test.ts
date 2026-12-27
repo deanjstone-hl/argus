@@ -72,7 +72,7 @@ describe('slot_start for a budget_exempt_issues issue', () => {
     expect(text(await w.afk.call('slot_start', { issue: issue(1), thread_id: 'w1' }))).toMatch(/pressure is gate_only/)
     await w.afk.ok('status_tick', w.tick(12, { total_cap: 3 }))
     expect(text(await w.afk.call('slot_start', { issue: issue(1), thread_id: 'w1' }))).toMatch(/pressure is no_new_slots/)
-    expect((await w.afk.ok('slot_list')).slots).toHaveLength(0)
+    expect((await w.afk.ok('slot_list', { full: true })).slots).toHaveLength(0)
   })
 
   it('allows two listed issues by default and refuses a third until one closes', async () => {
@@ -163,7 +163,7 @@ describe('a running budget_exempt_issues slot counts as budget-exempt (argus#77)
     await listed(w)
     await w.afk.ok('status_tick', w.tick(12, { total_cap: 3 }))
     await w.afk.ok('slot_start', { issue: LISTED, thread_id: 'w1' })
-    const slot = (await w.afk.ok('slot_list')).slots.find((s: { issue: string }) => s.issue === LISTED)
+    const slot = (await w.afk.ok('slot_list', { full: true })).slots.find((s: { issue: string }) => s.issue === LISTED)
     expect(slot.budget_exempt).toBe(true)
     expect((await w.afk.ok('status_read')).slots.budget_exempt_running).toBe(1)
   })

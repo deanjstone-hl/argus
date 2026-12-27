@@ -74,7 +74,7 @@ describe('per-provider readings: storage, age and validation', () => {
     const afk = await as('afk')
     const started = await afk.ok('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })
     expect(started.slot.provider).toBe('codex')
-    expect((await afk.ok('slot_list')).slots[0].provider).toBe('codex')
+    expect((await afk.ok('slot_list', { full: true })).slots[0].provider).toBe('codex')
   })
 
   it('refuses malformed provider readings and blank/invalid provider names', async () => {
@@ -543,7 +543,7 @@ describe('POST /wake/check and schema migration with provider readings', { timeo
 
     const { as } = world({ path })
     const afk = await as('afk')
-    expect((await afk.ok('slot_list')).slots[0]).toMatchObject({ issue: 'deanjstone/argus#1', provider: null })
+    expect((await afk.ok('slot_list', { full: true })).slots[0]).toMatchObject({ issue: 'deanjstone/argus#1', provider: null })
     expect((await afk.ok('status_read')).pressure.providers).toEqual({})
   })
 })
