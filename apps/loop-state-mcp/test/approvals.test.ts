@@ -104,63 +104,47 @@ describe('status_tick pending_approvals', () => {
 })
 
 /**
- * argus-config#1688: a worker parked on an approval prompt is still resident and resumes the moment the owner answers.
- * On 25 Nov 2026 three such slots were parked on WSL2 (cap 2), the tick filled the two "free" slots, and clearing the
- * prompts put five workers live on a 5 GB host.
+ * argus#416: slot_park refuses a slot whose worker still waits on an approval prompt. Parking it would take the worker
+ * out of the tick's view while it stays resident and resumes the moment the owner answers, so the park waits until the
+ * prompt is gone (the thread is interrupted, and a tick reports 0). Measured by config#2940's two incidents.
  */
-describe('a slot parked on an approval prompt keeps its place under the caps', () => {
+describe('slot_park refuses a live approval prompt until the thread is interrupted', () => {
   const THIRD = 'deanjstone/argus#7'
   const capTwo = { slot_cap: 2, host_caps: { wsl2: 2 } }
 
-  it('holds the place when a tick reported the prompt, and refuses the start that would overcommit the host', async () => {
+  it('refuses a park while a tick reports the prompt, and the slot stays running', async () => {
     const { afk } = await running()
     await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
-    const parked = await afk.ok('slot_park', { issue: ISSUE, note: 'approval waiting in T3 thread worker-1' })
-    expect(parked.slot).toMatchObject({ state: 'parked', holds_place: true, pending_approvals: 0 })
-
-    const refused = await afk.call('slot_start', { issue: THIRD, thread_id: 'worker-3' })
+    const refused = await afk.call('slot_park', { issue: ISSUE, note: 'approval waiting in T3 thread worker-1' })
     expect(refused.isError).toBe(true)
-    expect(text(refused)).toMatch(/the effective slot cap 2 is reached \(2 running\)/)
-    expect((await afk.ok('status_read')).slots).toMatchObject({ used: 2, free: 0, parked: 1, holding: 1, hosts: { wsl2: { used: 2 } } })
+    expect(text(refused)).toMatch(/approval prompt is still live/)
+    expect((await afk.ok('status_read')).slots).toMatchObject({ used: 2, parked: 0, pending_approvals: { [ISSUE]: 1 } })
   })
 
-  it('holds the place when the parking tick passes the count it read itself', async () => {
+  it('refuses a park whose own call passes a live pending_approvals count', async () => {
     const { afk } = await running()
     await afk.ok('status_tick', tickBody(capTwo))
-    const parked = await afk.ok('slot_park', { issue: ISSUE, pending_approvals: 1 })
-    expect(parked.slot).toMatchObject({ state: 'parked', holds_place: true })
-    expect((await afk.call('slot_start', { issue: THIRD, thread_id: 'worker-3' })).isError).toBe(true)
+    const refused = await afk.call('slot_park', { issue: ISSUE, pending_approvals: 1 })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toMatch(/approval prompt is still live/)
+    expect((await afk.ok('slot_list', { state: 'running' })).slots[0]).toMatchObject({ issue: ISSUE, state: 'running' })
   })
 
-  it('gives the place up when the worker waits on no prompt, as before', async () => {
+  it('parks once the interrupt has cleared the prompt, and the freed place starts another slot', async () => {
     const { afk } = await running()
-    await afk.ok('status_tick', tickBody(capTwo))
-    expect((await afk.ok('slot_park', { issue: ISSUE, note: 'needs:owner' })).slot).toMatchObject({ holds_place: false })
+    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
+    expect((await afk.call('slot_park', { issue: ISSUE })).isError).toBe(true)
+    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 0 } }))
+    const parked = await afk.ok('slot_park', { issue: ISSUE, note: 'interrupted, no prompt' })
+    expect(parked.slot).toMatchObject({ state: 'parked', holds_place: false })
     expect((await afk.ok('slot_start', { issue: THIRD, thread_id: 'worker-3' })).slot).toMatchObject({ state: 'running' })
     expect((await afk.ok('status_read')).slots).toMatchObject({ used: 2, parked: 1, holding: 0 })
   })
 
-  it('returns the same worker to running after the un-park without a cap check, and frees the place when it ends', async () => {
-    const { afk, as } = await running()
-    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
-    await afk.ok('slot_park', { issue: ISSUE })
-    const aquila = await as('direction')
-    expect((await aquila.ok('slot_unpark', { issue: ISSUE })).slot).toMatchObject({ state: 'ready', holds_place: true })
-    expect((await afk.call('slot_start', { issue: THIRD, thread_id: 'worker-3' })).isError).toBe(true)
-
-    expect((await afk.ok('slot_start', { issue: ISSUE, thread_id: 'worker-1' })).slot).toMatchObject({ state: 'running', holds_place: false })
-    await afk.ok('slot_close', { issue: ISSUE, verified: 'Verified: merged' })
-    expect((await afk.ok('slot_start', { issue: THIRD, thread_id: 'worker-3' })).slot).toMatchObject({ state: 'running' })
-  })
-
-  it('checks the caps when a ready slot that held its place restarts on another worker thread', async () => {
-    const { afk, as } = await running()
-    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
-    await afk.ok('slot_park', { issue: ISSUE })
-    await (await as('direction')).ok('slot_unpark', { issue: ISSUE })
-    const refused = await afk.call('slot_start', { issue: ISSUE, thread_id: 'worker-9' })
-    expect(refused.isError).toBe(true)
-    expect(text(refused)).toMatch(/slot cap 2 is reached/)
+  it('parks a slot with no prompt, as before', async () => {
+    const { afk } = await running()
+    await afk.ok('status_tick', tickBody(capTwo))
+    expect((await afk.ok('slot_park', { issue: ISSUE, note: 'needs:owner' })).slot).toMatchObject({ state: 'parked', holds_place: false })
   })
 
   it('refuses a negative or fractional pending_approvals on slot_park', async () => {
@@ -174,7 +158,8 @@ describe('a slot with pending approvals clears when it is parked, closed, freed 
   it('slot_park clears the count', async () => {
     const { afk } = await running()
     await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 1 } }))
-    await afk.ok('slot_park', { issue: ISSUE, note: 'approval waiting in T3 thread worker-1' })
+    await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 0 } }))
+    await afk.ok('slot_park', { issue: ISSUE, note: 'interrupted, no prompt' })
     expect((await afk.ok('status_read')).slots.pending_approvals).toEqual({})
     expect((await afk.ok('slot_list', { state: 'parked' })).slots[0]).toMatchObject({ pending_approvals: 0 })
   })
@@ -190,7 +175,7 @@ describe('a slot with pending approvals clears when it is parked, closed, freed 
   it('a ready slot restarted by slot_start begins at 0', async () => {
     const { afk, as } = await running()
     const aquila = await as('direction')
-    await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 1 } }))
+    await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 0 } }))
     await afk.ok('slot_park', { issue: ISSUE })
     await aquila.ok('slot_unpark', { issue: ISSUE })
     const restarted = await afk.ok('slot_start', { issue: ISSUE, thread_id: 'worker-3' })
@@ -230,6 +215,7 @@ describe('POST /wake/check: pending_approvals', () => {
   it('is cleared by parking, closing or freeing the slot', async () => {
     const { afk, wake, clock } = await running()
     await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 1, [OTHER]: 1 } }))
+    await afk.ok('status_tick', tickBody({ pending_approvals: { [ISSUE]: 0, [OTHER]: 1 } }))
     await afk.ok('slot_park', { issue: ISSUE })
     await afk.ok('slot_free', { issue: OTHER, reason: 'worker gone' })
     await afk.ok('status_tick', tickBody())

@@ -58,20 +58,17 @@ const say = (action: Action) => `${action.op} ${action.issue.name}`
  * What the model holds for a slot.
  * - `reportOnly`: resumed past the caps to post its Resolution (argus/37).
  * - `prompted`: its worker waits on a tool-approval prompt, and the tick has reported that (`pending_approvals`).
- * - `held`: parked while prompted. The worker is still resident and resumes the moment the owner answers, so the
- *   slot keeps its place under the caps until it runs again or is freed (argus-config#1688).
  */
 interface ModelSlot {
   state: SlotState
   reportOnly: boolean
   prompted: boolean
-  held: boolean
 }
 type Model = Map<Issue, ModelSlot>
 
 const runningIn = (model: Model) => [...model].filter(([, slot]) => slot.state === 'running').map(([issue]) => issue)
-/** The slots holding a place under the caps: the running ones, and the ones parked on an approval prompt. */
-const placedIn = (model: Model) => [...model].filter(([, slot]) => slot.state === 'running' || slot.held).map(([issue]) => issue)
+/** The slots holding a place under the caps: the running ones. */
+const placedIn = (model: Model) => [...model].filter(([, slot]) => slot.state === 'running').map(([issue]) => issue)
 const isCapped = (issue: Issue) => !issue.flagged && !issue.listed
 
 /** Whether the caps leave running room for `issue`, counting every slot that holds a place as the README says. */
@@ -87,19 +84,18 @@ function hasRoom(model: Model, issue: Issue): boolean {
 function expected(model: Model, { op, issue }: Action): ModelSlot | null | 'refused' | 'unchanged' {
   const slot = model.get(issue)
   const state = slot?.state
-  const plain = { reportOnly: false, prompted: false, held: false }
+  const plain = { reportOnly: false, prompted: false }
   const running: ModelSlot = { state: 'running', ...plain }
   switch (op) {
     case 'start':
-      // A held slot never gave up its place, so the same worker goes back to running without a cap check.
-      if (state === 'ready' && slot?.held) return running
       return (state === undefined || state === 'ready') && hasRoom(model, issue) ? running : 'refused'
     case 'prompt':
       return slot !== undefined && state === 'running' ? { ...slot, prompted: true } : 'unchanged'
     case 'park':
-      return slot !== undefined && state === 'running' ? { state: 'parked', ...plain, held: slot.prompted } : 'refused'
+      // argus#416: a worker waiting on a live approval prompt cannot be parked until the thread is interrupted.
+      return slot !== undefined && state === 'running' && !slot.prompted ? { state: 'parked', ...plain } : 'refused'
     case 'unpark':
-      return slot !== undefined && state === 'parked' ? { state: 'ready', ...plain, held: slot.held } : 'refused'
+      return slot !== undefined && state === 'parked' ? { state: 'ready', ...plain } : 'refused'
     case 'await_ci': {
       const awaiting = [...model.values()].filter((other) => other.state === 'awaiting_ci').length
       return state === 'running' && awaiting < AWAITING_CAP ? { state: 'awaiting_ci', ...plain } : 'refused'
@@ -224,10 +220,8 @@ function step(store: Store, model: Model, action: Action): string | null {
   const { slots } = store.statusRead('afk')
   const count = (state: SlotState) => [...model.values()].filter((slot) => slot.state === state).length
   if (slots.used !== placed.length) {
-    return `status_read counts ${slots.used} slots used, the slot diagram ${placed.length}: a running slot and a slot parked on an approval prompt hold a place, nothing else does`
+    return `status_read counts ${slots.used} slots used, the slot diagram ${placed.length}: a running slot holds a place, nothing else does`
   }
-  const held = [...model.values()].filter((slot) => slot.held).length
-  if (slots.holding !== held) return `status_read counts ${slots.holding} parked or ready slots holding their place, the slot diagram ${held}`
   if (slots.parked !== count('parked') || slots.ready !== count('ready') || slots.awaiting_ci !== count('awaiting_ci')) {
     return 'status_read parked, ready and awaiting_ci counts differ from the slot diagram'
   }
@@ -265,7 +259,7 @@ function play(actions: readonly Action[]): Violation | null {
 const signature = (model: Model) =>
   ISSUES.map((issue) => {
     const slot = model.get(issue)
-    return `${slot?.state ?? '-'}${slot?.reportOnly ? '!' : ''}${slot?.prompted ? '?' : ''}${slot?.held ? '+' : ''}`
+    return `${slot?.state ?? '-'}${slot?.reportOnly ? '!' : ''}${slot?.prompted ? '?' : ''}`
   }).join(',')
 
 /**
@@ -364,14 +358,13 @@ describe('slot lifecycle model', () => {
     expect(explain(play([...fill, act('resume_ci', 'homelab-a'), act('start', 'homelab-a')]))).toBe('none')
   })
 
-  it('replays argus-config#1688: a slot parked on an approval prompt keeps its place, so no start overcommits the host', () => {
-    const parkedOnPrompt = [act('start', 'wsl2-a'), act('prompt', 'wsl2-a'), act('park', 'wsl2-a')]
-    expect(explain(play([...parkedOnPrompt, act('start', 'wsl2-b')]))).toBe('none')
-    expect(explain(play([...parkedOnPrompt, act('start', 'homelab-a'), act('unpark', 'wsl2-a'), act('start', 'wsl2-a'), act('start', 'homelab-b')]))).toBe('none')
+  it('replays argus#416: a park on a live approval prompt is refused, so the slot keeps its running place', () => {
+    const promptedThenPark = [act('start', 'wsl2-a'), act('prompt', 'wsl2-a'), act('park', 'wsl2-a')]
+    expect(explain(play(promptedThenPark))).toBe('none')
     expect(explain(play([act('start', 'wsl2-a'), act('park', 'wsl2-a'), act('start', 'wsl2-b')]))).toBe('none')
   })
 
-  it('replays argus-config#1688 interrupt-then-park on the store: no pending approval after the interrupt holds no place', () => {
+  it('replays argus#416 interrupt-then-park on the store: no pending approval after the interrupt holds no place', () => {
     const store = boot()
     try {
       const wsl2A = issueNamed('wsl2-a').issue
@@ -392,9 +385,8 @@ describe('slot lifecycle model', () => {
       const wsl2A = issueNamed('wsl2-a').issue
       perform(withPrompt, act('start', 'wsl2-a'))
       withPrompt.statusTick('afk', { ...TICK, pending_approvals: { [wsl2A]: 1 } })
-      const parked = withPrompt.slotPark('afk', wsl2A, 'approval waiting', AFK).slot
-      expect(parked).toMatchObject({ state: 'parked', holds_place: true })
-      expect(withPrompt.statusRead('afk').slots).toMatchObject({ used: 1, holding: 1 })
+      expect(accepted(() => withPrompt.slotPark('afk', wsl2A, 'approval waiting', AFK))).toBe(false)
+      expect(withPrompt.statusRead('afk').slots).toMatchObject({ used: 1, holding: 0 })
       expect(accepted(() => perform(withPrompt, act('start', 'wsl2-b')))).toBe(false)
     } finally {
       withPrompt.close()

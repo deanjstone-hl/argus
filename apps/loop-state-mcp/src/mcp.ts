@@ -318,7 +318,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       {
         title: 'Park a slot',
         description:
-          'Park a running slot whose question is now on its issue with needs:owner. The slot stops counting as used; it resumes only after Aquila un-parks it. A slot parked while its worker waits on a tool-approval prompt is the exception (argus-config#1688): the worker is still resident and resumes the moment the owner answers, so the slot keeps its place under the total and host caps (holds_place: true, counted in status_read slots.used and slots.holding) until it runs again, is closed or is freed. The server holds the place when a tick reported pending_approvals above 0 for the slot, or when this call passes pending_approvals above 0. Once un-parked, slot_start with the same thread_id returns it to running without a cap check.',
+          'Park a running slot whose question is now on its issue with needs:owner. The slot stops counting as used; it resumes only after Aquila un-parks it. A slot whose worker waits on a live tool-approval prompt is refused (argus#416): the worker is still resident and resumes on the owner’s answer, so interrupt the thread and let a tick report 0 for the slot before parking.',
         inputSchema: {
           issue,
           note: z.string().optional().describe('What it is waiting on, one line.'),
