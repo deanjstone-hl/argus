@@ -77,6 +77,13 @@ echo $((count + 1)) > "$count_file"
 echo '{"ok":true}'
 `;
 
+// tailscale logs, then prints FAKE_TAILSCALE_SERVE for `tailscale serve status`,
+// the way the real CLI lists its proxy routes.
+const TAILSCALE_STUB = `#!/usr/bin/env bash
+echo "tailscale $*" >> "$STUB_LOG"
+if [[ "$1 $2" == "serve status" ]]; then printf '%s' "\${FAKE_TAILSCALE_SERVE:-}"; fi
+`;
+
 let home: string;
 let srcDir: string;
 let destDir: string;
@@ -119,6 +126,7 @@ beforeEach(async () => {
   await writeStub('rsync', RSYNC_STUB);
   await writeStub('systemctl', SYSTEMCTL_STUB);
   await writeStub('curl', CURL_STUB);
+  await writeStub('tailscale', TAILSCALE_STUB);
 });
 
 afterEach(async () => {
@@ -253,6 +261,42 @@ describe('deploy.sh local restart', () => {
     expect(stdout).toContain('systemd/install-agent-engine.sh');
     expect(stdout).toContain('Start: node');
     expect(stdout).toContain('Deploy complete — runtime synced, service NOT restarted');
+  });
+});
+
+// A proxy route (tailscale serve) forwards the caller's Host header, which the
+// Host guard refuses unless ARGUS_ALLOWED_HOSTS names it. Restarting then gives
+// a green health check on 127.0.0.1 while proxied requests get 403.
+describe('deploy.sh proxy route guard', () => {
+  const ENGINE_ROUTE = 'https://engine.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:3747\n';
+
+  it('refuses the restart when a proxy route reaches the engine and ARGUS_ALLOWED_HOSTS is unset', async () => {
+    const result = runDeploy('local', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE });
+
+    await expect(result).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('ARGUS_ALLOWED_HOSTS'),
+    });
+    const log = (await readFile(stubLog, 'utf8')).split('\n');
+    expect(log.some((line) => line.includes('restart'))).toBe(false);
+    expect(log.some((line) => line.startsWith('curl'))).toBe(false);
+  });
+
+  it('restarts when ARGUS_ALLOWED_HOSTS is set for the proxied name', async () => {
+    const { stdout } = await runDeploy('local', {
+      FAKE_TAILSCALE_SERVE: ENGINE_ROUTE,
+      ARGUS_ALLOWED_HOSTS: 'engine.example.ts.net',
+    });
+
+    expect(stdout).toContain('restarted and healthy');
+  });
+
+  it('restarts when the proxy route points at a different port', async () => {
+    const { stdout } = await runDeploy('local', {
+      FAKE_TAILSCALE_SERVE: 'https://other.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n',
+    });
+
+    expect(stdout).toContain('restarted and healthy');
   });
 });
 
