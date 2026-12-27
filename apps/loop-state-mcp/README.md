@@ -27,7 +27,7 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | `slot_unpark`, `slot_resume_ci`, `slot_merged` | | ✓ | |
 | `slot_report`, `slot_await_ci` | | | ✓ (its own slot only) |
 | `status_tick`, `tick_gate` | ✓ | ✓ | |
-| `slot_list`, `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
+| `slot_list` (`full: false` for compact rows: issue, state, host, thread_id, pr), `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
 | `slot_rebuild` | ✓ | ✓ (applies only while no `afk` lease is held) | |
 | `lease_read` | ✓ | ✓ | |
 | `directives_read` | ✓ | ✓ | |
@@ -264,7 +264,7 @@ with `hooks/directives_effective.py`'s `read_front_matter` in argus-config
 
 ## Loop status and the quiet-tick gate
 
-`status_tick` is the last call of a full tick. It records the caller's thread id, the
+`status_tick` is the last call of a full tick. A recorded tick replies in a short form (`recorded`, `holds_lease`, `lease_holder`, `thread_id`, `directives_version`, `pressure_level`, `slot_cap`, `errors`, `notes`; under 600 characters on a typical tick) and keeps every error and note in full; `status_tick` with `full: true` returns the old reply with every `status_read` field, and `status_read` keeps the rest of the status (issue 408). It records the caller's thread id, the
 directives version it read, the `needs:owner` set, the slot cap, errors, notes, and the window
 pressure. `notes` (argus#310) is a list of lines that are not errors, such as a hold or a wait reason: it is
 stored and read back beside `errors` and never counts as one. A quiet `tick_gate` that omits `notes` carries the

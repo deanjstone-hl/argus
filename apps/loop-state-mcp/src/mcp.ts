@@ -11,6 +11,8 @@ import {
   Refused,
   SLOT_STATES,
   TOOL_ROLES,
+  type LeaseCheck,
+  type Slot,
   type Store,
   type ToolName,
 } from './store.js'
@@ -23,6 +25,35 @@ Results are JSON. Times are ISO 8601 UTC. An issue is named owner/repo#number, o
 
 const json = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }] })
 const failure = (value: string) => ({ content: [{ type: 'text' as const, text: value }], isError: true })
+
+/** Issue 408: the compact slot row. The PR is the worker's report, or the CI ref an awaiting_ci slot waits on. */
+const compactSlot = (slot: Slot) => ({
+  issue: slot.issue,
+  state: slot.state,
+  host: slot.host,
+  thread_id: slot.thread_id,
+  pr: slot.report?.pr ?? slot.ci_ref ?? null,
+})
+
+/**
+ * Issue 408: the status_tick reply. A recorded tick returns what the caller needs next (the lease, the
+ * directives version, the effective pressure level, the slot cap) and every error and note in full. The
+ * rest of the status stays in status_read. A refused tick returns its lease result unchanged.
+ */
+const tickReply = (tick: LeaseCheck & { recorded: boolean }, status: ReturnType<Store['statusRead']>) => {
+  if (!tick.recorded) return tick
+  return {
+    recorded: true,
+    holds_lease: tick.holds_lease,
+    lease_holder: tick.lease_holder,
+    thread_id: status.thread_id,
+    directives_version: status.directives_version,
+    pressure_level: status.pressure.level,
+    slot_cap: status.slots.cap,
+    errors: status.errors,
+    notes: status.notes,
+  }
+}
 
 /** Turn a refusal into a tool error the agent can read; anything else is a real fault. */
 function guarded<A>(handler: (args: A) => unknown) {
@@ -433,11 +464,18 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
     'slot_list',
     {
       title: 'List slots',
-      description: 'Every current slot, oldest first, with its thread, state and any worker report.',
-      inputSchema: { state: z.enum(SLOT_STATES).optional() },
+      description:
+        'Every current slot, oldest first, with its thread, state and any worker report. full: false returns compact rows (issue, state, host, thread_id and the PR when there is one); the default, and full: true, return every field.',
+      inputSchema: {
+        state: z.enum(SLOT_STATES).optional(),
+        full: z.boolean().optional().describe('false: compact rows (issue, state, host, thread_id, pr). Default true: every field, as before.'),
+      },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
-    guarded((args) => ({ slots: store.slotList(role, args.state) })),
+    guarded((args) => {
+      const slots = store.slotList(role, args.state)
+      return { slots: args.full === false ? slots.map(compactSlot) : slots }
+    }),
   )
 
   if (offered('slot_rebuild')) {
@@ -486,12 +524,18 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         title: 'Record a tick',
         description:
           "The last step of a full tick: record what it saw. This is your role's loop status, and the baseline the next tick_gate compares against. Recorded only if your thread holds your role's lease: holds_lease false means you are not the live thread, so end the turn without re-arming.",
-        inputSchema: { ...tickInput, pending_approvals: pendingApprovals },
+        inputSchema: {
+          ...tickInput,
+          pending_approvals: pendingApprovals,
+          full: z.boolean().optional().describe('true: the full reply, the tick result plus every status_read field, as before issue 408. Default false: the short reply (recorded, holds_lease, lease_holder, thread_id, directives_version, pressure_level, slot_cap, errors, notes).'),
+        },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       guarded((args) => {
         const tick = store.statusTick(role, args)
-        return tick.recorded ? { ...tick, ...store.statusRead(role, role === 'direction' ? 'direction' : 'afk') } : tick
+        if (!tick.recorded) return tick
+        const status = store.statusRead(role, role === 'direction' ? 'direction' : 'afk')
+        return args.full === true ? { ...tick, ...status } : tickReply(tick, status)
       }),
     )
   }
