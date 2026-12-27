@@ -228,6 +228,8 @@ export const SELF_THREAD_ARG = {
   ledger_read: null,
   directives_read: null,
   directives_set: 'caller_thread_id',
+  ruling_record: null,
+  ruling_lookup: null,
 } as const satisfies Record<McpToolName, 'caller_thread_id' | 'thread_id' | null>
 
 /**
@@ -768,6 +770,52 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       guarded((args) => store.relayAppend(role, args)),
+    )
+  }
+
+  if (offered('ruling_record')) {
+    server.registerTool(
+      'ruling_record',
+      {
+        title: 'Record an owner ruling',
+        description:
+          'Keep one past owner ruling so a later question can be answered by ruling_lookup (argus#409). scope is an issue (owner/repo#N), a repo (owner/repo) or global. source_link is the https link to where the owner decided (a comment or directive); recording a source already held changes nothing. supersedes names the ruling this one replaces. expires_at and re_raise_condition say when it stops applying and when to ask again. A ruling is a summary and a link: never a secret, and never a one-time approval of a live command.',
+        inputSchema: {
+          scope: z
+            .object({
+              kind: z.enum(['issue', 'repo', 'global']),
+              value: z.string().optional().describe('The issue (owner/repo#N) or repo (owner/repo). Omitted for global.'),
+            })
+            .describe('What the ruling covers.'),
+          question: z.string().describe('The question as it was asked, in one line (200 characters at most).'),
+          ruling: z.string().describe('The ruling in the owner\'s terms, a short summary (300 characters at most).'),
+          source_link: z.string().describe('The https link to the owner\'s decision.'),
+          decided_at: z.string().optional().describe('When the owner decided, ISO 8601. Default: now.'),
+          expires_at: z.string().optional().describe('When the ruling stops applying, ISO 8601. Omitted never expires.'),
+          re_raise_condition: z.string().optional().describe('When to raise the question again instead of applying this ruling.'),
+          supersedes: z.number().int().min(1).optional().describe('The id of the ruling this one replaces.'),
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      },
+      guarded((args) => store.rulingRecord(role, args)),
+    )
+  }
+
+  if (offered('ruling_lookup')) {
+    server.registerTool(
+      'ruling_lookup',
+      {
+        title: 'Look up owner rulings',
+        description:
+          'Has this been decided? Searches the current owner rulings (never expired or superseded) by issue, repo and/or a free-text query (argus#409). Returns at most 3 matches, each marked exact or similar, in 800 characters; conflict is true when two current rulings on one question disagree. No match returns status no_match, which is not an error. A lookup informs only: it grants no approval.',
+        inputSchema: {
+          issue: issue.optional().describe('An issue (owner/repo#N): its own rulings and its repo\'s.'),
+          repo: z.string().optional().describe('A repo (owner/repo): its rulings.'),
+          query: z.string().optional().describe('Free text: the question in your own words.'),
+        },
+        annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      },
+      guarded((args) => store.rulingLookup(role, args)),
     )
   }
 

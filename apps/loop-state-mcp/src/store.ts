@@ -18,6 +18,16 @@ import {
   type PaceSlotBonus,
 } from './directives.js'
 import { planRebuild, type RebuildPlan, type World } from './rebuild.js'
+import {
+  containsSecret,
+  fitRulingReply,
+  isSimilarText,
+  normaliseRulingText,
+  queryTerms,
+  RULING_QUESTION_LIMIT,
+  RULING_TEXT_LIMIT,
+  type RulingReplyEntry,
+} from './rulings.js'
 import { issueKey, otherIssueName, repoKey } from './repo-names.js'
 import type { Role } from './roles.js'
 
@@ -98,6 +108,8 @@ export const TOOL_ROLES = {
   ledger_read: ['direction'],
   directives_read: ['afk', 'direction'],
   directives_set: ['direction'],
+  ruling_record: ['direction'],
+  ruling_lookup: ['afk', 'direction', 'worker'],
   // Not an MCP tool: the loop-wake client's HTTP route, POST /wake/check.
   wake_check: ['afk', 'direction'],
 } as const satisfies Record<string, readonly Role[]>
@@ -828,6 +840,26 @@ export const MIGRATIONS = [
   `
   ALTER TABLE loop_status ADD COLUMN notes TEXT NOT NULL DEFAULT '[]';
   `,
+  // argus#409: past owner rulings, so "has this been decided?" is one lookup. A ruling holds a short summary and a
+  // link; source_link is unique, so recording the same source twice changes nothing. A row that another row names in
+  // supersedes_id is superseded; expires_at NULL never expires.
+  `
+  CREATE TABLE rulings (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    recorded_at        INTEGER NOT NULL,
+    scope_kind         TEXT NOT NULL CHECK (scope_kind IN ('issue', 'repo', 'global')),
+    scope_value        TEXT,
+    question           TEXT NOT NULL,
+    ruling             TEXT NOT NULL,
+    source_link        TEXT NOT NULL UNIQUE,
+    decided_at         INTEGER NOT NULL,
+    expires_at         INTEGER,
+    re_raise_condition TEXT,
+    supersedes_id      INTEGER REFERENCES rulings (id),
+    CHECK ((scope_kind = 'global') = (scope_value IS NULL))
+  );
+  CREATE INDEX rulings_supersedes ON rulings (supersedes_id);
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -1242,6 +1274,18 @@ export function openStore(options: StoreOptions) {
   const touchOwnerThreadTurn = db.prepare('UPDATE owner_threads SET last_turn_at = ? WHERE thread_id = ?')
   const insertRelay = db.prepare('INSERT INTO relay_queue (at, from_thread_id, text, issue) VALUES (?, ?, ?, ?)')
   const selectPendingRelay = db.prepare('SELECT * FROM relay_queue WHERE drained_at IS NULL ORDER BY id')
+  const insertRuling = db.prepare(
+    'INSERT INTO rulings (recorded_at, scope_kind, scope_value, question, ruling, source_link, decided_at, expires_at, re_raise_condition, supersedes_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+  )
+  const selectRulingById = db.prepare('SELECT * FROM rulings WHERE id = ?')
+  const selectRulingBySource = db.prepare('SELECT * FROM rulings WHERE source_link = ?')
+  /** A ruling is current when it has not expired and no other ruling names it as superseded. Superseded stays superseded. */
+  const selectCurrentRulings = db.prepare(
+    `SELECT * FROM rulings r
+       WHERE (r.expires_at IS NULL OR r.expires_at > ?)
+         AND NOT EXISTS (SELECT 1 FROM rulings s WHERE s.supersedes_id = r.id)
+       ORDER BY r.decided_at DESC, r.id DESC`,
+  )
   const drainRelayEntry = db.prepare('UPDATE relay_queue SET drained_at = ?, drained_by = ? WHERE id = ? AND drained_at IS NULL')
   const selectLastEvent = db.prepare('SELECT COALESCE(MAX(id), 0) AS id FROM events')
   const countSlots = db.prepare('SELECT state, COUNT(*) AS n FROM slots GROUP BY state')
@@ -4017,6 +4061,99 @@ export function openStore(options: StoreOptions) {
       })
     },
 
+    /**
+     * argus#409: record one owner ruling. source_link is unique: a source already recorded returns the row it made
+     * with recorded: false and changes nothing. supersedes names the ruling this one replaces, which then stops
+     * showing as current. Refuses text that looks like a credential: a ruling is a summary and a link.
+     */
+    rulingRecord(role: Role, input: RulingInput): { recorded: boolean; ruling: RulingView } {
+      permit(role, 'ruling_record')
+      const scope = requireRulingScope(input.scope)
+      const question = requireRulingField(input.question, 'question', RULING_QUESTION_LIMIT)
+      const ruling = requireRulingField(input.ruling, 'ruling', RULING_TEXT_LIMIT)
+      const reRaise = input.re_raise_condition === undefined ? null : requireRulingField(input.re_raise_condition, 're_raise_condition', RULING_TEXT_LIMIT)
+      if (!/^https:\/\/\S+$/.test(input.source_link)) throw new Refused('source_link must be an https link')
+      const decidedAt = input.decided_at === undefined ? now() : parseRulingTime(input.decided_at, 'decided_at')
+      const expiresAt = input.expires_at === undefined ? null : parseRulingTime(input.expires_at, 'expires_at')
+      if (expiresAt !== null && expiresAt <= decidedAt) throw new Refused('expires_at must be after decided_at')
+      return write(() => {
+        const existing = selectRulingBySource.get(input.source_link) as Row | undefined
+        if (existing !== undefined) return { recorded: false, ruling: toRulingView(existing) }
+        if (input.supersedes !== undefined && selectRulingById.get(input.supersedes) === undefined) {
+          throw new Refused(`supersedes names no ruling: ${input.supersedes}`)
+        }
+        const inserted = insertRuling.run(
+          now(),
+          scope.kind,
+          scope.value,
+          question,
+          ruling,
+          input.source_link,
+          decidedAt,
+          expiresAt,
+          reRaise,
+          input.supersedes ?? null,
+        )
+        const id = Number(inserted.lastInsertRowid)
+        record('ruling_recorded', role, scope.kind === 'issue' ? scope.value : null, null, { id, source_link: input.source_link })
+        return { recorded: true, ruling: toRulingView(selectRulingById.get(id) as Row) }
+      })
+    },
+
+    /**
+     * argus#409: has this been decided? Matches the issue (and its repo), the repo, or the free-text query, among
+     * current rulings only: never an expired or superseded one. A scope or exact-question hit is exact; a hit on
+     * half the query's words or more is similar. At most 3 matches in 800 characters. An empty result is an explicit
+     * no_match, never an error. This only informs: it grants no approval.
+     */
+    rulingLookup(role: Role, input: RulingLookup): RulingLookupResult {
+      permit(role, 'ruling_lookup')
+      if (input.issue === undefined && input.repo === undefined && input.query === undefined) {
+        throw new Refused('ruling_lookup needs an issue, a repo or a query')
+      }
+      if (input.issue !== undefined) requireIssue(input.issue)
+      if (input.repo !== undefined && !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(input.repo)) {
+        throw new Refused(`repo must be owner/repo, got "${input.repo}"`)
+      }
+      const issueRepo = input.issue?.split('#')[0]
+      const repo = input.repo ?? issueRepo
+      const queryText = input.query ?? ''
+      const queryKey = normaliseRulingText(queryText)
+      const terms = queryTerms(queryText)
+      const current = (selectCurrentRulings.all(now()) as Row[]).map(toRulingView)
+
+      const matched: { view: RulingView; match: 'exact' | 'similar' }[] = []
+      for (const view of current) {
+        const scopeHit = view.scope.kind === 'issue' ? view.scope.value === input.issue : view.scope.kind === 'repo' && view.scope.value === repo
+        const questionHit = queryKey !== '' && normaliseRulingText(view.question) === queryKey
+        if (scopeHit || questionHit) matched.push({ view, match: 'exact' })
+        else if (isSimilarText(terms, `${view.question} ${view.ruling}`)) matched.push({ view, match: 'similar' })
+      }
+      if (matched.length === 0) return { status: 'no_match', matches: [], conflict: false, text: 'No ruling matches.' }
+
+      const conflict = matched.some(
+        (left, leftAt) =>
+          matched.some(
+            (right, rightAt) =>
+              rightAt > leftAt &&
+              normaliseRulingText(left.view.question) === normaliseRulingText(right.view.question) &&
+              normaliseRulingText(left.view.ruling) !== normaliseRulingText(right.view.ruling),
+          ),
+      )
+      const ranked = [...matched.filter((hit) => hit.match === 'exact'), ...matched.filter((hit) => hit.match === 'similar')]
+      const entries: RulingReplyEntry[] = ranked.map(({ view, match }) => ({
+        match,
+        scope: view.scope,
+        question: view.question,
+        ruling: view.ruling,
+        source_link: view.source_link,
+        decided_at: view.decided_at,
+        expires_at: view.expires_at,
+        re_raise_condition: view.re_raise_condition,
+      }))
+      return { status: 'match', matches: fitRulingReply(entries), conflict }
+    },
+
     /** argus#228: the pending relay lines, oldest first. A read drains nothing. */
     relayRead(role: Role): { relay: RelayEntry[] } {
       permit(role, 'relay_read')
@@ -4201,6 +4338,84 @@ export function openStore(options: StoreOptions) {
     close(): void {
       db.close()
     },
+  }
+}
+
+export interface RulingScope {
+  kind: 'issue' | 'repo' | 'global'
+  value?: string
+}
+
+export interface RulingInput {
+  scope: RulingScope
+  question: string
+  ruling: string
+  source_link: string
+  decided_at?: string
+  expires_at?: string
+  re_raise_condition?: string
+  supersedes?: number
+}
+
+export interface RulingLookup {
+  issue?: string
+  repo?: string
+  query?: string
+}
+
+export interface RulingView {
+  id: number
+  scope: { kind: 'issue' | 'repo' | 'global'; value: string | null }
+  question: string
+  ruling: string
+  source_link: string
+  decided_at: string
+  expires_at: string | null
+  re_raise_condition: string | null
+  supersedes: number | null
+}
+
+export type RulingLookupResult =
+  | { status: 'match'; matches: RulingReplyEntry[]; conflict: boolean }
+  | { status: 'no_match'; matches: []; conflict: false; text: string }
+
+function requireRulingScope(scope: RulingScope): { kind: RulingScope['kind']; value: string | null } {
+  if (scope.kind === 'global') {
+    if (scope.value !== undefined) throw new Refused('a global ruling takes no scope value')
+    return { kind: 'global', value: null }
+  }
+  if (scope.value === undefined) throw new Refused(`a ${scope.kind} ruling needs a scope value`)
+  if (scope.kind === 'issue') return { kind: 'issue', value: requireIssue(scope.value) }
+  if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(scope.value)) throw new Refused(`repo scope must be owner/repo, got "${scope.value}"`)
+  return { kind: 'repo', value: scope.value }
+}
+
+function requireRulingField(value: string, field: string, limit: number): string {
+  requireText(value, field)
+  if (value.length > limit) throw new Refused(`${field} is ${value.length} characters; the limit is ${limit}. Summarise it.`)
+  if (containsSecret(value)) throw new Refused(`${field} looks like a credential; a ruling holds a summary and a link only`)
+  return value
+}
+
+function parseRulingTime(value: string, field: string): number {
+  const parsed = Date.parse(value)
+  if (Number.isNaN(parsed)) throw new Refused(`${field} must be an ISO date-time, got "${value}"`)
+  return parsed
+}
+
+function toRulingView(row: Row): RulingView {
+  const expires = row.expires_at === null ? null : Number(row.expires_at)
+  const scopeValue = row.scope_value === null ? null : String(row.scope_value)
+  return {
+    id: Number(row.id),
+    scope: { kind: String(row.scope_kind) as RulingView['scope']['kind'], value: scopeValue },
+    question: String(row.question),
+    ruling: String(row.ruling),
+    source_link: String(row.source_link),
+    decided_at: iso(Number(row.decided_at)),
+    expires_at: expires === null ? null : iso(expires),
+    re_raise_condition: row.re_raise_condition === null ? null : String(row.re_raise_condition),
+    supersedes: row.supersedes_id === null ? null : Number(row.supersedes_id),
   }
 }
 
