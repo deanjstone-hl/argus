@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "codegraph": {
+      "command": "bash",
+      "args": ["${HOME}/repos/argus-config/scripts/codegraph-serve.sh"],
+      "env": {
+        "DO_NOT_TRACK": "1"
+      }
+    }
+  }
+}
