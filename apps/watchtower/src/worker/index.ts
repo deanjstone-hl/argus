@@ -103,21 +103,29 @@ function projectKeys(supabaseUrl: string): { keys: JWTVerifyGetKey; issuer: stri
 // Latest rows older than this are expired from GET /checks (argus#869).
 const STALE_AFTER_MS = 3 * 24 * 60 * 60 * 1000
 
-// JWT-verifies the dashboard's existing Supabase session token against the
-// project's JWKS — no new credential for the dashboard to manage. The
-// algorithm allow-list keeps a token signed with the retired HS256 secret
+// Verifies the dashboard's Supabase session token against the project's JWKS.
+// The algorithm allow-list keeps a token signed with the retired HS256 secret
 // from ever verifying.
+async function isSupabaseSession(header: string, supabaseUrl: string): Promise<boolean> {
+  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : null
+  if (!token) return false
+  try {
+    const { keys, issuer } = projectKeys(supabaseUrl)
+    await jwtVerify(token, keys, { issuer, audience: 'authenticated', algorithms: ['ES256', 'RS256'] })
+    return true
+  } catch {
+    return false
+  }
+}
+
+// GET /checks is the only route a read service token opens (argus#395): the
+// github-mcp usage tool holds WATCHTOWER_READ_TOKEN and has no Supabase session.
+// The token is compared in constant time and fails closed when unset. Every
+// write route checks its own credential, so this token never opens one.
 app.get('/checks', async (c) => {
   const header = c.req.header('authorization') ?? ''
-  const token = header.startsWith('Bearer ') ? header.slice('Bearer '.length) : null
-  if (!token) {
-    return c.json({ error: 'Unauthorized' }, 401)
-  }
-
-  try {
-    const { keys, issuer } = projectKeys(c.env.SUPABASE_URL)
-    await jwtVerify(token, keys, { issuer, audience: 'authenticated', algorithms: ['ES256', 'RS256'] })
-  } catch {
+  const isReadService = await checkBearer(header, c.env.WATCHTOWER_READ_TOKEN)
+  if (!isReadService && !(await isSupabaseSession(header, c.env.SUPABASE_URL))) {
     return c.json({ error: 'Unauthorized' }, 401)
   }
 
