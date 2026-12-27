@@ -11,6 +11,7 @@ import { parseTokens, type Role } from '../src/roles.js'
 import { openStore, type StoreOptions, type TickingRole } from '../src/store.js'
 
 export const MINUTE = 60_000
+export const DAY = 24 * 60 * MINUTE
 
 // A migration test builds an old-schema db on disk and reopens it, so it is I/O bound: well
 // under a second alone, but 20s+ when the shared CI runner is starved (argus#854). Three times
