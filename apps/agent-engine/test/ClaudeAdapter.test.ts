@@ -121,6 +121,7 @@ describe('ClaudeAdapter', () => {
         '--verbose',
         '--settings',
         '{"disableAllHooks":true}',
+        '--',
         'my prompt',
       ]);
     });
@@ -139,6 +140,7 @@ describe('ClaudeAdapter', () => {
         '{"disableAllHooks":true}',
         '--session-id',
         SESSION_ID,
+        '--',
         'first turn',
       ]);
     });
@@ -157,6 +159,7 @@ describe('ClaudeAdapter', () => {
         '{"disableAllHooks":true}',
         '--resume',
         SESSION_ID,
+        '--',
         'second turn',
       ]);
     });
@@ -166,7 +169,7 @@ describe('ClaudeAdapter', () => {
       mockSpawn.mockReturnValueOnce(makeChildProcess([resultEvent('ok')]));
       await claudeAdapter.ask('prompt', { appendSystemPrompt: 'Be terse.' });
       const args = mockSpawn.mock.calls[0]![1] as string[];
-      expect(args.slice(-3)).toEqual(['--append-system-prompt', 'Be terse.', 'prompt']);
+      expect(args.slice(-4)).toEqual(['--append-system-prompt', 'Be terse.', '--', 'prompt']);
     });
 
     it('textOnly strips every built-in tool and every MCP server, prompt still last', async () => {
@@ -310,7 +313,7 @@ describe('ClaudeAdapter', () => {
       expect(result).toBe('fresh');
       expect(mockSpawn).toHaveBeenCalledTimes(2);
       const startArgs = mockSpawn.mock.calls[1]![1] as string[];
-      expect(startArgs.slice(-3)).toEqual(['--session-id', SESSION_ID, 'turn 1']);
+      expect(startArgs.slice(-4)).toEqual(['--session-id', SESSION_ID, '--', 'turn 1']);
     });
 
     it('does not retry on any other failure', async () => {

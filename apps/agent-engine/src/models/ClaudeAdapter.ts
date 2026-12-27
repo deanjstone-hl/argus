@@ -139,6 +139,7 @@ class ClaudeAdapter {
         ...(options?.resume ? ['--resume', options.resume] : []),
         ...(options?.appendSystemPrompt ? ['--append-system-prompt', options.appendSystemPrompt] : []),
         ...(options?.textOnly ? ['--tools=', '--strict-mcp-config'] : []),
+        '--',
         prompt,
       ];
 
