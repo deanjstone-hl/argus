@@ -18,6 +18,17 @@ step() { echo; echo "▶ $*"; }
 ok()   { echo "  ✓ $*"; }
 fail() { echo; echo "✗ $*" >&2; exit 1; }
 
+# A tailscale serve route to the engine forwards the caller's Host header. The
+# Host guard refuses any name not in ARGUS_ALLOWED_HOSTS, and the 127.0.0.1
+# health check would still pass, so a restart would ship a green deploy that
+# 403s every proxied request.
+proxied_without_allowed_hosts() {
+  local serve_status
+  serve_status="$(tailscale serve status 2>/dev/null || true)"
+  [[ "${serve_status}" =~ proxy\ https?://(127\.0\.0\.1|localhost):${ARGUS_PORT:-3747}([^0-9]|$) ]] || return 1
+  [[ -z "${ARGUS_ALLOWED_HOSTS:-}" ]]
+}
+
 case "$TARGET" in
   local)
     step "[1/5] Checking prerequisites (local)"
@@ -75,6 +86,9 @@ WORKSPACE
     if [[ -n "${ARGUS_DEPLOY_NO_RESTART:-}" ]]; then
       RESULT="Deploy complete — runtime built (restart skipped: server deploy)"
     else
+      if proxied_without_allowed_hosts; then
+        fail "a tailscale serve route proxies to the engine, but ARGUS_ALLOWED_HOSTS is unset: the Host guard would 403 every proxied request. Set ARGUS_ALLOWED_HOSTS to the proxied host name (see apps/agent-engine/README.md) and deploy again. Nothing was restarted."
+      fi
       step "[5/5] Restarting ${SERVICE}"
       # Without a restart the old process keeps serving the old code (#802).
       if command -v systemctl &>/dev/null && systemctl --user cat "${SERVICE}" &>/dev/null; then

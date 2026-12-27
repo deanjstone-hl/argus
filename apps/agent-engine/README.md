@@ -23,6 +23,8 @@ The server listens on `127.0.0.1` by default. `ARGUS_HOST` changes the listen ad
 
 From a Claude Code session: `deploy agent-engine`.
 
+When a `tailscale serve` route forwards to the engine, the proxy passes the caller's `Host` header through. Set `ARGUS_ALLOWED_HOSTS` to that proxied host name (comma-separated, no port) in `.env` before a local deploy. `./deploy.sh` checks `tailscale serve status` for a route to the engine port; with a route and no `ARGUS_ALLOWED_HOSTS`, it stops before the restart and names the missing setting. The `127.0.0.1` health check would pass anyway, so the check is the only guard.
+
 Local mode restarts the `agent-engine` user unit when it is installed and polls
 `http://localhost:3747/health` for ~10 s, failing the deploy if it doesn't answer — no separate
 manual restart. With no unit installed it exits 0, prints the install hint and a `Start: node …`
