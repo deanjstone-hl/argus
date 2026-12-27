@@ -22,6 +22,7 @@ describe('caller role', () => {
       'lease_reclaim',
       'relay_drain',
       'relay_read',
+      'ruling_lookup',
       'slot_close',
       'slot_free',
       'slot_list',
@@ -50,6 +51,8 @@ describe('caller role', () => {
       'relay_append',
       'relay_drain',
       'relay_read',
+      'ruling_lookup',
+      'ruling_record',
       'slot_list',
       'slot_merged',
       'slot_rebuild',
@@ -59,7 +62,7 @@ describe('caller role', () => {
       'status_tick',
       'tick_gate',
     ])
-    expect(await (await as('worker')).tools()).toEqual(['slot_await_ci', 'slot_list', 'slot_report', 'status_read'])
+    expect(await (await as('worker')).tools()).toEqual(['ruling_lookup', 'slot_await_ci', 'slot_list', 'slot_report', 'status_read'])
   })
 
   it('lets Aquila un-park and nothing else on slots', async () => {
