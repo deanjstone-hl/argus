@@ -4101,7 +4101,7 @@ export function openStore(options: StoreOptions) {
     /**
      * argus#409: has this been decided? Matches the issue (and its repo), the repo, or the free-text query, among
      * current rulings only: never an expired or superseded one. A scope or exact-question hit is exact; a hit on
-     * half the query's words or more is similar. At most 3 matches in 800 characters. An empty result is an explicit
+     * half the query's words or more is similar. At most 3 matches in 800 characters, but the first match is always kept (argus#419), and `omitted` counts the rest. An empty result is an explicit
      * no_match, never an error. This only informs: it grants no approval.
      */
     rulingLookup(role: Role, input: RulingLookup): RulingLookupResult {
@@ -4149,7 +4149,8 @@ export function openStore(options: StoreOptions) {
         expires_at: view.expires_at,
         re_raise_condition: view.re_raise_condition,
       }))
-      return { status: 'match', matches: fitRulingReply(entries), conflict }
+      const fittedEntries = fitRulingReply(entries)
+      return { status: 'match', matches: fittedEntries, conflict, omitted: entries.length - fittedEntries.length }
     },
 
     /** argus#228: the pending relay lines, oldest first. A read drains nothing. */
@@ -4374,7 +4375,7 @@ export interface RulingView {
 }
 
 export type RulingLookupResult =
-  | { status: 'match'; matches: RulingReplyEntry[]; conflict: boolean }
+  | { status: 'match'; matches: RulingReplyEntry[]; conflict: boolean; omitted: number }
   | { status: 'no_match'; matches: []; conflict: false; text: string }
 
 function requireRulingScope(scope: RulingScope): { kind: RulingScope['kind']; value: string | null } {

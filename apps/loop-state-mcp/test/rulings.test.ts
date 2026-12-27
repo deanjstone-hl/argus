@@ -117,6 +117,39 @@ describe('owner rulings (argus#409)', () => {
     expect(JSON.stringify(found.matches).length).toBeLessThanOrEqual(800)
   })
 
+  it('returns a ruling with every field at its limit, never an empty match', async () => {
+    const { direction, afk } = await recorder()
+    const fullRuling = {
+      scope: { kind: 'issue', value: ISSUE },
+      question: `Q${'q'.repeat(199)}`,
+      ruling: `R${'r'.repeat(299)}`,
+      source_link: `https://github.com/deanjstone-hl/argus/issues/409#issuecomment-${'9'.repeat(120)}`,
+      re_raise_condition: `W${'w'.repeat(299)}`,
+    }
+    await direction.ok('ruling_record', fullRuling)
+    const found = await afk.ok('ruling_lookup', { issue: ISSUE })
+    expect(found.status).toBe('match')
+    expect(found.matches).toHaveLength(1)
+    expect(found.matches[0].ruling).toBe(fullRuling.ruling)
+    expect(found.matches[0].re_raise_condition).toBe(fullRuling.re_raise_condition)
+    expect(found.omitted).toBe(0)
+  })
+
+  it('says how many matches it dropped to fit the reply', async () => {
+    const { direction, afk } = await recorder()
+    for (let index = 0; index < 6; index += 1) {
+      await direction.ok('ruling_record', ruling({
+        question: `Owner question number ${index} about the slot hold ${'x'.repeat(150)}`,
+        ruling: `Ruling ${index} ${'y'.repeat(200)}`,
+        source_link: `${SOURCE}-${index}`,
+      }))
+    }
+    const found = await afk.ok('ruling_lookup', { issue: ISSUE })
+    expect(found.matches.length).toBeGreaterThan(0)
+    expect(found.omitted).toBe(6 - found.matches.length)
+    expect(found.omitted).toBeGreaterThan(0)
+  })
+
   it('refuses a lookup with no criteria and a write holding a secret or a non-https link', async () => {
     const { direction, afk } = await recorder()
     expect((await afk.call('ruling_lookup', {})).isError).toBe(true)

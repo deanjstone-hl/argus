@@ -57,12 +57,13 @@ const jsonLength = (entries: readonly RulingReplyEntry[]): number => JSON.string
 
 /**
  * Fits the matches into the reply: at most RULING_MATCH_LIMIT entries and RULING_REPLY_CHARACTERS of
- * JSON. Entries that do not fit are dropped from the end. The store caps each question and ruling at
- * write time, so one entry always fits on its own.
+ * JSON. Entries that do not fit are dropped from the end, but the first match is always kept: a
+ * full-size ruling (question, ruling, re-raise condition and link at their limits) is larger than
+ * RULING_REPLY_CHARACTERS on its own, and a lookup must never hide a ruling it matched.
  */
 export const fitRulingReply = (entries: readonly RulingReplyEntry[]): RulingReplyEntry[] => {
   const fitted = entries.slice(0, RULING_MATCH_LIMIT)
-  while (fitted.length > 0 && jsonLength(fitted) > RULING_REPLY_CHARACTERS) fitted.pop()
+  while (fitted.length > 1 && jsonLength(fitted) > RULING_REPLY_CHARACTERS) fitted.pop()
   return fitted
 }
 
