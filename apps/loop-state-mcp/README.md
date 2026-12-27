@@ -27,6 +27,7 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | `slot_unpark`, `slot_resume_ci`, `slot_merged` | | ✓ | |
 | `slot_report`, `slot_await_ci` | | | ✓ (its own slot only) |
 | `status_tick`, `tick_gate` | ✓ | ✓ | |
+| `tick_open` (issue 415: `tick_gate` plus both leases, compact slots and, for direction, open children and outage in one call) | ✓ | ✓ | |
 | `slot_list` (`full: false` for compact rows: issue, state, host, thread_id, pr), `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
 | `slot_rebuild` | ✓ | ✓ (applies only while no `afk` lease is held) | |
 | `lease_read` | ✓ | ✓ | |
@@ -477,6 +478,8 @@ A later migration adds the `provider_readings` table and `slots.provider` (argus
 A later migration adds `loop_status.status_card`, `loop_status.status_card_recorded_at`, `provider_readings.window_used_percent` and `provider_readings.window_resets_at` (argus#230). Rolling back the code leaves them unused.
 
 A later migration adds `provider_readings.window_days` and `provider_readings.headroom_rung` (argus#248). Rolling back the code leaves them unused.
+
+`tick_open` (issue 415) is the first call of every tick in one round trip: it runs `tick_gate` for the caller's role and returns the gate in full, both leases, and the compact slot rows (`issue`, `state`, `host`, `thread_id`, `pr`). A direction token also gets `children` and `outage`, which only it can read; an afk token gets no ledger fields. The other role's gate is not in the reply, since its inputs come from that role's own tick. A refusal is an error with its full message. On a quiet tick it is the only loop-state call needed.
 
 `tick_gate` is the first call of every tick. It takes the same input as `status_tick` and
 compares it with the caller's last recorded tick:
