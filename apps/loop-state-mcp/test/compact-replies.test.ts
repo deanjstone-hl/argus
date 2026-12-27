@@ -6,17 +6,42 @@ import { ladderWorld } from './ladder-world.js'
 const SLOT_KEYS = ['host', 'issue', 'pr', 'state', 'thread_id']
 
 describe('slot_list reply shape (issue 408)', () => {
-  it('returns the full rows by default, as before', async () => {
+  it('returns compact rows by default (issue 412)', async () => {
     const { as } = world()
     const afk = await as('afk')
     await afk.ok('slot_start', { issue: 'deanjstone/argus#701', thread_id: 'worker-1' })
 
     const byDefault = await afk.ok('slot_list')
-    const explicitFull = await afk.ok('slot_list', { full: true })
+    const explicitCompact = await afk.ok('slot_list', { full: false })
 
-    expect(explicitFull).toEqual(byDefault)
-    expect(byDefault.slots[0]).toHaveProperty('started_at')
-    expect(byDefault.slots[0]).toHaveProperty('holds_place')
+    expect(byDefault).toEqual(explicitCompact)
+    expect(Object.keys(byDefault.slots[0]).sort()).toEqual(SLOT_KEYS)
+  })
+
+  it('returns the full rows with full: true, as before (issue 412)', async () => {
+    const { as } = world()
+    const afk = await as('afk')
+    await afk.ok('slot_start', { issue: 'deanjstone/argus#701', thread_id: 'worker-1' })
+
+    const { slots } = await afk.ok('slot_list', { full: true })
+
+    expect(slots[0]).toHaveProperty('started_at')
+    expect(slots[0]).toHaveProperty('holds_place')
+  })
+
+  it('keeps a realistic 40-slot compact reply under 250 characters a row (issue 412)', async () => {
+    const { as } = world()
+    const afk = await as('afk')
+    for (let number = 1; number <= 40; number += 1) {
+      await afk.ok('slot_start', { issue: `deanjstone/argus#${1000 + number}`, thread_id: `worker-${number}`, host: 'wsl2' }).catch(() => undefined)
+    }
+
+    const compact = text(await afk.call('slot_list'))
+    const full = text(await afk.call('slot_list', { full: true }))
+
+    expect(JSON.parse(compact).slots.length).toBeGreaterThan(1)
+    expect(compact.length).toBeLessThan(full.length)
+    expect(compact.length / JSON.parse(compact).slots.length).toBeLessThan(250)
   })
 
   it('returns compact rows with full: false: issue, state, host, thread and the PR when there is one', async () => {
