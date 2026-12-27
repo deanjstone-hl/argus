@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
 import { runCheck } from './poller.js'
-import { createVaultSyncAdapters, evaluateVaultSync, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck, type VaultSyncDeps } from './kb-sync.js'
+import { createVaultSyncAdapters, evaluateVaultSync, parseVaultList, resolveVaultDirs, resolveVaultSyncHost, resolveWsl2Vaults, runVaultSyncCheck, type VaultSyncDeps } from './kb-sync.js'
 
 vi.mock('./record-check.js', () => ({ recordCheck: vi.fn() }))
 
@@ -35,12 +35,17 @@ describe('parseVaultList', () => {
 })
 
 describe('vault defaults (cairn#314)', () => {
-  it('defaults the homelab vault directories to ~/cairn and ~/CORTEX', () => {
-    expect(resolveVaultDirs({}, '/home/srvr')).toBe('/home/srvr/cairn,/home/srvr/CORTEX')
+  it('defaults the vault directories to ~/cairn and ~/CORTEX', () => {
+    expect(resolveVaultDirs({}, '/home/example')).toBe('/home/example/cairn,/home/example/CORTEX')
   })
 
   it('lets KB_DIRS override the default', () => {
-    expect(resolveVaultDirs({ KB_DIRS: '/p/one,/p/two' }, '/home/srvr')).toBe('/p/one,/p/two')
+    expect(resolveVaultDirs({ KB_DIRS: '/p/one,/p/two' }, '/home/example')).toBe('/p/one,/p/two')
+  })
+
+  it('keys vault cards under a neutral host label unless VAULT_SYNC_HOST sets one', () => {
+    expect(resolveVaultSyncHost({})).toBe('host')
+    expect(resolveVaultSyncHost({ VAULT_SYNC_HOST: '  host-a ' })).toBe('host-a')
   })
 
   it('accepts the old VAULT_DIRS until step 3', () => {
@@ -119,17 +124,17 @@ describe('createVaultSyncAdapters', () => {
       cairn: { name: 'cairn', path: '/p/cairn', checkout: true, lines: [UNPUBLISHED.trim()], error: null },
       CORTEX: { name: 'CORTEX', path: '/p/CORTEX', checkout: true, lines: [], error: null },
     }
-    const list = createVaultSyncAdapters('homelab', ['cairn', 'CORTEX'], async (name) => reports[name as keyof typeof reports])
+    const list = createVaultSyncAdapters('host-a', ['cairn', 'CORTEX'], async (name) => reports[name as keyof typeof reports])
     expect(list.map((adapter) => [adapter.key, adapter.host, adapter.intervalMs])).toEqual([
-      ['homelab:vault:cairn', 'homelab', 300_000],
-      ['homelab:vault:CORTEX', 'homelab', 300_000],
+      ['host-a:vault:cairn', 'host-a', 300_000],
+      ['host-a:vault:CORTEX', 'host-a', 300_000],
     ])
     expect((await runCheck(list[0]!)).status).toBe('degraded')
     expect((await runCheck(list[1]!)).status).toBe('healthy')
   })
 
   it('is degraded for a vault the report does not carry', async () => {
-    const [adapter] = createVaultSyncAdapters('lnv-lgn5', ['cairn'], async () => undefined)
+    const [adapter] = createVaultSyncAdapters('host-b', ['cairn'], async () => undefined)
     const result = await runCheck(adapter!)
     expect(result.status).toBe('degraded')
     expect(result.detail).toEqual({ error: 'cairn is not in the kb-sync report' })
