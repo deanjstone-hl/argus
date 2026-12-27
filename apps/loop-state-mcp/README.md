@@ -898,6 +898,27 @@ Only the `direction` role can read or write it, and its writes never wake the AF
   `notify: "outage"` when an outage opens, `"recovery"` when it closes, and null otherwise, so
   a stall pushes once per outage plus once on recovery.
 
+## Owner rulings and the lookup (argus#409)
+
+Past owner decisions live in the `rulings` table, so "has this been decided?" is one call instead
+of several reads over issue comments and directives. A migration creates it; no new database.
+
+- **`ruling_record`** (direction role only) keeps one ruling: `scope` (an issue `owner/repo#N`, a
+  repo `owner/repo`, or `global`), `question`, `ruling` (300 characters at most), `source_link`
+  (an https link to where the owner decided), optional `decided_at`, `expires_at`,
+  `re_raise_condition`, and `supersedes` (the id of the ruling it replaces). `source_link` is
+  unique: recording a source already held returns the existing row with `recorded: false` and
+  changes nothing. A value that looks like a credential is refused: a ruling is a summary and a link.
+- **`ruling_lookup`** (every role) takes `issue`, `repo` and/or `query`, and at least one. It searches
+  current rulings only: an expired ruling, or one another ruling supersedes, is never returned. An
+  issue also matches its repo's rulings. Each match is `exact` (scope or question hit) or `similar`
+  (at least half the query's words in the question or ruling). The reply holds at most 3 matches in
+  800 characters. `conflict: true` means two current rulings on the same question disagree; both are
+  returned. No match is `status: "no_match"`, an explicit empty result and never an error.
+- **Limits:** a lookup informs only. It grants no approval, and one-time approvals of live
+  commands are never stored as rulings. Matching is word-based (`LIKE`-style over the stored text),
+  not FTS5, so it needs no SQLite build option; the table is small enough that a full scan per lookup is fine.
+
 ## Run
 
 ```bash
