@@ -32,6 +32,7 @@ describe('caller role', () => {
       'status_read',
       'status_tick',
       'tick_gate',
+      'tick_open',
     ])
     expect(await (await as('direction')).tools()).toEqual([
       'away_note',
@@ -61,6 +62,7 @@ describe('caller role', () => {
       'status_read',
       'status_tick',
       'tick_gate',
+      'tick_open',
     ])
     expect(await (await as('worker')).tools()).toEqual(['ruling_lookup', 'slot_await_ci', 'slot_list', 'slot_report', 'status_read'])
   })

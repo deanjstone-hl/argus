@@ -210,6 +210,7 @@ export const SELF_THREAD_ARG = {
   slot_rebuild: 'caller_thread_id',
   status_tick: 'thread_id',
   tick_gate: 'thread_id',
+  tick_open: 'thread_id',
   status_read: null,
   lease_read: null,
   lease_move: null,
@@ -554,6 +555,27 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       },
       guarded((args) => {
         return store.tickGate(role, args)
+      }),
+    )
+  }
+
+  if (offered('tick_open')) {
+    server.registerTool(
+      'tick_open',
+      {
+        title: 'Open a tick',
+        description:
+          "One call opens a tick (issue 415). It runs tick_gate for your role (on a quiet tick it records the tick itself), then returns the gate result in full, both roles' leases, and the compact slot rows (issue, state, host, thread_id, pr). A direction token also gets the open children and the outage state, which only it can read; an afk token gets no ledger fields. The other role's gate is not in the reply: its inputs come from that role's own tick. A refusal is an error with its full message. On a quiet tick this is the only loop-state call needed.",
+        inputSchema: tickInput,
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+      },
+      guarded((args) => {
+        const gate = store.tickGate(role, args)
+        const leases = store.leaseRead(role).leases
+        const slots = store.slotList(role).map(compactSlot)
+        if (role !== 'direction') return { ...gate, leases, slots }
+        const ledger = store.ledgerRead(role)
+        return { ...gate, leases, slots, children: ledger.children, outage: ledger.outage }
       }),
     )
   }
