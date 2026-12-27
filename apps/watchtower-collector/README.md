@@ -466,6 +466,12 @@ times. A missing or unreadable credentials file, a 401, a failed request or a re
 `five_hour.utilization` records `degraded` with the reason (never the token), and the check does
 not throw. Rows recorded before this still render from the ccusage-blocks shape.
 
+**Boot-time ccusage scan.** Set `CCUSAGE_CATCHUP_WRAPPER` to the path of homelab's
+`services/catchup-heavy.sh` and the collector's first local ccusage scan after start runs through
+that wrapper. Inside the post-boot window it waits for the catch-up lane, one heavy job at a time;
+outside it the wrapper runs the scan directly. Later scans, and the normal schedule, are unchanged.
+Unset, every scan runs directly as before.
+
 **Local ccusage scans** read every session log on the host, whatever date range is asked for
 (`--since` filters after the read, it does not skip files). On homelab that is about 630 MB on a
 spinning disk, so the collector cuts what each scan reads (argus#949):

@@ -82,6 +82,10 @@ export interface CcusageRunnerOptions {
   // Where the scoped view of the transcripts is built.
   scratchDir?: string
   writeTail?: (source: string, destination: string, cutoffMs: number) => Promise<number>
+  // catchup-heavy.sh from homelab's catch-up lane. The first scan this runner makes goes through
+  // it, so a boot-time scan waits its turn inside the post-boot window; outside that window the
+  // wrapper runs the scan directly.
+  catchupWrapper?: string
 }
 
 const isPlainDailyCommand = (args: string[]): boolean => args.length === 1 && args[0] === '--json'
@@ -114,12 +118,19 @@ export function createCcusageRunner(options: CcusageRunnerOptions = {}): (args?:
   const entries = new Map<string, CacheEntry>()
   let wrapperMissing = false
   let dailyBaseline: DailyBaseline | undefined
+  let firstScanPending = options.catchupWrapper !== undefined
 
   async function spawnCcusage(args: string[], childEnv: NodeJS.ProcessEnv): Promise<string> {
     // Spawn through process.execPath rather than the bin shim: the collector runs as a
     // systemd --user unit, where the fnm-managed node is not on the inherited PATH.
     const command = [resolveCcusageBin(), ...args]
     const maxBuffer = 10 * 1024 * 1024
+    if (options.catchupWrapper && firstScanPending) {
+      // A failed attempt keeps the flag set, so the next poll still waits for the lane.
+      const { stdout } = await execFileAsync('bash', [options.catchupWrapper, ...PRIORITY_WRAPPER, process.execPath, ...command], { maxBuffer, env: childEnv })
+      firstScanPending = false
+      return stdout
+    }
     if (!wrapperMissing) {
       try {
         const { stdout } = await execFileAsync(PRIORITY_WRAPPER[0], [...PRIORITY_WRAPPER.slice(1), process.execPath, ...command], { maxBuffer, env: childEnv })
@@ -234,4 +245,4 @@ export function createCcusageRunner(options: CcusageRunnerOptions = {}): (args?:
   }
 }
 
-export const runLocalCcusage = createCcusageRunner()
+export const runLocalCcusage = createCcusageRunner({ catchupWrapper: process.env.CCUSAGE_CATCHUP_WRAPPER || undefined })
