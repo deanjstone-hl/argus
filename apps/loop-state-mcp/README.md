@@ -866,7 +866,7 @@ it to `status_tick` as `pending_approvals`, an optional map keyed by issue
 - **Read back** as `pending_approvals` on every slot (`slot_list`, `slot_start` and the rest; `0`
   by default) and as `status_read` `slots.pending_approvals`, a map of the running slots above 0.
 - **Cleared** by `slot_park`, `slot_close`, `slot_free`, a restart of a ready slot and a rebuild
-  that moves a slot out of `running`. Only a running slot counts. A `slot_park` is refused while the count is above 0.
+  that moves a slot out of `running`. Only a running slot counts. A `slot_park` is refused while the count is above 0. After an interrupt, a `slot_park` that passes `pending_approvals: 0` explicitly parks over a stale stored count; an omitted count does not (argus#422).
 - **Wakes the AFK thread**, not Aquila: `POST /wake/check` answers `wake: true`,
   `reason: "pending_approvals"` for the `afk` holder while any running slot is above 0, at any
   window pressure (parking costs no slot). The AFK tick interrupts the thread, then parks the slot with `needs:owner` and

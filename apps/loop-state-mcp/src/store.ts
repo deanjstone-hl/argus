@@ -3092,18 +3092,25 @@ export function openStore(options: StoreOptions) {
      * argus#416: a slot whose worker still waits on a live approval prompt cannot be parked. The worker is resident and
      * resumes the moment the owner answers, so a parked slot would drop out of the caps while it still runs. The prompt
      * is live when a tick reported `pending_approvals` above 0 for the slot, or the parking call passes one; park after
-     * the interrupt, once a tick reports 0. `pendingApprovals` is the count the parking tick read itself.
+     * the interrupt, once a tick reports 0. `pendingApprovals` is the count the parking tick read itself. An explicit 0
+     * overrides a stored count that is stale after an interrupt; an omitted count leaves the stored count in force (argus#422).
      */
-    slotPark(role: Role, named: string, note?: string, caller: SlotCaller = {}, pendingApprovals = 0): SlotWrite {
+    slotPark(role: Role, named: string, note?: string, caller: SlotCaller = {}, pendingApprovals?: number): SlotWrite {
       permit(role, 'slot_park')
-      if (!Number.isInteger(pendingApprovals) || pendingApprovals < 0) throw new Refused('pending_approvals must be a whole number, 0 or more')
+      if (pendingApprovals !== undefined && (!Number.isInteger(pendingApprovals) || pendingApprovals < 0)) {
+        throw new Refused('pending_approvals must be a whole number, 0 or more')
+      }
       return write(() => {
         const issue = slotName(named)
         const warning = requireAfkLease(role, 'slot_park', caller, issue, slotHostOf(issue))
         const row = slotOrRefuse(issue)
         requireState(row, 'running', 'park')
-        if (Number(row.pending_approvals) > 0 || pendingApprovals > 0) {
-          throw new Refused(`the approval prompt is still live for ${issue}: interrupt its thread, then park once a tick reports 0 (argus#416)`)
+        const explicitCountLive = pendingApprovals !== undefined && pendingApprovals > 0
+        const storedCountStale = pendingApprovals === undefined && Number(row.pending_approvals) > 0
+        if (explicitCountLive || storedCountStale) {
+          throw new Refused(
+            `the approval prompt is still live for ${issue}: interrupt its thread, then park with pending_approvals: 0 once the interrupt has cleared it (argus#416, argus#422)`,
+          )
         }
         db.prepare("UPDATE slots SET state = 'parked', note = ?, pending_approvals = 0, holds_place = 0, updated_at = ? WHERE issue = ?").run(note ?? null, now(), issue)
         record('slot_parked', role, issue, String(row.thread_id), { note: note ?? null })
