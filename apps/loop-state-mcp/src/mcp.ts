@@ -328,13 +328,15 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
             .int()
             .min(0)
             .optional()
-            .describe('The pendingRequestCount of the worker thread as you read it. Above 0, the worker still waits on an approval prompt and the slot keeps its place under the caps.'),
+            .describe(
+              'The pendingRequestCount of the worker thread as you read it. Above 0, the worker still waits on an approval prompt and the slot keeps its place under the caps. After you interrupt the thread, pass 0 explicitly to park over a stored count that is now stale; an omitted count does not override the stored one.',
+            ),
           caller_thread_id: callerThreadId,
           host: drainHost,
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
-      guarded((args) => store.slotPark(role, args.issue, args.note, args, args.pending_approvals ?? 0)),
+      guarded((args) => store.slotPark(role, args.issue, args.note, args, args.pending_approvals)),
     )
   }
 

@@ -152,6 +152,32 @@ describe('slot_park refuses a live approval prompt until the thread is interrupt
     expect((await afk.call('slot_park', { issue: ISSUE, pending_approvals: -1 })).isError).toBe(true)
     expect((await afk.call('slot_park', { issue: ISSUE, pending_approvals: 0.5 })).isError).toBe(true)
   })
+
+  it('an explicit pending_approvals of 0 parks after an interrupt, even while the stored count is stale', async () => {
+    const { afk } = await running()
+    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
+    await afk.ok('slot_park', { issue: ISSUE, pending_approvals: 0, note: 'interrupted, no prompt' })
+    expect((await afk.ok('slot_list', { state: 'parked' })).slots[0]).toMatchObject({ issue: ISSUE, state: 'parked' })
+  })
+
+  it('a park with no pending_approvals is still refused while the stored count is above 0', async () => {
+    const { afk } = await running()
+    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
+    const refused = await afk.call('slot_park', { issue: ISSUE })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toMatch(/approval prompt is still live/)
+    expect((await afk.ok('status_read')).slots).toMatchObject({ parked: 0, pending_approvals: { [ISSUE]: 1 } })
+  })
+
+  it('an explicit count above 0 is still refused, and the refusal names the explicit 0 as the way through', async () => {
+    const { afk } = await running()
+    await afk.ok('status_tick', tickBody({ ...capTwo, pending_approvals: { [ISSUE]: 1 } }))
+    const refused = await afk.call('slot_park', { issue: ISSUE, pending_approvals: 2 })
+    expect(refused.isError).toBe(true)
+    expect(text(refused)).toMatch(/approval prompt is still live/)
+    const omitted = await afk.call('slot_park', { issue: ISSUE })
+    expect(text(omitted)).toMatch(/pending_approvals: 0/)
+  })
 })
 
 describe('a slot with pending approvals clears when it is parked, closed, freed or restarted', () => {
