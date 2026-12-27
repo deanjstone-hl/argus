@@ -16,7 +16,7 @@ const tick = (thread_id: string) => ({ thread_id, directives_version: 'v1', need
 type Caller = Awaited<ReturnType<ReturnType<typeof world>['as']>>
 
 const slotsOf = async (caller: Caller) =>
-  ((await caller.ok('slot_list')).slots as { issue: string; state: string; thread_id: string }[]).map(({ issue, state }) => [issue, state])
+  ((await caller.ok('slot_list', { full: true })).slots as { issue: string; state: string; thread_id: string }[]).map(({ issue, state }) => [issue, state])
 
 /** The WSL2 primary stalls, the homelab standby takes the lease, then the primary reclaims it: the standby is a non-holder. */
 async function standbyAfterReclaim(clockAdvance: (ms: number) => void, afk: Caller) {

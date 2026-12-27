@@ -303,7 +303,7 @@ describe('hub reporter role check for status_read', () => {
       status_card: { source_host: 'homelab', figures: { pending_owner: 1 } },
     })
     expect((await worker.ok('status_read', { role: 'direction' })).status_card?.figures).toEqual({ pending_owner: 1 })
-    expect((await worker.ok('slot_list')).slots).toEqual([])
+    expect((await worker.ok('slot_list', { full: true })).slots).toEqual([])
   })
 
   it('refuses worker writes and unauthenticated callers', async () => {

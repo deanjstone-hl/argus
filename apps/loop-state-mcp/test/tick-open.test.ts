@@ -68,7 +68,7 @@ describe('tick_open (issue 415)', () => {
     for (let number = 1; number <= 40; number += 1) {
       await afk.ok('slot_start', { issue: `deanjstone/argus#${1000 + number}`, thread_id: `worker-${number}`, host: 'wsl2' }).catch(() => undefined)
     }
-    const { slots: fullSlots } = await afk.ok('slot_list')
+    const { slots: fullSlots } = await afk.ok('slot_list', { full: true })
 
     const reply = await afk.call('tick_open', afkTick)
     const replyText = text(reply)

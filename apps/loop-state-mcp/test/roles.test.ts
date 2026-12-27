@@ -85,7 +85,7 @@ describe('caller role', () => {
       expect(result.isError, name).toBe(true)
     }
 
-    const listed = await afk.ok('slot_list')
+    const listed = await afk.ok('slot_list', { full: true })
     expect(listed.slots).toEqual([expect.objectContaining({ issue: ISSUE, state: 'running', report: null })])
   })
 
@@ -107,7 +107,7 @@ describe('caller role', () => {
       expect(result.isError, name).toBe(true)
     }
 
-    expect((await afk.ok('slot_list')).slots).toEqual([expect.objectContaining({ state: 'parked' })])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([expect.objectContaining({ state: 'parked' })])
     expect((await afk.ok('status_read')).last_tick_at).toBeNull()
   })
 

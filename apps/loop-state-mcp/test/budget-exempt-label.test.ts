@@ -80,7 +80,7 @@ describe('slot_start budget_exempt', () => {
     await afk.ok('status_tick', tick(0, { total_cap: 3 }))
     await afk.ok('slot_start', { issue: issue(1), thread_id: 'w1' })
     await afk.ok('slot_start', { issue: issue(2), thread_id: 'w2', budget_exempt: true })
-    const list = await afk.ok('slot_list')
+    const list = await afk.ok('slot_list', { full: true })
     const flags = Object.fromEntries((list.slots as { issue: string; budget_exempt: boolean }[]).map((slot) => [slot.issue, slot.budget_exempt]))
     expect(flags).toEqual({ [issue(1)]: false, [issue(2)]: true })
     expect((await afk.ok('status_read')).slots.budget_exempt_running).toBe(1)

@@ -28,7 +28,7 @@ describe('store-only ticket slots (argus#289)', () => {
     expect(wrongThread.isError).toBe(true)
 
     await worker.ok('slot_report', { issue: TICKET, thread_id: 'worker-ticket', outcome: 'complete', note: 'merged', pr: PR })
-    const listed = await afk.ok('slot_list')
+    const listed = await afk.ok('slot_list', { full: true })
     expect(listed.slots).toEqual([
       expect.objectContaining({ issue: GH_ISSUE, state: 'running', report: null }),
       expect.objectContaining({
@@ -48,7 +48,7 @@ describe('store-only ticket slots (argus#289)', () => {
       verified: VERIFIED,
       closed_at: clock.iso(),
     })
-    expect((await afk.ok('slot_list')).slots).toEqual([expect.objectContaining({ issue: GH_ISSUE })])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([expect.objectContaining({ issue: GH_ISSUE })])
   })
 
   it('supports park, unpark, await_ci (merge_on_green and red resume), slot_merged and slot_free', async () => {

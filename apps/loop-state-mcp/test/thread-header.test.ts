@@ -102,7 +102,7 @@ describe('a stray afk-token thread', () => {
     const result = await fork.call('slot_start', { issue: A, thread_id: WORKER, caller_thread_id: AFK_THREAD })
     expect(result.isError).toBe(true)
     expect(text(result)).toContain(FORK)
-    expect((await fork.ok('slot_list')).slots).toEqual([])
+    expect((await fork.ok('slot_list', { full: true })).slots).toEqual([])
   })
 
   it('cannot rebuild, close or free as the holder', async () => {
@@ -120,7 +120,7 @@ describe('a stray afk-token thread', () => {
       const result = await fork.call(tool, args)
       expect(result.isError, tool).toBe(true)
     }
-    expect((await holder.ok('slot_list')).slots).toHaveLength(1)
+    expect((await holder.ok('slot_list', { full: true })).slots).toHaveLength(1)
   })
 
   it('lets the holder start a slot', async () => {
@@ -144,7 +144,7 @@ describe('a worker reporting for a slot', () => {
     expect(report.isError).toBe(true)
     expect(wait.isError).toBe(true)
     expect(text(report)).toMatch(/X-T3-Thread-Id/)
-    expect((await impostor.ok('slot_list')).slots[0]).toMatchObject({ state: 'running', report: null })
+    expect((await impostor.ok('slot_list', { full: true })).slots[0]).toMatchObject({ state: 'running', report: null })
   })
 
   it('leaves no lease_conflict for the gate when it names a thread other than its own', async () => {
@@ -208,7 +208,7 @@ describe('a caller that sends no header yet', () => {
     expect(result.isError).toBe(true)
     expect(text(result)).toMatch(/X-T3-Thread-Id/)
     expect((await aquila.call('status_tick', tick(AQUILA_THREAD))).isError).toBe(true)
-    expect((await aquila.call('slot_list')).isError).toBeFalsy()
+    expect((await aquila.call('slot_list', { full: true })).isError).toBeFalsy()
     expect((await aquila.call('lease_read')).isError).toBeFalsy()
 
     const sending = await as('direction', AQUILA_THREAD)

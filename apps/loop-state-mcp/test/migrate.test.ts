@@ -16,7 +16,7 @@ describe('schema migrations', { timeout: MIGRATION_TEST_TIMEOUT_MS }, () => {
 
     const { as } = world({ path })
     const afk = await as('afk')
-    expect((await afk.ok('slot_list')).slots).toEqual([expect.objectContaining({ issue: 'deanjstone/argus#701', state: 'parked' })])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([expect.objectContaining({ issue: 'deanjstone/argus#701', state: 'parked' })])
     expect((await afk.ok('status_tick', { thread_id: AFK_THREAD, directives_version: 'v1', needs_owner: [] })).recorded).toBe(true)
     expect((await (await as('direction')).ok('ledger_read')).children).toEqual([])
 
@@ -42,7 +42,7 @@ describe('schema migrations', { timeout: MIGRATION_TEST_TIMEOUT_MS }, () => {
 
     const { as } = world({ path, leases: {} })
     const afk = await as('afk')
-    expect((await afk.ok('slot_list')).slots).toEqual([expect.objectContaining({ issue: 'deanjstone/argus#701', state: 'running', host: 'homelab' })])
+    expect((await afk.ok('slot_list', { full: true })).slots).toEqual([expect.objectContaining({ issue: 'deanjstone/argus#701', state: 'running', host: 'homelab' })])
     expect((await afk.ok('lease_read')).leases.afk).toMatchObject({ thread_id: AFK_THREAD, primary_thread_id: AFK_THREAD })
     const status = await afk.ok('status_read')
     expect(status).toMatchObject({
