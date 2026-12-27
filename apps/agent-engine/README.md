@@ -12,6 +12,8 @@ pnpm run test        # vitest
 
 Copy `.env.example` to `.env` and fill in the placeholders for local configuration.
 
+The server listens on `127.0.0.1` by default. `ARGUS_HOST` changes the listen address, and the engine has no sign-in of its own, so change it only behind something that signs callers in. Requests whose `Host` header is not loopback (`localhost`, `127.0.0.1`, `[::1]`) or listed in `ARGUS_ALLOWED_HOSTS` get `403`.
+
 ## Deploy
 
 ```bash
