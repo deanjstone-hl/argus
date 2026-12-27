@@ -56,9 +56,15 @@ describe('serializeTicket', () => {
     expect(() => serializeTicket({ ticket, body, extra: {} })).not.toThrow()
   })
 
-  it('refuses a record over the 128 KB limit', () => {
+  it('accepts a 150637-byte ticket (config#1294, the largest in the import)', () => {
+    const { ticket } = parseTicket(SAMPLE)
+    const body = 'x'.repeat(150637)
+    expect(() => serializeTicket({ ticket, body, extra: {} })).not.toThrow()
+  })
+
+  it('refuses a record over the 256 KB limit', () => {
     const { ticket } = parseTicket(SAMPLE)
     const huge = 'x'.repeat(MAX_RECORD_BYTES + 1)
-    expect(() => serializeTicket({ ticket, body: huge, extra: {} })).toThrow(/128 KB/)
+    expect(() => serializeTicket({ ticket, body: huge, extra: {} })).toThrow(/256 KB/)
   })
 })
