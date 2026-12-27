@@ -300,6 +300,75 @@ describe('deploy.sh proxy route guard', () => {
   });
 });
 
+// The service loads ~/.argus/agent-engine/.env (EnvironmentFile), so the guard
+// must read that file as well as the deploy shell. It runs before anything is
+// built or replaced, and it never prints the value.
+describe('deploy.sh proxy guard reads the engine .env (#442)', () => {
+  const ENGINE_ROUTE = 'https://engine.example.invalid (tailnet only)\n|-- / proxy http://127.0.0.1:3747\n';
+  const HOST = 'engine.example.invalid';
+  const writeEngineEnv = async (contents: string) => {
+    await mkdir(destDir, { recursive: true });
+    await writeFile(path.join(destDir, '.env'), contents);
+  };
+  const logLines = async () => (await readFile(stubLog, 'utf8')).split('\n');
+
+  it('passes when ARGUS_ALLOWED_HOSTS is set only in the engine .env', async () => {
+    await writeEngineEnv(`ARGUS_ALLOWED_HOSTS=${HOST}\n`);
+
+    const { stdout } = await runDeploy('local', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE });
+
+    expect(stdout).toContain('restarted and healthy');
+    expect(stdout).not.toContain(HOST);
+  });
+
+  it('passes when ARGUS_ALLOWED_HOSTS is set only in the shell', async () => {
+    const { stdout } = await runDeploy('local', {
+      FAKE_TAILSCALE_SERVE: ENGINE_ROUTE,
+      ARGUS_ALLOWED_HOSTS: HOST,
+    });
+
+    expect(stdout).toContain('restarted and healthy');
+  });
+
+  it('stops when the setting is in neither the shell nor the .env', async () => {
+    await writeEngineEnv('ARGUS_PORT=3747\n');
+
+    const result = runDeploy('local', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE });
+
+    await expect(result).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('ARGUS_ALLOWED_HOSTS'),
+    });
+  });
+
+  it('stops when the .env sets ARGUS_ALLOWED_HOSTS to an empty value', async () => {
+    await writeEngineEnv('ARGUS_ALLOWED_HOSTS=\n');
+
+    const result = runDeploy('local', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE });
+
+    await expect(result).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('ARGUS_ALLOWED_HOSTS'),
+    });
+  });
+
+  it('stops before anything is built or replaced', async () => {
+    await writeEngineEnv('ARGUS_ALLOWED_HOSTS=\n');
+
+    await expect(runDeploy('local', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE })).rejects.toMatchObject({ code: 1 });
+
+    const log = await logLines();
+    expect(log.some((line) => line.includes(' run') || line.includes(' install'))).toBe(false);
+    await expect(readFile(path.join(destDir, 'package.json'), 'utf8')).rejects.toThrow(/ENOENT/);
+  });
+
+  it('does not stop a server deploy, which restarts the remote unit instead', async () => {
+    const { stdout } = await runDeploy('server', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE });
+
+    expect(stdout).toContain('Server deploy complete');
+  });
+});
+
 describe('deploy.sh server', () => {
   it('does not restart the local unit while building for a server deploy', async () => {
     await runDeploy('server');
