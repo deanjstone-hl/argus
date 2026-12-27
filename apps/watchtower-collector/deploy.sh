@@ -160,6 +160,9 @@ HOST_REPORT_WSL2_UNITS="${HOST_REPORT_WSL2_UNITS:-agent-engine.service,memory-re
 # Compatibility until step 3 (cairn#683): the old VAULT_DIRS is still accepted.
 KB_DIRS="${KB_DIRS-${VAULT_DIRS-${HOME}/cairn,${HOME}/CORTEX}}"
 HOST_REPORT_WSL2_VAULTS="${HOST_REPORT_WSL2_VAULTS:-cairn,CORTEX}"
+# The label the vault cards are keyed under (`<host>:vault:<name>`). Written on every deploy, so
+# a hand edit to the env file never survives one (argus#404). The code default is `host`.
+VAULT_SYNC_HOST="${VAULT_SYNC_HOST:-homelab}"
 # The notice board on this host, on loopback (served by deanjstone-hl/ops-hub).
 NOTICE_BOARD_URL="${NOTICE_BOARD_URL:-http://127.0.0.1:3790}"
 # service_checks writes now go through the argus-watchtower-api Worker
@@ -212,6 +215,7 @@ chmod 600 "$ENV_FILE"
   [[ -n "$HOST_REPORT_WSL2_URL" ]] && echo "HOST_REPORT_WSL2_URL=${HOST_REPORT_WSL2_URL}"
   echo "HOST_REPORT_WSL2_UNITS=${HOST_REPORT_WSL2_UNITS}"
   echo "HOST_REPORT_WSL2_VAULTS=${HOST_REPORT_WSL2_VAULTS}"
+  echo "VAULT_SYNC_HOST=${VAULT_SYNC_HOST}"
   echo "KB_DIRS=${KB_DIRS}"
   echo "NOTICE_BOARD_URL=${NOTICE_BOARD_URL}"
   [[ -n "$NOTICE_BOARD_TOKEN" ]] && echo "NOTICE_BOARD_TOKEN=${NOTICE_BOARD_TOKEN}"

@@ -233,6 +233,24 @@ describe('deploy.sh D1 write flag (argus#66)', () => {
   })
 })
 
+describe('deploy.sh VAULT_SYNC_HOST (argus#404)', () => {
+  const envFile = () => path.join(home, '.config', 'argus', 'watchtower-collector.env')
+
+  it('writes the live host label, homelab, so a deploy keeps the homelab:vault:* cards', async () => {
+    await runDeploy()
+
+    expect(await readFile(envFile(), 'utf8')).toMatch(/^VAULT_SYNC_HOST=homelab$/m)
+  })
+
+  it('lets the deploy shell override the vault sync host label', async () => {
+    await runDeploy({ VAULT_SYNC_HOST: 'host-a' })
+
+    const written = await readFile(envFile(), 'utf8')
+    expect(written).toMatch(/^VAULT_SYNC_HOST=host-a$/m)
+    expect(written.match(/^VAULT_SYNC_HOST=/gm)).toHaveLength(1)
+  })
+})
+
 describe('deploy.sh GITHUB_RUNNER_REPOS (argus#276)', () => {
   const envFile = () => path.join(home, '.config', 'argus', 'watchtower-collector.env')
 
