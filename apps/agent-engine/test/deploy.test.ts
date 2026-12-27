@@ -268,7 +268,7 @@ describe('deploy.sh local restart', () => {
 // Host guard refuses unless ARGUS_ALLOWED_HOSTS names it. Restarting then gives
 // a green health check on 127.0.0.1 while proxied requests get 403.
 describe('deploy.sh proxy route guard', () => {
-  const ENGINE_ROUTE = 'https://engine.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:3747\n';
+  const ENGINE_ROUTE = 'https://engine.example.invalid (tailnet only)\n|-- / proxy http://127.0.0.1:3747\n';
 
   it('refuses the restart when a proxy route reaches the engine and ARGUS_ALLOWED_HOSTS is unset', async () => {
     const result = runDeploy('local', { FAKE_TAILSCALE_SERVE: ENGINE_ROUTE });
@@ -285,7 +285,7 @@ describe('deploy.sh proxy route guard', () => {
   it('restarts when ARGUS_ALLOWED_HOSTS is set for the proxied name', async () => {
     const { stdout } = await runDeploy('local', {
       FAKE_TAILSCALE_SERVE: ENGINE_ROUTE,
-      ARGUS_ALLOWED_HOSTS: 'engine.example.ts.net',
+      ARGUS_ALLOWED_HOSTS: 'engine.example.invalid',
     });
 
     expect(stdout).toContain('restarted and healthy');
@@ -293,7 +293,7 @@ describe('deploy.sh proxy route guard', () => {
 
   it('restarts when the proxy route points at a different port', async () => {
     const { stdout } = await runDeploy('local', {
-      FAKE_TAILSCALE_SERVE: 'https://other.example.ts.net (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n',
+      FAKE_TAILSCALE_SERVE: 'https://other.example.invalid (tailnet only)\n|-- / proxy http://127.0.0.1:8080\n',
     });
 
     expect(stdout).toContain('restarted and healthy');
