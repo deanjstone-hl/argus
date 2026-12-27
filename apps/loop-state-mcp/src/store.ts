@@ -90,6 +90,7 @@ export const TOOL_ROLES = {
   slot_rebuild: ['afk', 'direction'],
   status_tick: ['afk', 'direction'],
   tick_gate: ['afk', 'direction'],
+  tick_open: ['afk', 'direction'],
   status_read: ['afk', 'direction', 'worker'],
   lease_read: ['afk', 'direction'],
   lease_move: ['direction'],
