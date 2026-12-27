@@ -26,7 +26,7 @@ cloud sources, and [`watchtower-usage-shim`](../watchtower-usage-shim/) feeds it
 |---|---|---|
 | `GET /watchtower/health` | none | liveness |
 | `POST /watchtower/checks` | `Bearer WATCHTOWER_COLLECTOR_TOKEN` (skipped if the secret is unset) | collector writes one check |
-| `GET /watchtower/checks` | `Bearer` Supabase session JWT, verified (ES256) against the project JWKS at `SUPABASE_URL` | latest check per `service_key` |
+| `GET /watchtower/checks` | `Bearer WATCHTOWER_READ_TOKEN` (read-only service credential, fails closed when unset), or `Bearer` Supabase session JWT, verified (ES256) against the project JWKS at `SUPABASE_URL` | latest check per `service_key` |
 
 ## Run
 
@@ -56,7 +56,8 @@ stays here, beside the Worker's own tests.
   `origin/deploy`: `pnpm run worker:deploy` (`wrangler deploy`; the migrations are separate).
   Run it after a root `pnpm install`: the Worker bundles `@argus/watchtower-contract` from
   `packages/` through its workspace link.
-  The collector token is set with `wrangler secret put WATCHTOWER_COLLECTOR_TOKEN`;
+  The collector token is set with `wrangler secret put WATCHTOWER_COLLECTOR_TOKEN`; the read token
+  (the github-mcp `ai_plan_usage` caller, `GET /checks` only) with `wrangler secret put WATCHTOWER_READ_TOKEN`;
   `SUPABASE_URL` is a plain var in `wrangler.jsonc`. The `SUPABASE_JWT_SECRET` secret from the
   HS256 era is unused and can be removed with `wrangler secret delete SUPABASE_JWT_SECRET`.
 
