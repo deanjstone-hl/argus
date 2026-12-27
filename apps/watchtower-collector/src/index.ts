@@ -27,7 +27,7 @@ import { createGithubApi } from './github-api.js'
 import { createNoticeBoardAdapter } from './adapters/notice-board.js'
 import { createTimersAdapter, listUserTimers } from './timer-freshness.js'
 import { createT3StaleAdapter, defaultT3StaleDeps, runT3StaleCheck } from './t3-stale.js'
-import { createVaultSyncAdapters, defaultVaultSyncDeps, parseVaultList, resolveVaultDirs, resolveWsl2Vaults, runVaultSyncCheck } from './kb-sync.js'
+import { createVaultSyncAdapters, defaultVaultSyncDeps, parseVaultList, resolveVaultDirs, resolveVaultSyncHost, resolveWsl2Vaults, runVaultSyncCheck } from './kb-sync.js'
 import {
   createAiUsageAdapter,
   createLocalHostSource,
@@ -192,7 +192,7 @@ const vaultDirs = parseVaultList(resolveVaultDirs(process.env, home))
 const vaultSyncDeps = defaultVaultSyncDeps(process.env.VAULT_STALENESS_HOOK ?? `${home}/.argus/hooks/kb-staleness.sh`)
 adapters.push(
   ...createVaultSyncAdapters(
-    'homelab',
+    resolveVaultSyncHost(process.env),
     vaultDirs.map((vault) => vault.name),
     async (name) => {
       const vault = vaultDirs.find((candidate) => candidate.name === name)

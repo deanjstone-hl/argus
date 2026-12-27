@@ -391,7 +391,7 @@ The vault cards run argus-config's `hooks/kb-staleness.sh` once per vault
 (`VAULT_STALENESS_DIRS=<dir>`), the check behind the session-start `Vault sync:` line, so the two
 cannot disagree: unpublished commits waiting over 4 hours, or `origin/main` moved while the clone
 has not fetched for 4 hours. The card shows the hook's own words. The vault directories come from
-`KB_DIRS`, default `~/cairn,~/CORTEX`; the old `VAULT_DIRS` is still accepted until step 3
+`VAULT_SYNC_HOST` names the host the vault cards are keyed under, default `host` (the live homelab host must set it to keep its `homelab:vault:*` cards); `KB_DIRS`, default `~/cairn,~/CORTEX`; the old `VAULT_DIRS` is still accepted until step 3
 ([cairn/683](https://github.com/deanjstone/cairn/issues/683)).
 
 The notice-board card reads `GET /repos`, then the queued, claimed and dead messages of repos

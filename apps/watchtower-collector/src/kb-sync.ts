@@ -54,6 +54,11 @@ export function resolveVaultDirs(env: NodeJS.ProcessEnv, home: string): string {
   return env.KB_DIRS ?? env.VAULT_DIRS ?? `${home}/cairn,${home}/CORTEX`
 }
 
+// The host label the vault cards are keyed under. Neutral default; the live host sets VAULT_SYNC_HOST.
+export function resolveVaultSyncHost(env: NodeJS.ProcessEnv): string {
+  return env.VAULT_SYNC_HOST?.trim() || 'host'
+}
+
 // The vault names the WSL2 shim reports, matched to its directories.
 export function resolveWsl2Vaults(env: NodeJS.ProcessEnv): string {
   return env.HOST_REPORT_WSL2_VAULTS ?? 'cairn,CORTEX'
