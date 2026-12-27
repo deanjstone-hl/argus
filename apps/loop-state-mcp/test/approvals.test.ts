@@ -259,7 +259,7 @@ describe('POST /wake/check: pending_approvals', () => {
 describe('backwards compatibility', () => {
   it('a caller that has never sent pending_approvals sees the same tick results, with every slot at 0', async () => {
     const { afk } = await running()
-    const tick = await afk.ok('status_tick', tickBody())
+    const tick = await afk.ok('status_tick', tickBody({ full: true }))
     expect(tick).toMatchObject({ recorded: true, slots: { cap: 3, used: 2, free: 1, parked: 0, ready: 0, pending_approvals: {} } })
     for (const slot of (await afk.ok('slot_list')).slots) expect(slot.pending_approvals).toBe(0)
   })
