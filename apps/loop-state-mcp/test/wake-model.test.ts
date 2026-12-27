@@ -21,8 +21,8 @@ const HOMELAB_ISSUE = 'o/work#9'
 
 /** Who holds the afk lease: the WSL2 primary with a homelab standby beside it, or a homelab thread that is the primary. */
 const HOLDERS = ['wsl2-primary', 'homelab-primary'] as const
-/** The one homelab slot: none, running, parked on a question, parked on an approval prompt, or un-parked. */
-const HOMELAB_SLOTS = ['none', 'running', 'parked', 'parked-on-prompt', 'ready'] as const
+/** The one homelab slot: none, running, parked on a question, running under an approval prompt, or un-parked. */
+const HOMELAB_SLOTS = ['none', 'running', 'parked', 'running-on-prompt', 'ready'] as const
 /** What the holder's last tick wrote in `errors`. */
 const ERRORS = {
   none: [],
@@ -82,8 +82,8 @@ function build(world: World): { store: Store; holderThread: string } {
   if (world.wsl2Running) store.slotStart('afk', WSL2_ISSUE, 'worker-1', 'wsl2', holderThread)
   if (world.homelabSlot !== 'none') {
     store.slotStart('afk', HOMELAB_ISSUE, 'worker-9', 'homelab', holderThread)
-    if (world.homelabSlot === 'parked-on-prompt') tick({ pending_approvals: { [HOMELAB_ISSUE]: 1 } })
-    if (world.homelabSlot !== 'running') store.slotPark('afk', HOMELAB_ISSUE, 'model', caller)
+    if (world.homelabSlot === 'running-on-prompt') tick({ pending_approvals: { [HOMELAB_ISSUE]: 1 } })
+    if (world.homelabSlot === 'parked' || world.homelabSlot === 'ready') store.slotPark('afk', HOMELAB_ISSUE, 'model', caller)
     if (world.homelabSlot === 'ready') store.slotUnpark('direction', HOMELAB_ISSUE, 'answered')
   }
   // The holder's last model tick: it has seen every slot change above, and carries the errors under test.
@@ -95,9 +95,9 @@ function build(world: World): { store: Store; holderThread: string } {
 const poll = (store: Store, host: 'wsl2' | 'homelab', thread_id: string, takeable: number) =>
   store.wakeCheck('afk', { role: 'afk', host, thread_id, directives_version: 'v1', needs_owner: [], window_used_percent: 20, takeable }).reason
 
-/** The slots holding a place per host: a running slot, and one parked on an approval prompt. */
+/** The slots holding a place per host: a running slot, and one still running under an approval prompt. */
 function placed(world: World): { wsl2: number; homelab: number } {
-  return { wsl2: world.wsl2Running ? 1 : 0, homelab: world.homelabSlot === 'running' || world.homelabSlot === 'parked-on-prompt' ? 1 : 0 }
+  return { wsl2: world.wsl2Running ? 1 : 0, homelab: world.homelabSlot === 'running' || world.homelabSlot === 'running-on-prompt' ? 1 : 0 }
 }
 
 /** Whether the holder could start a takeable issue: room under the total cap, and on a host it may start on. */
@@ -114,7 +114,7 @@ function holderHasRoom(world: World): boolean {
 function standbyAnswer(world: World): string {
   if (!world.holderAlive) return 'failover'
   // Only a running worker has a report to settle, and only when the holder says it could not reach it (argus#57).
-  return world.homelabSlot === 'running' && world.errors === 'drain-left names the homelab slot' ? 'drain' : 'primary_alive'
+  return (world.homelabSlot === 'running' || world.homelabSlot === 'running-on-prompt') && world.errors === 'drain-left names the homelab slot' ? 'drain' : 'primary_alive'
 }
 
 /** Checks one world. Returns the broken rule, or null. */
@@ -134,6 +134,10 @@ function check(world: World): string | null {
   const { store, holderThread } = build(world)
   try {
     const told = poll(store, world.holder === 'wsl2-primary' ? 'wsl2' : 'homelab', holderThread, world.takeable)
+    // A worker still running under a live prompt is told first: the AFK thread interrupts it and parks it (argus#416).
+    if (world.homelabSlot === 'running-on-prompt') {
+      return told === 'pending_approvals' ? null : `a running slot waits on an approval prompt, but the holder is told ${told}, not pending_approvals`
+    }
     const wantsSlot = holderHasRoom(world)
     if (wantsSlot && told !== 'free_slot') return `the holder has room to start a takeable issue but is told ${told}, not free_slot`
     if (!wantsSlot && told !== 'quiet') return `the holder cannot start anything and nothing changed, but is told ${told}, not quiet`
@@ -167,8 +171,8 @@ describe('afk wake targeting', () => {
     expect(explain({ ...base, holder: 'homelab-primary', homelabSlot: 'running', takeable: 1 })).toBe('none')
   })
 
-  it('replays argus-config#1357: a homelab slot parked on an approval prompt leaves no free homelab slot to wake for', () => {
-    expect(explain({ ...base, wsl2Running: true, homelabSlot: 'parked-on-prompt', takeable: 1 })).toBe('none')
+  it('replays argus-config#1357: a homelab slot still running under a live approval prompt wakes the AFK thread to interrupt it, not for a free slot', () => {
+    expect(explain({ ...base, wsl2Running: true, homelabSlot: 'running-on-prompt', takeable: 1 })).toBe('none')
   })
 
   it('answers every arrangement of holder, liveness, slots, tick errors and takeable by the rule', () => {
