@@ -522,3 +522,23 @@ describe('createCcusageRunner: priority', () => {
     expect(state.calls.map((call) => call.file)).toEqual(['nice', process.execPath, process.execPath])
   })
 })
+
+describe('createCcusageRunner: first scan through the catch-up lane', () => {
+  const WRAPPER = '/opt/catchup/catchup-heavy.sh'
+
+  it('sends only the first scan through the wrapper, then scans as before', async () => {
+    const run = runner({ catchupWrapper: WRAPPER })
+    await run(MONTHLY)
+    await run(DAILY)
+
+    expect(state.calls).toHaveLength(2)
+    expect(state.calls[0]?.args).toContain(WRAPPER)
+    expect(state.calls[1]?.args).not.toContain(WRAPPER)
+  })
+
+  it('runs every scan directly when no wrapper is configured', async () => {
+    await runner()(MONTHLY)
+
+    expect(state.calls.some((call) => call.args.includes(WRAPPER))).toBe(false)
+  })
+})
