@@ -14,7 +14,7 @@ interface Slot {
 }
 
 async function slots(caller: { ok: (name: string, args?: Record<string, unknown>) => Promise<any> }, state?: string) {
-  const result = await caller.ok('slot_list', state ? { state } : {})
+  const result = await caller.ok('slot_list', state ? { state, full: true } : { full: true })
   return result.slots as Slot[]
 }
 
