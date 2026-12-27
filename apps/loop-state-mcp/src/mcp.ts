@@ -470,16 +470,16 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
     {
       title: 'List slots',
       description:
-        'Every current slot, oldest first, with its thread, state and any worker report. full: false returns compact rows (issue, state, host, thread_id and the PR when there is one); the default, and full: true, return every field.',
+        'Every current slot, oldest first. The default returns compact rows (issue, state, host, thread_id and the PR when there is one); full: true returns every field, including any worker report.',
       inputSchema: {
         state: z.enum(SLOT_STATES).optional(),
-        full: z.boolean().optional().describe('false: compact rows (issue, state, host, thread_id, pr). Default true: every field, as before.'),
+        full: z.boolean().optional().describe('Default false: compact rows (issue, state, host, thread_id, pr). true: every field, including the worker report.'),
       },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
     guarded((args) => {
       const slots = store.slotList(role, args.state)
-      return { slots: args.full === false ? slots.map(compactSlot) : slots }
+      return { slots: args.full === true ? slots : slots.map(compactSlot) }
     }),
   )
 

@@ -28,7 +28,7 @@ token. A caller sees only the tools its role may call, and the store refuses the
 | `slot_report`, `slot_await_ci` | | | ✓ (its own slot only) |
 | `status_tick`, `tick_gate` | ✓ | ✓ | |
 | `tick_open` (issue 415: `tick_gate` plus both leases, compact slots and, for direction, open children and outage in one call) | ✓ | ✓ | |
-| `slot_list` (`full: false` for compact rows: issue, state, host, thread_id, pr), `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
+| `slot_list` (compact rows by default: issue, state, host, thread_id, pr; `full: true` for every field), `status_read` | ✓ | ✓ | ✓ (lowest-privilege role for the ops-hub slots reporter) |
 | `slot_rebuild` | ✓ | ✓ (applies only while no `afk` lease is held) | |
 | `lease_read` | ✓ | ✓ | |
 | `directives_read` | ✓ | ✓ | |
