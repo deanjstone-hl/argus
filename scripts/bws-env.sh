@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Runs one command with values read on the host from Bitwarden Secrets Manager (BWS), so a deploy
-# workflow is handed no token (argus#325; the pattern of deanjstone/memory-mcp#156).
+# workflow is handed no token (argus#325; the pattern of deanjstone/agent-memory's memory-mcp#156, now in deanjstone/agent-memory).
 #
 #   bash scripts/bws-env.sh KEY[=VARIABLE] ... -- command [args...]
 #   bash scripts/bws-env.sh --check KEY ...      # "KEY set" or "KEY not set", never a value
