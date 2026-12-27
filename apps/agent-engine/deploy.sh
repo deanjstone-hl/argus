@@ -22,15 +22,36 @@ fail() { echo; echo "✗ $*" >&2; exit 1; }
 # Host guard refuses any name not in ARGUS_ALLOWED_HOSTS, and the 127.0.0.1
 # health check would still pass, so a restart would ship a green deploy that
 # 403s every proxied request.
+# The service loads ~/.argus/agent-engine/.env (EnvironmentFile), so a value there
+# counts as much as one in this shell. Only the presence of a value is ever
+# reported; the value itself is never printed.
+engine_env_allowed_hosts() {
+  local env_file="${DEST_DIR}/.env"
+  [[ -f "${env_file}" ]] || return 0
+  sed -n 's/^[[:space:]]*\(export[[:space:]]\+\)\?ARGUS_ALLOWED_HOSTS=//p' "${env_file}" \
+    | tail -n 1 | tr -d "\"' \t\r"
+}
+
+allowed_hosts_configured() {
+  [[ -n "${ARGUS_ALLOWED_HOSTS:-}" || -n "$(engine_env_allowed_hosts)" ]]
+}
+
 proxied_without_allowed_hosts() {
   local serve_status
   serve_status="$(tailscale serve status 2>/dev/null || true)"
   [[ "${serve_status}" =~ proxy\ https?://(127\.0\.0\.1|localhost):${ARGUS_PORT:-3747}([^0-9]|$) ]] || return 1
-  [[ -z "${ARGUS_ALLOWED_HOSTS:-}" ]]
+  ! allowed_hosts_configured
 }
 
 case "$TARGET" in
   local)
+    # Runs before anything is built or replaced (#442). A server deploy calls
+    # this script with ARGUS_DEPLOY_NO_RESTART set and restarts the remote unit
+    # itself, so the check is skipped there.
+    if [[ -z "${ARGUS_DEPLOY_NO_RESTART:-}" ]] && proxied_without_allowed_hosts; then
+      fail "a tailscale serve route proxies to the engine, but ARGUS_ALLOWED_HOSTS is unset in this shell and in ${DEST_DIR}/.env: the Host guard would 403 every proxied request. Set ARGUS_ALLOWED_HOSTS to the proxied host name in ${DEST_DIR}/.env (see apps/agent-engine/README.md) and deploy again. Nothing was built or restarted."
+    fi
+
     step "[1/5] Checking prerequisites (local)"
     command -v node &>/dev/null && ok "node found ($(node --version))"   || fail "node not found"
     command -v pnpm &>/dev/null && ok "pnpm found ($(pnpm --version))"  || fail "pnpm not found"
@@ -86,9 +107,6 @@ WORKSPACE
     if [[ -n "${ARGUS_DEPLOY_NO_RESTART:-}" ]]; then
       RESULT="Deploy complete — runtime built (restart skipped: server deploy)"
     else
-      if proxied_without_allowed_hosts; then
-        fail "a tailscale serve route proxies to the engine, but ARGUS_ALLOWED_HOSTS is unset: the Host guard would 403 every proxied request. Set ARGUS_ALLOWED_HOSTS to the proxied host name (see apps/agent-engine/README.md) and deploy again. Nothing was restarted."
-      fi
       step "[5/5] Restarting ${SERVICE}"
       # Without a restart the old process keeps serving the old code (#802).
       if command -v systemctl &>/dev/null && systemctl --user cat "${SERVICE}" &>/dev/null; then
