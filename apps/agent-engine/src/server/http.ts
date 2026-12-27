@@ -14,6 +14,7 @@ import { LiveNoteRefreshExecutor } from '../core/LiveNotes.js';
 import { createSupabaseGraphReader, createSupabaseLiveNoteStore } from '../core/LiveNoteStore.js';
 import { createTransformersEmbedder } from '../models/TransformersEmbedder.js';
 import { browserAccessConfigFromEnv, createBrowserAccess } from './browserAccess.js';
+import { isAllowedHost, listenHostFromEnv } from './hostGuard.js';
 import { createIdentityRoutes, loadIdentity } from './identity.js';
 import type {
   DAGPlan,
@@ -27,6 +28,11 @@ const app = new Hono();
 // changes need no restart-order coordination. Registered before the routes,
 // because Hono runs middleware in registration order.
 const browserAccess = createBrowserAccess(() => browserAccessConfigFromEnv(process.env));
+// A rebound DNS name reaches the loopback listener with its own Host header: refuse any name not in hostGuard.
+app.use('*', async (c, next) => {
+  if (!isAllowedHost(c.req.header('host'), process.env)) return c.json({ error: 'host not allowed' }, 403);
+  return next();
+});
 app.use('/health', browserAccess.cors);
 app.use('/task/run-plan', browserAccess.cors, browserAccess.requireOwner);
 app.use('/task/live-notes/*', browserAccess.cors, browserAccess.requireOwner);
@@ -266,7 +272,7 @@ const server = createServer(async (req, res) => {
 const isMainModule = process.argv[1] !== undefined && import.meta.url === pathToFileURL(process.argv[1]).href;
 
 if (isMainModule) {
-  server.listen(PORT, () => {
+  server.listen(PORT, listenHostFromEnv(process.env), () => {
     console.log(`ARGUS HTTP server listening on port ${PORT}`);
   });
 }
