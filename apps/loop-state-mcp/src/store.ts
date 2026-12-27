@@ -3059,6 +3059,13 @@ export function openStore(options: StoreOptions) {
         const at = now()
         if (existing?.state === 'awaiting_ci') throw new Refused(`${issue} awaits CI: it resumes only after Aquila resumes it (slot_resume_ci)`)
         if (existing?.state === 'merged') throw new Refused(`${issue} is merged: its PR has merged, so it waits only to be closed (slot_close)`)
+        // argus#239: the worker that holds a running slot, resumed on another provider, corrects the slot's provider.
+        // It keeps its place, so no cap check runs; the event records what it was.
+        if (existing?.state === 'running' && existing.thread_id === threadId && normalizedProvider !== undefined && existing.provider !== normalizedProvider) {
+          db.prepare('UPDATE slots SET provider = ?, updated_at = ? WHERE issue = ?').run(normalizedProvider, at, issue)
+          record('slot_provider_set', role, issue, threadId, { provider: normalizedProvider, was: existing.provider ?? null })
+          return withWarning(toShownSlot(selectSlot.get(issue) as Row), warning)
+        }
         // argus-config#1688: a ready slot that kept its place goes back to running with the same worker, no cap check.
         const keepsPlace = existing?.state === 'ready' && Number(existing.holds_place) === 1 && existing.thread_id === threadId
         if (existing?.state !== 'running' && !keepsPlace) requireRoomForSlot(host, issue, budgetExempt, model, normalizedProvider, normalizedMap)
