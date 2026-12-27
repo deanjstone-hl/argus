@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import worker from '../src/worker/index'
 
 const TEST_COLLECTOR_TOKEN = 'test-collector-token'
+const TEST_READ_TOKEN = 'test-read-token'
 const TEST_SUPABASE_URL = 'https://test-project.supabase.co'
 const TEST_ISSUER = `${TEST_SUPABASE_URL}/auth/v1`
 const TEST_JWKS_URL = `${TEST_ISSUER}/.well-known/jwks.json`
@@ -37,6 +38,7 @@ beforeEach(async () => {
   await env.DB.exec('DELETE FROM service_checks')
   await env.DB.exec('DELETE FROM service_checks_latest')
   env.WATCHTOWER_COLLECTOR_TOKEN = TEST_COLLECTOR_TOKEN
+  env.WATCHTOWER_READ_TOKEN = TEST_READ_TOKEN
 })
 
 interface SignOptions {
@@ -271,6 +273,54 @@ describe('GET /watchtower/checks', () => {
 // not checked in 3 days, but only while the collector is demonstrably alive
 // (some row is newer than 3 days). If every row is older, the collector is
 // what stopped, and the cards stay up so the client's Stale badge shows it.
+describe('GET /watchtower/checks with the read service token', () => {
+  it('accepts the read token and returns the checks', async () => {
+    const res = await fetchWorker('/checks', { headers: { authorization: `Bearer ${TEST_READ_TOKEN}` } })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual([])
+  })
+
+  it('refuses a wrong read token', async () => {
+    const res = await fetchWorker('/checks', { headers: { authorization: 'Bearer wrong-token' } })
+    expect(res.status).toBe(401)
+  })
+
+  it('refuses the bare read token without the Bearer scheme', async () => {
+    const res = await fetchWorker('/checks', { headers: { authorization: TEST_READ_TOKEN } })
+    expect(res.status).toBe(401)
+  })
+
+  it.each([
+    ['unset', undefined],
+    ['empty', ''],
+  ])('fails closed when the read token is %s', async (_label, token) => {
+    const headers: Array<Record<string, string>> = [
+      {},
+      { authorization: 'Bearer undefined' },
+      { authorization: 'Bearer ' },
+      { authorization: `Bearer ${token ?? ''}` },
+    ]
+    for (const header of headers) {
+      const res = await fetchWorker('/checks', { headers: header }, { WATCHTOWER_READ_TOKEN: token })
+      expect(res.status).toBe(401)
+    }
+  })
+
+  it('refuses the read token on every write route', async () => {
+    const res = await fetchWorker('/checks', {
+      method: 'POST',
+      headers: { authorization: `Bearer ${TEST_READ_TOKEN}` },
+      body: JSON.stringify({ service_key: 'x', host: 'homelab', status: 'healthy' }),
+    })
+    expect(res.status).toBe(401)
+  })
+
+  it('refuses the collector token on GET, so the read path is not the write path', async () => {
+    const res = await fetchWorker('/checks', { headers: { authorization: `Bearer ${TEST_COLLECTOR_TOKEN}` } })
+    expect(res.status).toBe(401)
+  })
+})
+
 describe('GET /watchtower/checks stale rows', () => {
   const DAY_MS = 24 * 60 * 60 * 1000
 

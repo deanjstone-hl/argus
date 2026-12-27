@@ -4,6 +4,7 @@
 // namespaced Cloudflare.Env — same pattern as apps/memory-mcp/src/env.d.ts.
 interface WatchtowerApiSecrets {
   WATCHTOWER_COLLECTOR_TOKEN?: string
+  WATCHTOWER_READ_TOKEN?: string
 }
 
 // Both interfaces below are intentionally empty — this is TypeScript
