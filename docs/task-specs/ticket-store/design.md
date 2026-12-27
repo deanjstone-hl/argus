@@ -61,7 +61,7 @@ Rules:
 
 - **Ids cannot collide** when two hosts file while offline. An id is the title's slug plus six random hex characters.
 - **Unknown front matter is kept** on every rewrite. A tool that edits the ticket must not drop a key it does not know.
-- **Record limit: 32 KB** per file (owner, 13 Dec 2026). A write over the limit is refused.
+- **Record limit: 256 KB** per file (owner, 15 Dec 2026, argus#279; first set at 32 KB on 13 Dec 2026, then 128 KB). A write over the limit is refused.
 - **`blocked_by` is stored once.** A ticket's blockers are read from its own file; the reverse link is derived by the index.
 
 ## Ranking

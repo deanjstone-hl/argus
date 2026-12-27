@@ -1,7 +1,10 @@
 import { parse, stringify } from 'yaml'
 
-/** The record limit the owner approved for one ticket file (13 Dec 2026). */
-export const MAX_RECORD_BYTES = 128 * 1024
+/**
+ * The record limit for one ticket file. The owner raised it so a ticket with its full
+ * comment thread fits, with headroom (argus#279, 15 Dec 2026, 11:04 AEDT).
+ */
+export const MAX_RECORD_BYTES = 256 * 1024
 
 export const TICKET_TYPES = ['bug', 'security', 'efficiency', 'feat', 'dev'] as const
 export type TicketType = (typeof TICKET_TYPES)[number]
