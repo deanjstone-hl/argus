@@ -3089,10 +3089,10 @@ export function openStore(options: StoreOptions) {
     },
 
     /**
-     * argus-config#1688: a slot parked while its worker waits on a tool-approval prompt keeps its place under the
-     * caps (`holds_place`). The worker is still resident and resumes the moment the owner answers the prompt, so
-     * giving its place to another start put more workers on the host than its cap. The server knows from the
-     * `pending_approvals` a tick reported for the slot; `pendingApprovals` is the count the parking tick read itself.
+     * argus#416: a slot whose worker still waits on a live approval prompt cannot be parked. The worker is resident and
+     * resumes the moment the owner answers, so a parked slot would drop out of the caps while it still runs. The prompt
+     * is live when a tick reported `pending_approvals` above 0 for the slot, or the parking call passes one; park after
+     * the interrupt, once a tick reports 0. `pendingApprovals` is the count the parking tick read itself.
      */
     slotPark(role: Role, named: string, note?: string, caller: SlotCaller = {}, pendingApprovals = 0): SlotWrite {
       permit(role, 'slot_park')
@@ -3102,14 +3102,11 @@ export function openStore(options: StoreOptions) {
         const warning = requireAfkLease(role, 'slot_park', caller, issue, slotHostOf(issue))
         const row = slotOrRefuse(issue)
         requireState(row, 'running', 'park')
-        const holdsPlace = Number(row.pending_approvals) > 0 || pendingApprovals > 0
-        db.prepare("UPDATE slots SET state = 'parked', note = ?, pending_approvals = 0, holds_place = ?, updated_at = ? WHERE issue = ?").run(
-          note ?? null,
-          holdsPlace ? 1 : 0,
-          now(),
-          issue,
-        )
-        record('slot_parked', role, issue, String(row.thread_id), { note: note ?? null, ...(holdsPlace ? { holds_place: true } : {}) })
+        if (Number(row.pending_approvals) > 0 || pendingApprovals > 0) {
+          throw new Refused(`the approval prompt is still live for ${issue}: interrupt its thread, then park once a tick reports 0 (argus#416)`)
+        }
+        db.prepare("UPDATE slots SET state = 'parked', note = ?, pending_approvals = 0, holds_place = 0, updated_at = ? WHERE issue = ?").run(note ?? null, now(), issue)
+        record('slot_parked', role, issue, String(row.thread_id), { note: note ?? null })
         return withWarning(toShownSlot(selectSlot.get(issue) as Row), warning)
       })
     },

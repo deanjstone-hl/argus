@@ -68,18 +68,13 @@ went `ready` because the caps were full may report and finish there, and Aquila 
 Running slots count against the cap; parked, ready and awaiting_ci ones do not, with one exception. The worker
 only reports: the AFK loop reads the report on its next tick, verifies it, and closes or parks the slot.
 
-**A slot parked on an approval prompt keeps its place** ([argus-config/1688](https://github.com/deanjstone-hl/argus-config/issues/1688)).
+**A slot with a live approval prompt cannot be parked** ([argus#416](https://github.com/deanjstone/argus/issues/416)).
 A worker blocked on a tool-approval prompt is still resident, and it resumes the moment the owner answers the
-prompt, with no `slot_start` in between. If its parked slot gave up its place, the next start would put more
-workers on the host than its cap: on 25 Nov 2026 that put five workers on a WSL2 capped at two. So `slot_park`
-sets `holds_place: true` when a tick reported `pending_approvals` above 0 for the slot, or when the call itself
-passes `pending_approvals` above 0. A slot that holds its place counts toward the total, effective and host caps
-and the one-at-a-time exempt rules exactly as a running one, while it is `parked` and after `slot_unpark` makes it
-`ready`. `status_read` counts it in `slots.used` and `slots.hosts.<host>.used`, and reports how many there are as
-`slots.holding`. `slot_start` with the same `thread_id` returns it to `running` without a cap check, since it never
-left; a start on another thread is a new worker and is checked as usual. `slot_close`, `slot_free` and the return
-to `running` end the hold. A slot parked with no prompt pending (a `needs:owner` question, the worker's turn over)
-gives its place up as before.
+prompt, with no `slot_start` in between. So `slot_park` refuses a slot while a tick reports `pending_approvals`
+above 0 for it, or the call passes `pending_approvals` above 0. The refusal names the interrupt: interrupt the
+thread, let a tick report 0, then park. A parked slot never holds a place; the one that held a place (argus-config/1688)
+is gone. A slot parked with no prompt pending (a `needs:owner` question, the worker's turn over) gives its place up
+as before.
 
 **Awaiting CI** (argus-config#1169). A worker whose PR is open and whose checks have started calls
 `slot_await_ci` (`issue`, `thread_id`, `ref`: the PR URL, the SHA pushed to the issue's own trunk repo's `main`, or
@@ -871,11 +866,10 @@ it to `status_tick` as `pending_approvals`, an optional map keyed by issue
 - **Read back** as `pending_approvals` on every slot (`slot_list`, `slot_start` and the rest; `0`
   by default) and as `status_read` `slots.pending_approvals`, a map of the running slots above 0.
 - **Cleared** by `slot_park`, `slot_close`, `slot_free`, a restart of a ready slot and a rebuild
-  that moves a slot out of `running`. Only a running slot counts. A `slot_park` that clears a count
-  above 0 keeps the slot's place under the caps (`holds_place`, see Slots above).
+  that moves a slot out of `running`. Only a running slot counts. A `slot_park` is refused while the count is above 0.
 - **Wakes the AFK thread**, not Aquila: `POST /wake/check` answers `wake: true`,
   `reason: "pending_approvals"` for the `afk` holder while any running slot is above 0, at any
-  window pressure (parking costs no slot). The AFK tick parks the slot with `needs:owner` and
+  window pressure (parking costs no slot). The AFK tick interrupts the thread, then parks the slot with `needs:owner` and
   messages Aquila, which is what clears the reason; a tick that reports the count and leaves the
   slot running keeps it waking, and the unanswered-wake rule applies as for any wake.
 - Only `status_tick` takes the field. `tick_gate` ignores it and carries the counts forward.
