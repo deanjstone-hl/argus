@@ -30,6 +30,7 @@ configure and deploy it, including its environment variable names.
 
 - Node.js 22 or newer (`engines.node` is `>=22`).
 - pnpm 12.13.0, pinned by `packageManager` in `package.json`. pnpm only: never npm or yarn.
+- Optional: the CodeGraph trial. `.mcp.json` starts `argus-config/scripts/codegraph-serve.sh`, which serves one session at a time and exits quietly when the install is absent. Nothing needs to be set up for the rest of the repo to work.
 
 ## Setup and checks
 
