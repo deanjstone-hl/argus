@@ -89,9 +89,13 @@ export function world({ leases = { afk: AFK_THREAD, direction: AQUILA_THREAD }, 
     return client
   }
 
-  /** `threadHeader` is the thread id the harness's headersHelper sends as X-T3-Thread-Id (argus#51); omitted, the caller sends none. */
-  async function as(role: Role, threadHeader?: string) {
-    const client = await connect(TOKENS[role], threadHeader)
+  /**
+   * `threadHeader` is the thread id the harness's headersHelper sends as X-T3-Thread-Id (argus#51). Omitted, a direction
+   * session sends the direction lease holder's id (issue 439: its writes are checked against the lease); `null` sends none.
+   */
+  async function as(role: Role, threadHeader?: string | null) {
+    const header = threadHeader === null ? undefined : (threadHeader ?? (role === 'direction' ? leases.direction : undefined))
+    const client = await connect(TOKENS[role], header)
     const call = async (name: string, args: Record<string, unknown> = {}) =>
       (await client.callTool({ name, arguments: args })) as ToolResult
     /** Call a tool that must succeed and return its JSON result. */

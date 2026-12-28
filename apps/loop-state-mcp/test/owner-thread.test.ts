@@ -67,7 +67,7 @@ describe('owner_thread_set', () => {
 
   it('must name the caller thread', async () => {
     const { as } = world()
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     await aquila.ok('owner_turn', { caller_thread_id: AQUILA_THREAD })
     const result = await aquila.call('owner_thread_set', { host: 'wsl2', thread_id: OWNER })
     expect(result.isError).toBe(true)
@@ -202,7 +202,7 @@ describe('every other loop-state write from the owner thread is refused, naming 
 
   it('is refused when the call names the owner thread but the header is absent', async () => {
     const { as, aquila } = await registered()
-    const headerless = await as('direction')
+    const headerless = await as('direction', null)
     const result = await headerless.call('tick_gate', tick(OWNER))
     expect(result.isError).toBe(true)
     expect(text(result)).toContain(AQUILA_THREAD)
@@ -266,7 +266,9 @@ describe('with no owner_thread_id registered', () => {
     const turn = await stray.call('owner_turn', { caller_thread_id: STRAY })
     expect(turn.isError).toBe(true)
     expect(text(turn)).toMatch(/direction lease/)
-    // an unregistered thread's lease writes are not stopped by this feature: as before, they are the lease's own checks
-    expect((await stray.call('away_note', { text: 'x' })).isError).toBeFalsy()
+    // issue 439: a direction write from an unregistered thread is refused too, naming the holder
+    const note = await stray.call('away_note', { text: 'x' })
+    expect(note.isError).toBe(true)
+    expect(text(note)).toMatch(/direction lease/)
   })
 })

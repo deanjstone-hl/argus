@@ -184,7 +184,7 @@ describe('a worker reporting for a slot', () => {
 describe('a caller that sends no header yet', () => {
   it('is accepted, so callers keep working until the helper ships', async () => {
     const { as } = world()
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     expect((await aquila.call('owner_turn', { caller_thread_id: AQUILA_THREAD })).isError).toBeFalsy()
     expect((await aquila.call('status_tick', tick(AQUILA_THREAD))).isError).toBeFalsy()
   })
@@ -192,7 +192,7 @@ describe('a caller that sends no header yet', () => {
   it('is logged once per thread, so the rollout shows who still sends none', async () => {
     const notices: string[] = []
     const { as } = world({ warn: (message) => notices.push(message) })
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     await aquila.call('owner_turn', { caller_thread_id: AQUILA_THREAD })
     await aquila.call('owner_turn', { caller_thread_id: AQUILA_THREAD })
     expect(notices).toHaveLength(1)
@@ -202,7 +202,7 @@ describe('a caller that sends no header yet', () => {
 
   it('is refused on an identity call once the server runs with requireThreadHeader, and still reads', async () => {
     const { as } = world({ requireThreadHeader: true })
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
 
     const result = await aquila.call('owner_turn', { caller_thread_id: AQUILA_THREAD })
     expect(result.isError).toBe(true)

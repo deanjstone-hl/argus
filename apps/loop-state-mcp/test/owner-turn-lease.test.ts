@@ -14,7 +14,7 @@ const presence = async (caller: Awaited<ReturnType<ReturnType<typeof world>['as'
 describe('owner_turn needs the direction lease', () => {
   it('records the turn from the holder', async () => {
     const { as, clock } = world()
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
 
     const result = await aquila.ok('owner_turn', { caller_thread_id: AQUILA_THREAD })
     expect(result.warning).toBeUndefined()
@@ -23,8 +23,8 @@ describe('owner_turn needs the direction lease', () => {
 
   it('refuses a thread that is not the holder, naming the holder, and records no turn', async () => {
     const { as } = world()
-    const aquila = await as('direction')
-    await aquila.ok('away_note', { text: 'pending line' })
+    const aquila = await as('direction', null)
+    await aquila.ok('away_note', { text: 'pending line', caller_thread_id: AQUILA_THREAD })
 
     const result = await aquila.call('owner_turn', { caller_thread_id: STRAY, stepping_away: true })
     expect(result.isError).toBe(true)
@@ -36,7 +36,7 @@ describe('owner_turn needs the direction lease', () => {
 
   it('refuses a caller when nobody holds the direction lease', async () => {
     const { as } = world({ leases: {} })
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     const result = await aquila.call('owner_turn', { caller_thread_id: AQUILA_THREAD })
     expect(result.isError).toBe(true)
     expect(text(result)).toMatch(/no thread holds the direction lease/)
@@ -45,7 +45,7 @@ describe('owner_turn needs the direction lease', () => {
 
   it("tells Aquila's next gate about a refused turn, as a lease conflict", async () => {
     const { as } = world()
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     await aquila.ok('status_tick', tick(AQUILA_THREAD))
 
     await aquila.call('owner_turn', { caller_thread_id: STRAY })
@@ -56,7 +56,7 @@ describe('owner_turn needs the direction lease', () => {
 describe('owner_turn with no caller_thread_id', () => {
   it('is accepted with a warning and an event for one release, so a charter that has not been updated keeps working', async () => {
     const { as, clock } = world()
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     await aquila.ok('status_tick', tick(AQUILA_THREAD))
 
     const result = await aquila.ok('owner_turn')
@@ -70,7 +70,7 @@ describe('owner_turn with no caller_thread_id', () => {
 
   it('is refused once the server runs with requireCallerThread', async () => {
     const { as } = world({ requireCallerThread: true })
-    const aquila = await as('direction')
+    const aquila = await as('direction', null)
     const result = await aquila.call('owner_turn')
     expect(result.isError).toBe(true)
     expect(text(result)).toMatch(/caller_thread_id/)
