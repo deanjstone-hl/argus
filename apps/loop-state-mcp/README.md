@@ -571,8 +571,11 @@ with its own value.
   T3 id in place of the session's, before `slot_await_ci`) is refused with the right id in the message and a
   journal line, but records no event and so wakes no gate (argus-config#1754). It covers
   `caller_thread_id` on `slot_start`, `slot_park`, `slot_close`, `slot_free`, `slot_rebuild`,
-  `owner_turn`, `owner_thread_set` and `directives_set`, and `thread_id` on `status_tick`, `tick_gate`,
-  `slot_report` and `slot_await_ci`. The list is `SELF_THREAD_ARG` in `src/mcp.ts`: every tool has an entry
+  `owner_turn`, `owner_thread_set`, `directives_set`, `slot_unpark`, `child_start`, `away_note`, `outage_observe` and
+  `ruling_record`, and `thread_id` on `status_tick`, `tick_gate`, `slot_report` and `slot_await_ci`.
+- The direction writes `slot_unpark`, `child_start`, `away_note`, `outage_observe` and `ruling_record` (issue 439)
+  are refused from any thread but the direction lease holder, naming the holder, with a `lease_conflict` event. A
+  call with neither the header nor `caller_thread_id` is refused too: there is no grace period for them. The list is `SELF_THREAD_ARG` in `src/mcp.ts`: every tool has an entry
   naming the argument that carries the caller's own thread, or `null`, and the registration wrapper runs the
   check from it before any handler. A tool with no entry does not compile, and `test/self-thread.test.ts`
   fails when an entry disagrees with the tool's input schema, so a new tool cannot skip the check.
