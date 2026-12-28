@@ -84,7 +84,7 @@ function build(world: World): { store: Store; holderThread: string } {
     store.slotStart('afk', HOMELAB_ISSUE, 'worker-9', 'homelab', holderThread)
     if (world.homelabSlot === 'running-on-prompt') tick({ pending_approvals: { [HOMELAB_ISSUE]: 1 } })
     if (world.homelabSlot === 'parked' || world.homelabSlot === 'ready') store.slotPark('afk', HOMELAB_ISSUE, 'model', caller)
-    if (world.homelabSlot === 'ready') store.slotUnpark('direction', HOMELAB_ISSUE, 'answered')
+    if (world.homelabSlot === 'ready') store.slotUnpark('direction', HOMELAB_ISSUE, 'answered', AQUILA_THREAD)
   }
   // The holder's last model tick: it has seen every slot change above, and carries the errors under test.
   tick({ errors: [...ERRORS[world.errors]] })
