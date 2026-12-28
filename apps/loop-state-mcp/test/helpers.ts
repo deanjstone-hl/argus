@@ -1,4 +1,4 @@
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -31,8 +31,18 @@ export const THREAD_HEADER = 'X-T3-Thread-Id'
 export const AFK_THREAD = 'thread-afk-0001'
 export const AQUILA_THREAD = 'thread-aquila-0001'
 
+const tempDirs: string[] = []
+
+/** A fresh db file in its own temp folder; the folder is removed after the test (issue 434). */
 export function tempDbPath(): string {
-  return join(mkdtempSync(join(tmpdir(), 'loop-state-db-')), 'loop.db')
+  return join(tempDir('loop-state-db-'), 'loop.db')
+}
+
+/** A fresh temp folder, removed after the test whether it passed or failed (issue 434). */
+export function tempDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix))
+  tempDirs.push(dir)
+  return dir
 }
 
 export function testClock(start = Date.parse('2026-10-18T00:00:00Z')) {
@@ -54,6 +64,7 @@ export interface ToolResult {
 const clients: Client[] = []
 afterEach(async () => {
   await Promise.all(clients.splice(0).map((client) => client.close()))
+  for (const dir of tempDirs.splice(0)) rmSync(dir, { recursive: true, force: true })
 })
 
 const tokenSpec = Object.entries(TOKENS)
