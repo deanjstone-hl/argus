@@ -128,7 +128,7 @@ function perform(store: Store, { op, issue }: Action): void {
       store.slotPark('afk', issue.issue, 'question on the issue', AFK)
       return
     case 'unpark':
-      store.slotUnpark('direction', issue.issue, 'answered')
+      store.slotUnpark('direction', issue.issue, 'answered', AQUILA_THREAD)
       return
     case 'await_ci':
       store.slotAwaitCi('worker', { issue: issue.issue, thread_id: WORKER(issue), ref: 'https://github.com/o/work/pull/1' })

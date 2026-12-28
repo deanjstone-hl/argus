@@ -17,7 +17,7 @@ const tick = (thread_id: string) => ({ thread_id, directives_version: 'v1', need
 const MINIMAL = { cadence_minutes: 30, max_slots: 2, repo_holds: [], take_next: [], ordering: [] }
 
 async function ownerPresent(world_: ReturnType<typeof world>) {
-  const aquila = await world_.as('direction')
+  const aquila = await world_.as('direction', null)
   await aquila.ok('owner_turn', { caller_thread_id: AQUILA_THREAD })
   return aquila
 }
