@@ -242,6 +242,48 @@ const laneHoldCheck: Check = (value, key) =>
     ? []
     : [`${key} must be a non-empty list of ${LANE_HOLD_LANES.join(', ')}`]
 
+const HOLD_FIELDS = ['issue', 'labels', 'except', 'reason', 'until']
+const HOLD_EXCEPT_FIELDS = ['issues', 'maps', 'labels']
+
+/** One `holds` entry: an issue, or every issue carrying all of `labels` (less its `except`). */
+function holdProblems(entry: unknown): string[] {
+  if (!isMapping(entry)) return ['must be a mapping of issue or labels, reason and until']
+  const extra = Object.keys(entry).filter((field) => !HOLD_FIELDS.includes(field))
+  const isIssueForm = 'issue' in entry
+  if (isIssueForm === 'labels' in entry) return ['needs either issue or labels, not both']
+  const shape = isIssueForm
+    ? [
+        ...unless(typeof entry['issue'] === 'string' && ISSUE_REF.test(entry['issue']), 'issue must be owner/repo#N'),
+        ...unless(!('except' in entry), 'except applies only to a labels hold'),
+      ]
+    : [
+        ...unless(Array.isArray(entry['labels']) && entry['labels'].length > 0 && entry['labels'].every(isText), 'labels must be a non-empty list of strings'),
+        ...holdExceptProblems(entry['except']),
+      ]
+  return [
+    ...unless(extra.length === 0, `unknown field: ${extra.sort().join(', ')}`),
+    ...shape,
+    ...unless(isText(entry['reason']), 'reason must be a non-empty string'),
+    ...unless(!('until' in entry) || untilMs(entry['until']) !== null, 'until must be an ISO date-time with an offset, e.g. 2026-11-04T18:00:00+11:00'),
+  ]
+}
+
+function holdExceptProblems(except: unknown): string[] {
+  if (except === undefined) return []
+  if (!isMapping(except)) return ['except must be a mapping of issues, maps and labels']
+  const extra = Object.keys(except).filter((field) => !HOLD_EXCEPT_FIELDS.includes(field))
+  return [
+    ...unless(extra.length === 0, `except has unknown field: ${extra.sort().join(', ')}`),
+    ...['issues', 'maps'].filter((field) => field in except && !issueRefList(except[field])).map((field) => `except.${field} must be a list of owner/repo#N`),
+    ...unless(!('labels' in except) || (Array.isArray(except['labels']) && except['labels'].every(isText)), 'except.labels must be a list of strings'),
+  ]
+}
+
+const holdsCheck: Check = (value, key) => {
+  if (!Array.isArray(value)) return [`${key} must be a list`]
+  return value.flatMap((entry, index) => holdProblems(entry).map((problem) => `${key}[${index}]: ${problem}`))
+}
+
 const overrides: Check = (value, key, maxSlots) => {
   if (value === null) return []
   if (!Array.isArray(value)) return [`${key} must be a list`]
@@ -294,6 +336,9 @@ const KEY_RULES = {
   standing_orders: { record: standingOrders },
   owner_quiet_hours: { record: ownerQuietHoursCheck },
   priority: { record: priorityCheck },
+  holds: { record: holdsCheck },
+  start_sequence: { record: uniqueListOf((ref) => ISSUE_REF.test(String(ref)), 'owner/repo#N', 'ref') },
+  critical_path: { record: uniqueListOf((ref) => ISSUE_REF.test(String(ref)), 'owner/repo#N', 'ref') },
 } satisfies Record<string, KeyRule>
 
 export type DirectiveKey = keyof typeof KEY_RULES

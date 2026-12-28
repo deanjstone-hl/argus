@@ -108,5 +108,14 @@
   ],
   "priority": [
     "record"
+  ],
+  "holds": [
+    "record"
+  ],
+  "start_sequence": [
+    "record"
+  ],
+  "critical_path": [
+    "record"
   ]
 }
