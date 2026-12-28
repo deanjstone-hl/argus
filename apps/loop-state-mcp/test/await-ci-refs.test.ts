@@ -49,7 +49,7 @@ describe('slot_await_ci with refs', () => {
 
     const refused = await worker.call('slot_await_ci', { issue: A, thread_id: 'worker-1', ref: PR, refs: ['deanjstone/argus@short'] })
 
-    expect(refused.ok).not.toBe(true)
+    expect(refused).toMatchObject({ isError: true })
     expect(await slotOf(worker, A)).toMatchObject({ state: 'running', ci_refs: [] })
   })
 
@@ -58,7 +58,7 @@ describe('slot_await_ci with refs', () => {
 
     const refused = await worker.call('slot_await_ci', { issue: A, thread_id: 'worker-1', ref: PR, refs: [OTHER_REPO_REF], merge_on_green: true })
 
-    expect(refused.ok).not.toBe(true)
+    expect(refused).toMatchObject({ isError: true })
     expect(await slotOf(worker, A)).toMatchObject({ state: 'running' })
   })
 
