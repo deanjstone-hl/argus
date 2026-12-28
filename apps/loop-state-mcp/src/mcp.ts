@@ -596,7 +596,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
     {
       title: 'Read loop status',
       description:
-        "A role's loop status from its last tick: thread, directives version, slots used and free, errors, pressure (the effective level, the weekly figures, burn and allowance per day, the weekly pace that sets the budget rung, the rung with whether hysteresis holds it and whether the projected week end released it, that projection, the burn ratio as information, the effective slot cap, and per-provider usage in providers), per-host slots used and cap, status_card (the last card figures written by Ops Manager for the hub, or null), and liveness (last tick against the cadence; 2 missed ticks is stalled).",
+        "A role's loop status from its last tick: thread, directives version, slots used and free, errors, notes (the hold and wait lines, kept apart from errors), pressure (the effective level, the weekly figures, burn and allowance per day, the weekly pace that sets the budget rung, the rung with whether hysteresis holds it and whether the projected week end released it, that projection, the burn ratio as information, the effective slot cap, and per-provider usage in providers), per-host slots used and cap, status_card (the last card figures written by Ops Manager for the hub, or null), and liveness (last tick against the cadence; 2 missed ticks is stalled).",
       inputSchema: { role: z.enum(['afk', 'direction']).optional().describe('Whose status. Defaults to afk.') },
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     },
