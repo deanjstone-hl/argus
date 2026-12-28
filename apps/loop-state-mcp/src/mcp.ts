@@ -390,7 +390,12 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         inputSchema: {
           issue,
           thread_id: threadId.describe('Your own thread id; it must be the thread holding the slot.'),
-          ref: z.string().describe('The PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo.'),
+          ref: z.string().describe('The PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo. The last push you made: ci_ref shows it.'),
+          refs: z
+            .array(z.string())
+            .max(10)
+            .optional()
+            .describe('argus/56: the earlier pushes a multi-repo slot waits on, in any order, each in the same formats as ref. slot_list shows them all in ci_refs. Not with merge_on_green.'),
           note: z.string().optional().describe('One line: what is waiting, e.g. "checks started on the PR".'),
           merge_on_green: z
             .boolean()

@@ -237,6 +237,8 @@ export interface Slot {
   holds_place: boolean
   /** argus-config#1169: the PR URL or trunk SHA an awaiting_ci slot waits on; null in every other state. */
   ci_ref: string | null
+  /** argus/56: every ref an awaiting_ci slot waits on, the last one first-class in ci_ref; empty in every other state. */
+  ci_refs: string[]
   /**
    * Merge on green: the worker handed its slot over at PR ready (one slot_await_ci call with merge_on_green), so
    * Aquila moves it to `merged` after the merge or back to running on red. False for every other slot.
@@ -864,6 +866,11 @@ export const MIGRATIONS = [
   );
   CREATE INDEX rulings_supersedes ON rulings (supersedes_id);
   `,
+  // argus/56: every ref a multi-repo slot waits on, as a JSON array. ci_ref stays the last ref (the push the slot names),
+  // so a reader of ci_ref keeps working; a row with no ci_refs reads as [ci_ref].
+  `
+  ALTER TABLE slots ADD COLUMN ci_refs TEXT;
+  `,
 ]
 
 const GREEN_NOTE_PATTERN = /^\s*checks green\b/i
@@ -1134,6 +1141,17 @@ function requireApprovalCounts(counts: Record<string, number>): [string, number]
   })
 }
 
+/** argus/56: the refs a row waits on. A row written before ci_refs existed reads as its single ci_ref. */
+function ciRefsOf(row: Row): string[] {
+  const stored = optionalText(row.ci_refs)
+  if (stored !== null) {
+    const parsed: unknown = JSON.parse(stored)
+    if (Array.isArray(parsed) && parsed.every((ref) => typeof ref === 'string')) return parsed
+  }
+  const single = optionalText(row.ci_ref)
+  return single === null ? [] : [single]
+}
+
 function toSlot(row: Row): Slot {
   const outcome = optionalText(row.report_outcome) as ReportOutcome | null
   return {
@@ -1148,6 +1166,7 @@ function toSlot(row: Row): Slot {
     budget_exempt: Number(row.budget_exempt) === 1,
     holds_place: Number(row.holds_place) === 1,
     ci_ref: optionalText(row.ci_ref),
+    ci_refs: ciRefsOf(row),
     merge_on_green: Number(row.merge_on_green) === 1,
     provider: optionalText(row.provider),
     report: outcome
@@ -3171,16 +3190,21 @@ export function openStore(options: StoreOptions) {
      */
     slotAwaitCi(
       role: Role,
-      given: { issue: string; thread_id: string; ref: string; note?: string; merge_on_green?: boolean },
+      given: { issue: string; thread_id: string; ref: string; refs?: string[]; note?: string; merge_on_green?: boolean },
     ): Slot {
       permit(role, 'slot_await_ci')
-      if (!CI_REF_PATTERN.test(given.ref)) throw new Refused(
-        'ref must be the PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo',
-      )
+      const earlierRefs = given.refs ?? []
+      for (const ref of [...earlierRefs, given.ref]) {
+        if (!CI_REF_PATTERN.test(ref)) throw new Refused(
+          'ref must be the PR URL (https://github.com/owner/repo/pull/N), the pushed commit SHA, or owner/repo@<40-hex sha> for a push in another repo',
+        )
+      }
       return write(() => {
         const input = { ...given, issue: slotName(given.issue) }
         const handOver = input.merge_on_green === true
         if (handOver && !PR_URL_PATTERN.test(input.ref)) throw new Refused('merge_on_green needs the PR URL (https://github.com/owner/repo/pull/N) as ref')
+        if (handOver && earlierRefs.length > 0) throw new Refused('merge_on_green hands over one PR: pass only the PR as ref, not refs')
+        const allRefs = [...new Set([...earlierRefs, input.ref])]
         const row = slotOrRefuse(input.issue)
         requireState(row, 'running', 'await CI on')
         if (row.thread_id !== input.thread_id) {
@@ -3192,8 +3216,8 @@ export function openStore(options: StoreOptions) {
         const cap = awaitingCiCap()
         if (waiting >= cap) throw new Refused(`${waiting} slots already await CI (cap ${cap}): keep your slot and wait for the checks`)
         db.prepare(
-          "UPDATE slots SET state = 'awaiting_ci', ci_ref = ?, note = ?, pending_approvals = 0, merge_on_green = ?, updated_at = ? WHERE issue = ?",
-        ).run(input.ref, input.note ?? null, handOver ? 1 : 0, now(), input.issue)
+          "UPDATE slots SET state = 'awaiting_ci', ci_ref = ?, ci_refs = ?, note = ?, pending_approvals = 0, merge_on_green = ?, updated_at = ? WHERE issue = ?",
+        ).run(input.ref, JSON.stringify(allRefs), input.note ?? null, handOver ? 1 : 0, now(), input.issue)
         if (handOver) {
           db.prepare('UPDATE slots SET report_outcome = ?, report_note = ?, report_pr = ?, reported_at = ? WHERE issue = ?').run(
             'complete',
@@ -3203,7 +3227,7 @@ export function openStore(options: StoreOptions) {
             input.issue,
           )
         }
-        record(handOver ? 'slot_handed_over' : 'slot_awaiting_ci', role, input.issue, input.thread_id, { ref: input.ref })
+        record(handOver ? 'slot_handed_over' : 'slot_awaiting_ci', role, input.issue, input.thread_id, { ref: input.ref, refs: allRefs })
         return toShownSlot(selectSlot.get(input.issue) as Row)
       })
     },
@@ -3264,7 +3288,7 @@ export function openStore(options: StoreOptions) {
         // The report a hand-over recorded goes with it: the worker must report again, and a report left on a running slot
         // would hide it from ci-watch's worker_idle check.
         db.prepare(
-          `UPDATE slots SET state = ?, ci_ref = NULL, note = ?, updated_at = ?,
+          `UPDATE slots SET state = ?, ci_ref = NULL, ci_refs = NULL, note = ?, updated_at = ?,
                   report_outcome = CASE WHEN merge_on_green = 1 THEN NULL ELSE report_outcome END,
                   report_note    = CASE WHEN merge_on_green = 1 THEN NULL ELSE report_note END,
                   report_pr      = CASE WHEN merge_on_green = 1 THEN NULL ELSE report_pr END,
