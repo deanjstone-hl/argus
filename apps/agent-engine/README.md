@@ -30,6 +30,8 @@ Local mode restarts the `agent-engine` user unit when it is installed and polls
 manual restart. With no unit installed it exits 0, prints the install hint and a `Start: node …`
 line, and leaves nothing running.
 
+The runtime folder is production-only: `deploy.sh` copies `package.json` with its `devDependencies` removed, so vitest and vite (a devDependency of vitest) are never installed there. The runtime lockfile is still discarded and resolved fresh on each deploy.
+
 Runtime state lives outside the repo: `~/.argus/engine.pid`, `~/.argus/engine.log`.
 
 On WSL2 the engine runs as the `agent-engine` systemd user service. Install or regenerate the unit
