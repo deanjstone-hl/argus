@@ -6,15 +6,15 @@ import { collectHostReport, createHostReporter, parseMeminfo, parsePressure, typ
 const MEMINFO = readFileSync(new URL('./__fixtures__/meminfo.txt', import.meta.url), 'utf8')
 const PRESSURE = readFileSync(new URL('./__fixtures__/pressure-memory.txt', import.meta.url), 'utf8')
 
-const LOCALAPPDATA = '/mnt/c/Users/deanj/AppData/Local'
+const LOCALAPPDATA = '/mnt/c/Users/sample-user/AppData/Local'
 const GB = 1024 ** 3
 
 // The two WSL dumps in %LOCALAPPDATA%\Temp\wsl-crashes on 2026-10-16
 // (2.4 GB each), plus a stray non-dump file the count must skip.
 const FILES: Record<string, Record<string, { size: number; mtimeMs: number }>> = {
   [`${LOCALAPPDATA}/Temp/wsl-crashes`]: {
-    'wsl-crash-1792140221-146843-_home_deanj_.local_share_fnm_node-versions_v22.22.2_installation_bin_node-6.dmp': { size: 2.4 * GB, mtimeMs: Date.parse('2026-10-16T08:45:00Z') },
-    'wsl-crash-1792140532-154600-_home_deanj_.local_share_fnm_node-versions_v22.22.2_installation_bin_node-6.dmp': { size: 2.4 * GB, mtimeMs: Date.parse('2026-10-16T08:53:00Z') },
+    'wsl-crash-1792140221-146843-_home_sample-user_.local_share_fnm_node-versions_v22.22.2_installation_bin_node-6.dmp': { size: 2.4 * GB, mtimeMs: Date.parse('2026-10-16T08:45:00Z') },
+    'wsl-crash-1792140532-154600-_home_sample-user_.local_share_fnm_node-versions_v22.22.2_installation_bin_node-6.dmp': { size: 2.4 * GB, mtimeMs: Date.parse('2026-10-16T08:53:00Z') },
     'readme.txt': { size: 10, mtimeMs: 0 },
   },
   [`${LOCALAPPDATA}/CrashDumps`]: {
