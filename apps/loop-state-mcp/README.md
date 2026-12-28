@@ -195,6 +195,10 @@ or override form). `launch-slot.sh` in argus-config reads it ([argus-config#1835
 
   A write is a `directives_set` loop event, so the AFK gate sees a change.
 
+  The launch guard's record keys are `holds`, a list of either `{issue, reason, until?}` or
+  `{labels, except?: {issues?, maps?, labels?}, reason, until?}` (one of `issue` or `labels`, never both), and
+  `start_sequence` and `critical_path`, each a list of `owner/repo#N` with no repeats. They are record keys only.
+
   Send either `record` (the whole record) or `patch` (argus#75), not both. A patch names only the
   keys that change and is applied to the version `expected_version` names, so a one-key change
   cannot drop an unrelated entry the way copying the whole record by hand did (v91 lost
