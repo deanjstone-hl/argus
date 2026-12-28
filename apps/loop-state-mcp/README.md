@@ -78,8 +78,9 @@ as before.
 
 **Awaiting CI** (argus-config#1169). A worker whose PR is open and whose checks have started calls
 `slot_await_ci` (`issue`, `thread_id`, `ref`: the PR URL, the SHA pushed to the issue's own trunk repo's `main`, or
-`owner/repo@<40-hex sha>` for a push to another repo; one ref per slot, stored and shown as given in
-`ci_ref`, and nothing in loop-state parses it)
+`owner/repo@<40-hex sha>` for a push to another repo; the last push, stored and shown as given in
+`ci_ref`; argus/56: an optional `refs` array carries the earlier pushes of a multi-repo slot, all shown in `ci_refs`
+(`slot_list`) and cleared by `slot_resume_ci`; a hand-over with `merge_on_green` takes one PR only)
 and ends its turn instead of holding a slot while it waits. The slot counts toward no cap (`slots.used`,
 the effective total cap and the host caps all leave it out), so the next issue can start. Aquila reads
 the checks; when they finish, green or red, it calls `slot_resume_ci`: the slot goes back to `running`
