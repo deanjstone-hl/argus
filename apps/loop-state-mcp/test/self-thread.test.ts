@@ -36,6 +36,16 @@ const SAMPLES: Record<SelfNamingTool, Record<string, unknown>> = {
   directives_set: { record: { cadence_minutes: 30, max_slots: 2, repo_holds: [], take_next: [], ordering: [] }, reason: 'fork', expected_version: 0 },
   relay_append: { text: 'a forked line' },
   relay_drain: {},
+  slot_unpark: { issue: ISSUE },
+  child_start: { thread_id: 'thread-child-0003', purpose: 'verify a check' },
+  away_note: { text: 'a forked line' },
+  outage_observe: { stalled: true, reason: 'afk tick silent' },
+  ruling_record: {
+    scope: { kind: 'global' },
+    question: 'Who writes the ledger?',
+    ruling: 'Only the lease holder.',
+    source_link: 'https://github.com/deanjstone-hl/argus/issues/439',
+  },
 }
 
 /** Tools whose `thread_id` names another thread than the caller, so it is not checked against the header. */

@@ -201,7 +201,7 @@ export const SELF_THREAD_ARG = {
   slot_park: 'caller_thread_id',
   slot_close: 'caller_thread_id',
   slot_free: 'caller_thread_id',
-  slot_unpark: null,
+  slot_unpark: 'caller_thread_id',
   slot_report: 'thread_id',
   slot_await_ci: 'thread_id',
   slot_resume_ci: null,
@@ -217,19 +217,19 @@ export const SELF_THREAD_ARG = {
   lease_release: null,
   lease_failover: null,
   lease_reclaim: null,
-  child_start: null,
+  child_start: 'caller_thread_id',
   child_close: null,
   owner_turn: 'caller_thread_id',
   owner_thread_set: 'caller_thread_id',
-  away_note: null,
+  away_note: 'caller_thread_id',
   relay_append: 'caller_thread_id',
   relay_read: null,
   relay_drain: 'caller_thread_id',
-  outage_observe: null,
+  outage_observe: 'caller_thread_id',
   ledger_read: null,
   directives_read: null,
   directives_set: 'caller_thread_id',
-  ruling_record: null,
+  ruling_record: 'caller_thread_id',
   ruling_lookup: null,
 } as const satisfies Record<McpToolName, 'caller_thread_id' | 'thread_id' | null>
 
@@ -347,10 +347,14 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         title: 'Un-park a slot',
         description:
           "After relaying the owner's answer and removing needs:owner, mark the parked slot ready. The AFK loop resumes ready slots ahead of new work. Aquila's other slot write is slot_resume_ci.",
-        inputSchema: { issue, note: z.string().optional().describe('The answer relayed, one line.') },
+        inputSchema: {
+          issue,
+          note: z.string().optional().describe('The answer relayed, one line.'),
+          caller_thread_id: callerThreadId,
+        },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
-      guarded((args) => ({ slot: store.slotUnpark(role, args.issue, args.note) })),
+      guarded((args) => ({ slot: store.slotUnpark(role, args.issue, args.note, args.caller_thread_id) })),
     )
   }
 
@@ -696,6 +700,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
           purpose: z.string().describe('What it is for, one line. A purpose naming research is refused while a live lane_holds child override is in the directives.'),
           issue: issue.optional(),
           owner_exception: issue.optional().describe('The owner exception for a held research child: the child\'s own issue, the one entry that lets it start through a live lane_holds child override.'),
+          caller_thread_id: callerThreadId,
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
@@ -772,7 +777,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
       {
         title: 'Add to "since you left"',
         description: 'Record something done or seen while the owner is away. The owner gets it once, on their next turn.',
-        inputSchema: { text: z.string().describe('One line.'), issue: issue.optional() },
+        inputSchema: { text: z.string().describe('One line.'), issue: issue.optional(), caller_thread_id: callerThreadId },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
       guarded((args) => store.awayNote(role, args)),
@@ -818,6 +823,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
           expires_at: z.string().optional().describe('When the ruling stops applying, ISO 8601. Omitted never expires.'),
           re_raise_condition: z.string().optional().describe('When to raise the question again instead of applying this ruling.'),
           supersedes: z.number().int().min(1).optional().describe('The id of the ruling this one replaces.'),
+          caller_thread_id: callerThreadId,
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       },
@@ -884,6 +890,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         inputSchema: {
           stalled: z.boolean(),
           reason: z.string().optional().describe('Why it is stalled, one line. Required when stalled.'),
+          caller_thread_id: callerThreadId,
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },

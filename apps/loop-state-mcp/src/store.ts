@@ -119,6 +119,9 @@ export type ToolName = keyof typeof TOOL_ROLES
 export const SLOT_STATES = ['running', 'parked', 'ready', 'awaiting_ci', 'merged'] as const
 export type SlotState = (typeof SLOT_STATES)[number]
 
+/** Direction writes that name their caller and are checked against the direction lease (issue 439). */
+export type DirectionLedgerWrite = 'slot_unpark' | 'child_start' | 'away_note' | 'outage_observe' | 'ruling_record'
+
 /** argus-config#1169: how many slots may await CI at once when the directives set no `awaiting_ci_cap`. */
 export const DEFAULT_AWAITING_CI_CAP = 3
 
@@ -2910,7 +2913,7 @@ export function openStore(options: StoreOptions) {
   function requireDirectionLease(
     role: Role,
     callerThreadId: string | undefined,
-    tool: 'owner_turn' | 'directives_set' | 'owner_thread_set' | 'relay_append' = 'owner_turn',
+    tool: 'owner_turn' | 'directives_set' | 'owner_thread_set' | 'relay_append' | DirectionLedgerWrite = 'owner_turn',
   ): string | null {
     if (callerThreadId === undefined || callerThreadId === '') {
       // A new tool has no charter to wait for: only owner_turn, which shipped without the id, gets the grace.
@@ -2936,7 +2939,9 @@ export function openStore(options: StoreOptions) {
           ? 'registers the owner thread'
           : tool === 'relay_append'
             ? 'appends to the relay queue'
-            : 'sets the directives'
+            : tool === 'directives_set'
+              ? 'sets the directives'
+              : 'writes to the loop ledger'
     throw new LeaseRefused(`${who}, not ${callerThreadId}: ${tool} is refused. Only the orchestrator thread ${only}.`)
   }
 
@@ -3125,9 +3130,10 @@ export function openStore(options: StoreOptions) {
       })
     },
 
-    slotUnpark(role: Role, named: string, note?: string): Slot {
+    slotUnpark(role: Role, named: string, note?: string, callerThreadId?: string): Slot {
       permit(role, 'slot_unpark')
       return write(() => {
+        requireDirectionLease(role, callerThreadId, 'slot_unpark')
         const issue = slotName(named)
         const row = slotOrRefuse(issue)
         requireState(row, 'parked', 'un-park')
@@ -3883,13 +3889,17 @@ export function openStore(options: StoreOptions) {
       }
     },
 
-    childStart(role: Role, input: { thread_id: string; purpose: string; issue?: string; owner_exception?: string }): { child: Child } {
+    childStart(
+      role: Role,
+      input: { thread_id: string; purpose: string; issue?: string; owner_exception?: string; caller_thread_id?: string },
+    ): { child: Child } {
       permit(role, 'child_start')
       requireText(input.thread_id, 'thread_id')
       requireText(input.purpose, 'purpose')
       if (input.issue !== undefined) requireIssue(input.issue)
       if (input.owner_exception !== undefined) requireIssue(input.owner_exception)
       return write(() => {
+        requireDirectionLease(role, input.caller_thread_id, 'child_start')
         if (selectChild.get(input.thread_id)) throw new Refused(`child ${input.thread_id} is already in the ledger`)
         refuseIfResearchChildHeld(input)
         db.prepare('INSERT INTO ledger_children (thread_id, purpose, issue, started_at) VALUES (?, ?, ?, ?)').run(
@@ -4089,6 +4099,7 @@ export function openStore(options: StoreOptions) {
       const expiresAt = input.expires_at === undefined ? null : parseRulingTime(input.expires_at, 'expires_at')
       if (expiresAt !== null && expiresAt <= decidedAt) throw new Refused('expires_at must be after decided_at')
       return write(() => {
+        requireDirectionLease(role, input.caller_thread_id, 'ruling_record')
         const existing = selectRulingBySource.get(input.source_link) as Row | undefined
         if (existing !== undefined) return { recorded: false, ruling: toRulingView(existing) }
         if (input.supersedes !== undefined && selectRulingById.get(input.supersedes) === undefined) {
@@ -4211,11 +4222,12 @@ export function openStore(options: StoreOptions) {
       })
     },
 
-    awayNote(role: Role, input: { text: string; issue?: string }): { note: AwayNote } {
+    awayNote(role: Role, input: { text: string; issue?: string; caller_thread_id?: string }): { note: AwayNote } {
       permit(role, 'away_note')
       requireText(input.text, 'text')
       if (input.issue !== undefined) requireIssue(input.issue)
       return write(() => {
+        requireDirectionLease(role, input.caller_thread_id, 'away_note')
         db.prepare('INSERT INTO ledger_away_notes (at, text, issue) VALUES (?, ?, ?)').run(now(), input.text, input.issue ?? null)
         recordLedger('away_noted', null, { issue: input.issue ?? null })
         return { note: { at: iso(now()), text: input.text, issue: input.issue ?? null } }
@@ -4227,10 +4239,14 @@ export function openStore(options: StoreOptions) {
      * the first time it is (one push per outage), `recovery` the first time it is not after
      * that, and null otherwise.
      */
-    outageObserve(role: Role, input: { stalled: boolean; reason?: string }): { notify: 'outage' | 'recovery' | null; outage: Outage | null } {
+    outageObserve(
+      role: Role,
+      input: { stalled: boolean; reason?: string; caller_thread_id?: string },
+    ): { notify: 'outage' | 'recovery' | null; outage: Outage | null } {
       permit(role, 'outage_observe')
       if (input.stalled) requireText(input.reason ?? '', 'reason')
       return write(() => {
+        requireDirectionLease(role, input.caller_thread_id, 'outage_observe')
         const open = selectOpenOutage.get() as Row | undefined
         if (input.stalled) {
           if (open) return { notify: null, outage: toOutage(open) }
@@ -4360,6 +4376,7 @@ export interface RulingScope {
 }
 
 export interface RulingInput {
+  caller_thread_id?: string
   scope: RulingScope
   question: string
   ruling: string

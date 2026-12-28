@@ -19,7 +19,7 @@ const ruling = (overrides: Record<string, unknown> = {}) => ({
 })
 
 async function recorder() {
-  const w = world()
+  const w = world({ leases: { afk: AFK_THREAD, direction: DIRECTION_THREAD } })
   const direction = await w.as('direction', DIRECTION_THREAD)
   const afk = await w.as('afk', AFK_THREAD)
   const worker = await w.as('worker')
