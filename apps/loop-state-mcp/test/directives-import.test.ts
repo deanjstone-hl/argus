@@ -1,12 +1,11 @@
-import { mkdtempSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 import { describe, expect, it } from 'vitest'
 
 import { runImport } from '../src/import-directives.js'
 import { openStore } from '../src/store.js'
-import { tempDbPath, testClock } from './helpers.js'
+import { tempDbPath, tempDir, testClock } from './helpers.js'
 
 // argus#1067: the one-off import seeds the record from the directives file's front matter
 // (as JSON), keeping the file's version, with no owner or lease check: the owner runs it on
@@ -14,9 +13,8 @@ import { tempDbPath, testClock } from './helpers.js'
 
 const FIXTURE = new URL('./fixtures/directives-v20.json', import.meta.url).pathname
 
-const scratch = () => mkdtempSync(join(tmpdir(), 'directives-import-'))
 const writeJson = (value: unknown) => {
-  const path = join(scratch(), 'record.json')
+  const path = join(tempDir('directives-import-'), 'record.json')
   writeFileSync(path, JSON.stringify(value))
   return path
 }
