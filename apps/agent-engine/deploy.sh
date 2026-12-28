@@ -66,8 +66,10 @@ case "$TARGET" in
     rsync -a --delete --out-format="  → %n" "${SRC_DIR}/dist/" "${DEST_DIR}/dist/"
     ok "dist/ synced"
 
-    cp "${SRC_DIR}/package.json" "${DEST_DIR}/package.json"
-    ok "package.json copied"
+    # The runtime is production-only: devDependencies (vitest, and through it vite)
+    # are stripped here, so the runtime install never resolves them (argus#441).
+    node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync(process.argv[1],'utf8'));delete p.devDependencies;fs.writeFileSync(process.argv[2],JSON.stringify(p,null,2)+'\n')" "${SRC_DIR}/package.json" "${DEST_DIR}/package.json"
+    ok "package.json copied (devDependencies stripped)"
 
     step "[4/5] Installing production dependencies in ${DEST_DIR}/"
     cd "${DEST_DIR}"

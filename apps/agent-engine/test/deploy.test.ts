@@ -391,3 +391,25 @@ describe('deploy.sh server', () => {
     expect(remoteSync).toContain("--exclude=pnpm-workspace.yaml");
   });
 });
+
+// The runtime install is production-only (argus#441): vitest and vite are
+// devDependencies, so the copied runtime package.json must not carry them.
+describe('deploy.sh runtime package.json (argus#441)', () => {
+  it('installs the runtime from a package.json with no devDependencies, so vite is never resolved', async () => {
+    await writeFile(
+      path.join(srcDir, 'package.json'),
+      JSON.stringify({
+        name: '@argus/agent-engine',
+        type: 'module',
+        dependencies: { hono: '^4.6.0' },
+        devDependencies: { vitest: '^4.1.9', vite: '^8.0.0' },
+      }),
+    );
+
+    await runDeploy('local');
+
+    const runtimePackage = JSON.parse(await readFile(path.join(destDir, 'package.json'), 'utf8'));
+    expect(runtimePackage.dependencies).toEqual({ hono: '^4.6.0' });
+    expect(runtimePackage.devDependencies).toBeUndefined();
+  });
+});
