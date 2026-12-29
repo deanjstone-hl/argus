@@ -52,6 +52,7 @@ describe('caller role', () => {
       'relay_append',
       'relay_drain',
       'relay_read',
+      'ruling_import',
       'ruling_lookup',
       'ruling_record',
       'slot_list',

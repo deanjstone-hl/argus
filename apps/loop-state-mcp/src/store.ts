@@ -111,6 +111,7 @@ export const TOOL_ROLES = {
   directives_read: ['afk', 'direction'],
   directives_set: ['direction'],
   ruling_record: ['direction'],
+  ruling_import: ['direction'],
   ruling_lookup: ['afk', 'direction', 'worker'],
   // Not an MCP tool: the loop-wake client's HTTP route, POST /wake/check.
   wake_check: ['afk', 'direction'],
@@ -4166,6 +4167,32 @@ export function openStore(options: StoreOptions) {
     },
 
     /**
+     * issue 456: record a file's worth of settled rulings. Each `action: record` entry goes through rulingRecord, so
+     * it gets the same checks and the same direction lease; other actions are skipped. A refused entry is listed with
+     * its index and the rest still import. A source already held counts as unchanged, so a second import records nothing.
+     */
+    rulingImport(role: Role, input: { caller_thread_id?: string; entries: Record<string, unknown>[] }): RulingImportResult {
+      permit(role, 'ruling_import')
+      const result: RulingImportResult = { recorded: 0, unchanged: 0, skipped: 0, refused: [] }
+      input.entries.forEach((entry, index) => {
+        if (entry.action !== 'record') {
+          result.skipped += 1
+          return
+        }
+        const { action: _action, ...ruling } = entry
+        try {
+          const outcome = this.rulingRecord(role, { ...(ruling as unknown as RulingInput), caller_thread_id: input.caller_thread_id })
+          if (outcome.recorded) result.recorded += 1
+          else result.unchanged += 1
+        } catch (error) {
+          if (!(error instanceof Refused)) throw error
+          result.refused.push({ index, reason: error.message })
+        }
+      })
+      return result
+    },
+
+    /**
      * argus#409: has this been decided? Matches the issue (and its repo), the repo, or the free-text query, among
      * current rulings only: never an expired or superseded one. A scope or exact-question hit is exact; a hit on
      * half the query's words or more is similar. At most 3 matches in 800 characters, but the first match is always kept (argus#419), and `omitted` counts the rest. An empty result is an explicit
@@ -4427,6 +4454,13 @@ export interface RulingInput {
   expires_at?: string
   re_raise_condition?: string
   supersedes?: number
+}
+
+export interface RulingImportResult {
+  recorded: number
+  unchanged: number
+  skipped: number
+  refused: { index: number; reason: string }[]
 }
 
 export interface RulingLookup {

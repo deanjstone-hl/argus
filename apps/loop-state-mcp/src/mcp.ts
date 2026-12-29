@@ -230,6 +230,7 @@ export const SELF_THREAD_ARG = {
   directives_read: null,
   directives_set: 'caller_thread_id',
   ruling_record: 'caller_thread_id',
+  ruling_import: 'caller_thread_id',
   ruling_lookup: null,
 } as const satisfies Record<McpToolName, 'caller_thread_id' | 'thread_id' | null>
 
@@ -841,6 +842,26 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
       },
       guarded((args) => store.rulingRecord(role, args)),
+    )
+  }
+
+  if (offered('ruling_import')) {
+    server.registerTool(
+      'ruling_import',
+      {
+        title: 'Import settled owner rulings',
+        description:
+          'Record a batch of settled owner rulings (issue 456). Pass the entries of a rulings file, one object per line parsed to an object. Each entry with action "record" takes the same checks as ruling_record; other actions are skipped. A source already held is unchanged, so importing the same file twice records nothing. A refused entry is listed by its index and the rest still import. Never a secret, never a one-time approval of a live command.',
+        inputSchema: {
+          entries: z
+            .array(z.record(z.string(), z.unknown()))
+            .max(500)
+            .describe('The rulings file, one object per entry: action, scope, question, ruling, source_link and the optional ruling_record fields.'),
+          caller_thread_id: callerThreadId,
+        },
+        annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+      },
+      guarded((args) => store.rulingImport(role, args)),
     )
   }
 
