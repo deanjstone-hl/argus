@@ -598,6 +598,41 @@ describe('POST /wake/check and schema migration with provider readings', { timeo
     expect(wakeable.body).toMatchObject({ wake: true, reason: 'free_slot' })
   })
 
+  it('argus#477: a provider improvement still inside its pressure dwell does not wake free_slot', async () => {
+    const { as, clock, post } = world()
+    const afk = await as('afk')
+    const out = new Date(clock.now() + HOUR).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      provider_readings: { claude: { out_until: out }, codex: { out_until: out } },
+    })
+    expect((await afk.ok('status_read')).pressure).toMatchObject({ level: 'no_new_slots', budget_rung: 'no_new_slots' })
+
+    const check = {
+      role: 'afk',
+      host: 'wsl2',
+      thread_id: AFK_THREAD,
+      directives_version: 'v1',
+      needs_owner: [],
+      window_used_percent: 20,
+      takeable: 2,
+    }
+    const codexBack = () => ({ provider_readings: { codex: readingAtPace(clock.now(), 0.3, { out_until: null }) } })
+    clock.advance(10 * MINUTE)
+    expect((await post('/wake/check', { ...check, ...codexBack() }, TOKENS.afk)).body).toEqual({
+      wake: false,
+      reason: 'quiet',
+      recorded: true,
+    })
+    clock.advance(20 * MINUTE)
+    expect((await post('/wake/check', { ...check, ...codexBack() }, TOKENS.afk)).body).toEqual({
+      wake: true,
+      reason: 'changed:pressure',
+      recorded: false,
+    })
+  })
+
   it('upgrades a db from the previous schema version, adding provider_readings and slots.provider', async () => {
     const path = tempDbPath()
     const previous = new DatabaseSync(path)
