@@ -82,10 +82,13 @@ export interface WorldOptions extends Partial<StoreOptions> {
  * The loop-state server in-process on a temp SQLite file with a test clock. Tests reach it
  * only through the MCP tools, called as a role, exactly as a thread would.
  */
+/** argus#473: the verdict gate reads no GitHub issue in tests unless a test passes its own reader. */
+const NO_VERDICT_READER = () => ({ ok: true as const, issue: { labels: [], comments: [] } })
+
 export function world({ leases = { afk: AFK_THREAD, direction: AQUILA_THREAD }, promotionToken, ...options }: WorldOptions = {}) {
   const clock = testClock()
   const path = options.path ?? tempDbPath()
-  let store = openStore({ now: clock.now, warn: () => {}, ...options, path })
+  let store = openStore({ now: clock.now, warn: () => {}, readIssue: NO_VERDICT_READER, ...options, path })
   for (const [role, threadId] of Object.entries(leases)) store.leaseMove('direction', { role: role as TickingRole, to_thread_id: threadId })
   let app = createApp({ store, tokens: parseTokens(tokenSpec), promotionToken: promotionToken === undefined ? PROMOTION_TOKEN : (promotionToken ?? undefined) })
 
@@ -122,7 +125,7 @@ export function world({ leases = { afk: AFK_THREAD, direction: AQUILA_THREAD }, 
   /** Close and reopen the db file, as a service restart would. */
   function restart() {
     store.close()
-    store = openStore({ now: clock.now, warn: () => {}, ...options, path })
+    store = openStore({ now: clock.now, warn: () => {}, readIssue: NO_VERDICT_READER, ...options, path })
     app = createApp({ store, tokens: parseTokens(tokenSpec), promotionToken: promotionToken === undefined ? PROMOTION_TOKEN : (promotionToken ?? undefined) })
   }
 
