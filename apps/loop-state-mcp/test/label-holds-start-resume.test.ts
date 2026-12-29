@@ -79,4 +79,18 @@ describe('slot_resume_ci under a label hold', () => {
     expect(result.isError).toBe(true)
     expect(text(result)).toMatch(/is under a label hold \(wave:held\): owner hold/)
   })
+
+  it('resumes an excepted awaiting_ci issue carrying the held label', async () => {
+    const { afk, worker, aquila } = await setup([])
+    await afk.ok('slot_start', { issue: EXCEPTED, thread_id: 'worker-2' })
+    await worker.ok('slot_await_ci', { issue: EXCEPTED, thread_id: 'worker-2', ref: PR })
+    await aquila.ok('directives_set', {
+      record: { cadence_minutes: 30, max_slots: 4, repo_holds: [], take_next: [], ordering: [], holds: [holdOf()] },
+      reason: 'hold',
+      expected_version: 1,
+      caller_thread_id: AQUILA_THREAD,
+    })
+    const resumed = await aquila.ok('slot_resume_ci', { issue: EXCEPTED, note: 'checks green', labels: ['wave:held'] })
+    expect(resumed.slot).toMatchObject({ issue: EXCEPTED, state: 'running' })
+  })
 })
