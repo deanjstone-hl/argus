@@ -31,6 +31,7 @@ import {
 } from './rulings.js'
 import { issueKey, otherIssueName, repoKey } from './repo-names.js'
 import type { Role } from './roles.js'
+import { isGithubIssueRef, judgeResearchVerdict, readIssueWithGh, type IssueReading } from './research-verdict-gate.js'
 
 /**
  * The loop-state db: slots, loop status, leases, Aquila's ledger and the event log the
@@ -181,6 +182,8 @@ export interface StoreOptions {
   requireFailoverOverride?: boolean
   /** Where the missing-header notice goes. Default console.warn. */
   warn?: (message: string) => void
+  /** argus#473: reads a child's issue for the research verdict gate. Default reads it with `gh`. */
+  readIssue?: (ref: string) => IssueReading
 }
 
 /** The prefix of the `errors` entry in which the afk holder hands a homelab slot to the standby's drain (argus#57). */
@@ -2575,6 +2578,25 @@ export function openStore(options: StoreOptions) {
   }
 
   const selectChild = db.prepare('SELECT * FROM ledger_children WHERE thread_id = ?')
+  const readIssue = options.readIssue ?? readIssueWithGh
+
+  /**
+   * argus#473: a child started on a GitHub issue closes only once that issue's verdict gate passes
+   * (the config hook's rules). A child with no GitHub issue has nothing to read, so it passes. An
+   * unreadable issue refuses with a retry, and the child stays open. Runs before the write lock:
+   * the read may take up to the gh timeout.
+   */
+  function refuseIfVerdictUnsettled(threadId: string): void {
+    const row = selectChild.get(threadId) as Row | undefined
+    if (!row || row.issue === null || !isGithubIssueRef(String(row.issue))) return
+    const issueRef = String(row.issue)
+    const reading = readIssue(issueRef)
+    if (!reading.ok) {
+      throw new Refused(`child_close refused: cannot read ${issueRef} to check its verdict (${reading.reason}); retry child_close once the issue can be read.`)
+    }
+    const judgement = judgeResearchVerdict(issueRef, reading.issue)
+    if (judgement.flagged) throw new Refused(judgement.line)
+  }
   const selectOwner = db.prepare('SELECT * FROM ledger_owner WHERE id = 1')
   const selectPendingNotes = db.prepare('SELECT * FROM ledger_away_notes WHERE presented_at IS NULL ORDER BY id')
   const selectOpenOutage = db.prepare('SELECT * FROM ledger_outages WHERE closed_at IS NULL ORDER BY id DESC LIMIT 1')
@@ -3959,6 +3981,7 @@ export function openStore(options: StoreOptions) {
 
     childClose(role: Role, input: { thread_id: string; outcome: ChildOutcome; note?: string }): { child: Child } {
       permit(role, 'child_close')
+      refuseIfVerdictUnsettled(input.thread_id)
       return write(() => {
         const row = selectChild.get(input.thread_id) as Row | undefined
         if (!row) throw new Refused(`no child ${input.thread_id} in the ledger`)

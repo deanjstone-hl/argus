@@ -893,7 +893,12 @@ place, and existing rows read 0. Callers older than this change ignore the argum
 Only the `direction` role can read or write it, and its writes never wake the AFK loop's gate.
 
 - **Children:** `child_start` records a thread Aquila launched or delegated; `child_close`
-  records its verified outcome (`done`, `failed`, `abandoned`). `ledger_read` lists the open
+  records its verified outcome (`done`, `failed`, `abandoned`). A child started on a GitHub issue
+  (`owner/repo#N`) closes only when that issue passes the research verdict gate (argus#473, the rules of
+  config's `hooks/research-verdict-gate.py check`): a `wayfinder:research` issue whose latest `Verdict:
+  adopt` or `adapt` has no `needs:owner` and no later `owner answered:` is refused with the gate line.
+  An issue that cannot be read is refused with a retry message and the child stays open; a child with no
+  GitHub issue (`ticket:<id>` or none) has nothing to read and closes as before. `ledger_read` lists the open
   ones (`include_closed` for all). While a live `lane_holds` override holds the `child` lane (`{key: lane_holds, value: [child], until, reason}`), `child_start` refuses a child whose purpose names research, citing the entry and its `until`. An owner exception passes `owner_exception` set to the child's own issue (argus#242).
 - **Owner presence:** `owner_turn` at the start of every owner turn sets `last_owner_turn`. It counts from
   the `direction` holder or a registered owner thread (`owner_thread_set`, argus#54).
