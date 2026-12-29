@@ -47,6 +47,8 @@ export interface Ticket {
   parent?: string
   /** The GitHub issue URL, written back once the ticket is filed. */
   issue?: string
+  /** True while the ticket waits on the owner. Absent means not waiting, and is not written. */
+  needs_owner?: boolean
 }
 
 export interface TicketFile {
@@ -80,6 +82,7 @@ const KNOWN_KEYS = [
   'budget_exempt',
   'parent',
   'issue',
+  'needs_owner',
 ] as const
 
 const FRONT_MATTER = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/
@@ -137,7 +140,16 @@ const toTicket = (raw: Record<string, unknown>): Ticket => {
   if (raw['budget_exempt'] !== undefined) ticket.budget_exempt = raw['budget_exempt'] as BudgetExempt
   if (typeof raw['parent'] === 'string') ticket.parent = raw['parent']
   if (typeof raw['issue'] === 'string') ticket.issue = raw['issue']
+  const needsOwner = optionalBoolean(raw, 'needs_owner')
+  if (needsOwner !== undefined) ticket.needs_owner = needsOwner
   return ticket
+}
+
+/** Reads the command-line value for the owner-wait mark: only `true` or `false`. */
+export const parseNeedsOwnerValue = (text: string): boolean => {
+  if (text === 'true') return true
+  if (text === 'false') return false
+  throw new TicketError(`needs-owner takes true or false, got "${text}"`)
 }
 
 export const parseTicket = (text: string): TicketFile => {
@@ -174,6 +186,7 @@ const ticketFields = (ticket: Ticket): Record<string, unknown> => {
   if (ticket.budget_exempt !== undefined) fields['budget_exempt'] = ticket.budget_exempt
   if (ticket.parent !== undefined) fields['parent'] = ticket.parent
   if (ticket.issue !== undefined) fields['issue'] = ticket.issue
+  if (ticket.needs_owner === true) fields['needs_owner'] = true
   return fields
 }
 

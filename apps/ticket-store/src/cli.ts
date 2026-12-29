@@ -6,14 +6,16 @@ import { fileTicket, ghIssueCreator, ghIssueStateFetcher, refreshTickets } from 
 import { openIndex, rebuildIndex } from './index-db.js'
 import { rankTicketFiles, rankTickets, type PickContext } from './rank.js'
 import { startService } from './service.js'
-import { listTickets, newTicketId, writeTicket } from './store.js'
-import { TICKET_TYPES, type TicketType } from './ticket.js'
+import { listTickets, newTicketId, setTicketNeedsOwner, writeTicket } from './store.js'
+import { parseNeedsOwnerValue, TICKET_TYPES, type TicketType } from './ticket.js'
 
 const USAGE = `usage: ticket <command> [options]
 
   new <title> --repo <owner/repo> --type <${TICKET_TYPES.join('|')}> [--body <text>]
   rank [--json] [--running-bugs N] [--running-repo owner/repo]...
                            print the pick order with each score breakdown (reads the files)
+  needs-owner <id> <true|false>
+                           set or clear the mark that the ticket waits on the owner
   rebuild                  rebuild the index database from the files
   file <id>                file a ticket to GitHub and write its issue URL back
   refresh [--dry-run] [--json]
@@ -123,6 +125,20 @@ const runRank = async (argv: string[]): Promise<void> => {
   })
 }
 
+const runNeedsOwner = async (argv: string[]): Promise<void> => {
+  const { values, positionals } = parseArgs({
+    args: argv,
+    allowPositionals: true,
+    options: { dir: { type: 'string' } },
+  })
+  const [id, value] = positionals
+  if (!id) throw new Error('needs-owner needs a ticket id')
+  if (value === undefined) throw new Error('needs-owner needs true or false')
+  const needsOwner = parseNeedsOwnerValue(value)
+  await setTicketNeedsOwner(ticketDirFrom(values.dir), id, needsOwner)
+  process.stdout.write(`${id}: needs_owner ${needsOwner}\n`)
+}
+
 const runRebuild = async (argv: string[]): Promise<void> => {
   const { values } = parseArgs({
     args: argv,
@@ -202,6 +218,8 @@ const main = async (): Promise<void> => {
       return runNew(rest)
     case 'rank':
       return runRank(rest)
+    case 'needs-owner':
+      return runNeedsOwner(rest)
     case 'rebuild':
       return runRebuild(rest)
     case 'file':
