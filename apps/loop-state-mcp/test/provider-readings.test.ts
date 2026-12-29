@@ -559,6 +559,45 @@ describe('POST /wake/check and schema migration with provider readings', { timeo
     expect(stopped.body).toEqual({ wake: false, reason: 'quiet', recorded: true })
   })
 
+  it('argus#477: still wakes for free_slot when Claude is out on low_remaining at no_new_slots and Codex can take a start', async () => {
+    const { as, clock, post } = world()
+    const afk = await as('afk')
+    // 80% of the week elapsed, 93% used: headroom is +13 points (no_new_slots), and under 10% is left.
+    const resets = new Date(clock.now() + 0.2 * WEEK).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      weekly_used_percent: 93,
+      weekly_resets_at: resets,
+      reserve_percent: LADDER_RESERVE,
+      provider_readings: {
+        claude: { used_percent: 93, resets_at: resets },
+        codex: readingAtPace(clock.now(), 0.3),
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.claude).toMatchObject({ in_routing: false, out_reason: 'low_remaining', rung: 'no_new_slots' })
+    expect(pressure.budget_rung).toBe('no_new_slots')
+    expect(pressure.level).toBe('no_new_slots')
+
+    const wakeable = await post(
+      '/wake/check',
+      {
+        role: 'afk',
+        host: 'wsl2',
+        thread_id: AFK_THREAD,
+        directives_version: 'v1',
+        needs_owner: [],
+        window_used_percent: 20,
+        takeable: 2,
+      },
+      TOKENS.afk,
+    )
+    expect(wakeable.status).toBe(200)
+    expect(wakeable.body).toMatchObject({ wake: true, reason: 'free_slot' })
+  })
+
   it('upgrades a db from the previous schema version, adding provider_readings and slots.provider', async () => {
     const path = tempDbPath()
     const previous = new DatabaseSync(path)
