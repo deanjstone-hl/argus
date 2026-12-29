@@ -1,0 +1,3 @@
+{"action":"record","scope":{"kind":"issue","value":"deanjstone-hl/argus#409"},"question":"Can the tick hold a slot while the owner is away?","ruling":"Yes, the tick holds it until the owner answers.","source_link":"https://github.com/deanjstone-hl/argus/issues/409#issuecomment-1"}
+{"action":"record","scope":{"kind":"repo","value":"deanjstone-hl/argus"},"question":"May a worker keep a parked slot across a restart?","ruling":"Yes, parked slots survive restarts.","source_link":"https://github.com/deanjstone-hl/argus/issues/409#issuecomment-2"}
+{"action":"note","scope":{"kind":"global"},"question":"Unrelated note.","ruling":"Not a ruling.","source_link":"https://github.com/deanjstone-hl/argus/issues/409#issuecomment-3"}
