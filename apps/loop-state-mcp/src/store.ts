@@ -3689,7 +3689,9 @@ export function openStore(options: StoreOptions) {
           // argus#1167: with the host's gates closed the thread could not start a slot, so a free one is no reason to wake.
           const hostAllowsStart = input.host_gates_ok !== false
           // argus#477: a reported level floored by Claude's low_remaining rung still lets another in-routing provider start.
-          const routingLevel = pressure?.routingLevel ?? level
+          // An improvement still inside its dwell keeps the held stricter level.
+          const dwellHolds = flipPending && pressure !== undefined && pressure !== null && level !== pressure.level
+          const routingLevel = dwellHolds ? level : (pressure?.routingLevel ?? level)
           const startsSlots = routingLevel !== 'no_new_slots' && routingLevel !== 'gate_only'
           const takeable = input.takeable ?? 0
           const takeableExempt = input.takeable_exempt ?? 0
