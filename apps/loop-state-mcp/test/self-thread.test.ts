@@ -46,6 +46,9 @@ const SAMPLES: Record<SelfNamingTool, Record<string, unknown>> = {
     ruling: 'Only the lease holder.',
     source_link: 'https://github.com/deanjstone-hl/argus/issues/439',
   },
+  ruling_import: {
+    entries: [{ action: 'record', scope: { kind: 'global' }, question: 'Who writes the ledger?', ruling: 'Only the lease holder.', source_link: 'https://github.com/deanjstone-hl/argus/issues/439' }],
+  },
 }
 
 /** Tools whose `thread_id` names another thread than the caller, so it is not checked against the header. */
