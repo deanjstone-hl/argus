@@ -1018,6 +1018,9 @@ interface Pressure {
   weekly: Weekly | null
   /** argus#229: multi-provider budget rung (worst provider still in routing, or gate_only on Claude full stop). */
   budgetRung?: BudgetRung | null
+  /** argus#477: the pre-floor rung and level from providers still in routing, for wake and room checks. */
+  routingRung?: BudgetRung | null
+  routingLevel?: PressureLevel | null
 }
 
 export function weeklyPace(used: number, resetsAt: number, at: number, windowMs: number = WEEK_MS): number | null {
@@ -1818,10 +1821,17 @@ export function openStore(options: StoreOptions) {
     claudeWeekly: Weekly | null,
     overlay: ParsedProviderReading[] = [],
     at: number = now(),
-  ): { statuses: Record<string, ProviderStatus>; multiProvider: boolean; rung: BudgetRung | null; level: PressureLevel | null } {
+  ): {
+    statuses: Record<string, ProviderStatus>
+    multiProvider: boolean
+    rung: BudgetRung | null
+    level: PressureLevel | null
+    routingRung: BudgetRung | null
+    routingLevel: PressureLevel | null
+  } {
     const ignored = weeklyBudgetIgnored()
     const map = storedProvidersMap(overlay, claudeWeekly, at)
-    if (map.size === 0) return { statuses: {}, multiProvider: false, rung: null, level: null }
+    if (map.size === 0) return { statuses: {}, multiProvider: false, rung: null, level: null, routingRung: null, routingLevel: null }
     // argus#237: a read window says Claude itself can take work, so Claude counts beside the recorded
     // providers even with no weekly figure and no stored reading. Without this, every recorded provider
     // being out answered no_new_slots while Claude was in routing (ignore_weekly_budget live, readings
@@ -1850,29 +1860,32 @@ export function openStore(options: StoreOptions) {
     const hasNonClaude = list.some((entry) => entry.provider !== CLAUDE_PROVIDER)
     const claudeRetryActive = statuses[CLAUDE_PROVIDER]?.out_reason === 'retry_after'
     if (!hasNonClaude && !claudeRetryActive) {
-      return { statuses, multiProvider: false, rung: null, level: null }
+      return { statuses, multiProvider: false, rung: null, level: null, routingRung: null, routingLevel: null }
     }
     const claude = statuses[CLAUDE_PROVIDER]
     const claudeFullStop = claude?.out_reason === 'full_stop' || windowLevel === 'gate_only'
     if (claudeFullStop) {
-      return { statuses, multiProvider: true, rung: 'gate_only', level: 'gate_only' }
+      return { statuses, multiProvider: true, rung: 'gate_only', level: 'gate_only', routingRung: 'gate_only', routingLevel: 'gate_only' }
     }
     const inRouting = list.filter((entry) => entry.in_routing)
     if (inRouting.length === 0) {
-      return { statuses, multiProvider: true, rung: 'no_new_slots', level: 'no_new_slots' }
+      return { statuses, multiProvider: true, rung: 'no_new_slots', level: 'no_new_slots', routingRung: 'no_new_slots', routingLevel: 'no_new_slots' }
     }
-    // argus#477: while Claude is out on low_remaining, its own rung is the floor of the reported rung and level.
-    let worstRung: BudgetRung = claude?.out_reason === 'low_remaining' ? claude.rung : 'normal'
+    let routingRung: BudgetRung = 'normal'
     for (const entry of inRouting) {
       const candidate: BudgetRung =
         entry.provider === CLAUDE_PROVIDER && windowLevel === 'no_opus' && rungIndex(entry.rung) < rungIndex('no_opus')
           ? 'no_opus'
           : entry.rung
-      if (rungIndex(candidate) > rungIndex(worstRung)) worstRung = candidate
+      if (rungIndex(candidate) > rungIndex(routingRung)) routingRung = candidate
     }
     const claudeIn = inRouting.some((entry) => entry.provider === CLAUDE_PROVIDER)
+    const routingLevel: PressureLevel = claudeIn ? stricter(windowLevel, routingRung) : routingRung
+    // argus#477: while Claude is out on low_remaining, its own rung is the floor of the reported rung and level.
+    const worstRung: BudgetRung =
+      claude?.out_reason === 'low_remaining' && rungIndex(claude.rung) > rungIndex(routingRung) ? claude.rung : routingRung
     const level: PressureLevel = claudeIn ? stricter(windowLevel, worstRung) : worstRung
-    return { statuses, multiProvider: true, rung: worstRung, level }
+    return { statuses, multiProvider: true, rung: worstRung, level, routingRung, routingLevel }
   }
 
   const insertReading = db.prepare('INSERT INTO weekly_readings (at, used, resets_at) VALUES (?, ?, ?)')
@@ -2146,7 +2159,15 @@ export function openStore(options: StoreOptions) {
     const multi = evaluateProviders(windowLevel, weekly)
     if (multi.multiProvider && multi.rung !== null && multi.level !== null) {
       // Keep Claude's own rung/held for hysteresis; the global rung is reported separately (argus#252).
-      return { level: multi.level, windowLevel, percent, weekly, budgetRung: multi.rung }
+      return {
+        level: multi.level,
+        windowLevel,
+        percent,
+        weekly,
+        budgetRung: multi.rung,
+        routingRung: multi.routingRung,
+        routingLevel: multi.routingLevel,
+      }
     }
     // The stored level is the stricter of the window and weekly sides: while the weekly side is ignored, only the window's counts,
     // and while a lift_budget_rung override lifts it (argus#73), the window's against the lifted weekly side.
@@ -2212,6 +2233,8 @@ export function openStore(options: StoreOptions) {
         percent: resolvedWindow.percent,
         weekly,
         budgetRung: multi.rung,
+        routingRung: multi.routingRung,
+        routingLevel: multi.routingLevel,
       }
     }
     return {
@@ -3665,14 +3688,17 @@ export function openStore(options: StoreOptions) {
           const level = flipPending && pressure ? (PRESSURE_LEVELS.indexOf(pressure.level) > PRESSURE_LEVELS.indexOf(held) ? pressure.level : held) : (pressure?.level ?? held)
           // argus#1167: with the host's gates closed the thread could not start a slot, so a free one is no reason to wake.
           const hostAllowsStart = input.host_gates_ok !== false
-          const startsSlots = level !== 'no_new_slots' && level !== 'gate_only'
+          // argus#477: a reported level floored by Claude's low_remaining rung still lets another in-routing provider start.
+          const routingLevel = pressure?.routingLevel ?? level
+          const startsSlots = routingLevel !== 'no_new_slots' && routingLevel !== 'gate_only'
           const takeable = input.takeable ?? 0
           const takeableExempt = input.takeable_exempt ?? 0
           const freeSlotKey = `${of}:${input.thread_id}`
           const effectivePressure = pressure ?? pressureOf(previous)
+          const roomRung = effectivePressure.routingRung ?? effectivePressure.budgetRung ?? effectivePressure.weekly?.rung ?? null
           const wantsSlot =
             hostAllowsStart &&
-            ((startsSlots && takeable > 0 && slotRoom(previous, effectivePressure.weekly, input.host, effectivePressure.budgetRung ?? effectivePressure.weekly?.rung ?? null)) ||
+            ((startsSlots && takeable > 0 && slotRoom(previous, effectivePressure.weekly, input.host, roomRung)) ||
               // argus#1171, argus#316: at no_new_slots only an efficiency:orchestrator start is allowed, and only up to budget_exempt_slots run at a time.
               (level === 'no_new_slots' && takeableExempt > 0 && budgetExemptRunning() < budgetExemptSlotLimit()))
           if (wantsSlot) {
