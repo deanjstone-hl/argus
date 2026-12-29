@@ -1861,7 +1861,8 @@ export function openStore(options: StoreOptions) {
     if (inRouting.length === 0) {
       return { statuses, multiProvider: true, rung: 'no_new_slots', level: 'no_new_slots' }
     }
-    let worstRung: BudgetRung = 'normal'
+    // argus#477: while Claude is out on low_remaining, its own rung is the floor of the reported rung and level.
+    let worstRung: BudgetRung = claude?.out_reason === 'low_remaining' ? claude.rung : 'normal'
     for (const entry of inRouting) {
       const candidate: BudgetRung =
         entry.provider === CLAUDE_PROVIDER && windowLevel === 'no_opus' && rungIndex(entry.rung) < rungIndex('no_opus')
