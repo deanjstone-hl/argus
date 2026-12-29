@@ -95,14 +95,34 @@ WORKSPACE
     # CI=true: no TTY prompt (an older node_modules layout otherwise aborts with
     # ERR_PNPM_ABORTED_REMOVE_MODULES_DIR_NO_TTY). --no-frozen-lockfile: CI=true
     # makes pnpm frozen. Output stays visible and set -e fails the deploy on error.
+    # argus#458: pnpm never removes what an earlier install (npm-era vite) left in
+    # node_modules, so the install goes into a fresh staging folder instead. The
+    # live node_modules is replaced only after the staging install has passed the
+    # leftover check and the binding smoke test. A failed install leaves it running.
+    STAGING_DIR="${DEST_DIR}/.install-staging"
+    rm -rf "${STAGING_DIR}"
+    mkdir -p "${STAGING_DIR}"
+    cp package.json pnpm-workspace.yaml "${STAGING_DIR}/"
+    cd "${STAGING_DIR}"
     CI=true pnpm install --prod --no-frozen-lockfile --config.confirmModulesPurge=false
-    ok "dependencies installed"
+    ok "dependencies installed to staging"
 
     # Opening an in-memory database loads the native binding, which a bare
     # require('better-sqlite3') does not.
     node -e "new (require('better-sqlite3'))(':memory:').close()" \
-      || fail "better-sqlite3 failed to load in ${DEST_DIR} — native binding not built"
+      || fail "better-sqlite3 failed to load in staging ${STAGING_DIR} — native binding not built"
     ok "better-sqlite3 loads"
+
+    node "${SRC_DIR}/scripts/check-runtime-modules.mjs" "${STAGING_DIR}/node_modules" "${STAGING_DIR}/package.json" \
+      || fail "staging install in ${STAGING_DIR} holds packages outside the production dependencies — live node_modules left unchanged"
+    ok "staging node_modules holds only declared production dependencies"
+
+    cd "${DEST_DIR}"
+    rm -rf node_modules.previous
+    if [[ -e node_modules ]]; then mv node_modules node_modules.previous; fi
+    mv "${STAGING_DIR}/node_modules" node_modules
+    rm -rf node_modules.previous "${STAGING_DIR}"
+    ok "live node_modules swapped for the staging install"
 
     # `server` mode calls this script for the build and restarts the remote unit
     # itself; restarting this machine's unit as well would be a stray side effect.

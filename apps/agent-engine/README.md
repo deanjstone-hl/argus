@@ -32,6 +32,8 @@ line, and leaves nothing running.
 
 The runtime folder is production-only: `deploy.sh` copies `package.json` with its `devDependencies` removed, so vitest and vite (a devDependency of vitest) are never installed there. The runtime lockfile is still discarded and resolved fresh on each deploy.
 
+The install goes into `~/.argus/agent-engine/.install-staging/` first. The live `node_modules` is swapped out only after the staging install passes two checks: `better-sqlite3` loads, and `scripts/check-runtime-modules.mjs` finds no top-level package that `dependencies` does not declare. A failed install or a leftover package stops the deploy and leaves the live `node_modules` in place, so a leftover from an earlier install (such as an npm-era `vite`) is removed on the next deploy (argus#458).
+
 Runtime state lives outside the repo: `~/.argus/engine.pid`, `~/.argus/engine.log`.
 
 On WSL2 the engine runs as the `agent-engine` systemd user service. Install or regenerate the unit
