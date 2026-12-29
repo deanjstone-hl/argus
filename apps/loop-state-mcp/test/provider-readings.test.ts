@@ -382,6 +382,32 @@ describe('budget rung follows the worst provider still in routing (Decision 11)'
     expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
   })
 
+  it('argus#477: keeps Claude rung as the floor when Claude is out on low_remaining and another provider is in routing', async () => {
+    const { as, clock } = world()
+    const afk = await as('afk')
+    // 84.1% of the week elapsed, 93% used: headroom is +8.9 points (no_opus), and under 10% is left.
+    const resets = new Date(clock.now() + 0.159 * WEEK).toISOString()
+    await afk.ok('status_tick', {
+      ...base,
+      slot_cap: 2,
+      weekly_used_percent: 93,
+      weekly_resets_at: resets,
+      reserve_percent: LADDER_RESERVE,
+      provider_readings: {
+        claude: { used_percent: 93, resets_at: resets },
+        codex: readingAtPace(clock.now(), 0.3),
+      },
+    })
+
+    const { pressure } = await afk.ok('status_read')
+    expect(pressure.providers.claude).toMatchObject({ in_routing: false, out_reason: 'low_remaining', rung: 'no_opus' })
+    expect(pressure.providers.codex).toMatchObject({ in_routing: true, rung: 'normal' })
+    expect(pressure.budget_rung).toBe('no_opus')
+    expect(pressure.level).toBe('no_opus')
+
+    expect((await afk.call('slot_start', { issue: 'deanjstone-hl/argus#1', thread_id: 'w1', provider: 'codex' })).isError).toBeFalsy()
+  })
+
   it('sets budget rung to no_new_slots when every provider is out (and Claude is not at full stop)', async () => {
     const { as, clock } = world()
     const afk = await as('afk')
