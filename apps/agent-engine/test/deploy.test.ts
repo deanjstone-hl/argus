@@ -33,6 +33,7 @@ case "$1" in
       exit 1
     fi
     mkdir -p node_modules/better-sqlite3
+    if [[ -n "\${FAKE_LEFTOVER:-}" ]]; then mkdir -p node_modules/vite; fi
     if [[ -n "\${FAKE_BINDING_BROKEN:-}" ]]; then
       echo "module.exports = class { constructor() { throw new Error('Could not locate the bindings file'); } };" > node_modules/better-sqlite3/index.js
     else
@@ -119,7 +120,15 @@ beforeEach(async () => {
   await mkdir(path.join(home, 'bin'), { recursive: true });
   await mkdir(srcDir, { recursive: true });
   await copyFile(path.join(PACKAGE_DIR, 'deploy.sh'), path.join(srcDir, 'deploy.sh'));
-  await writeFile(path.join(srcDir, 'package.json'), '{"name":"@argus/agent-engine","type":"module"}\n');
+  await mkdir(path.join(srcDir, 'scripts'), { recursive: true });
+  await copyFile(
+    path.join(PACKAGE_DIR, 'scripts', 'check-runtime-modules.mjs'),
+    path.join(srcDir, 'scripts', 'check-runtime-modules.mjs'),
+  );
+  await writeFile(
+    path.join(srcDir, 'package.json'),
+    '{"name":"@argus/agent-engine","type":"module","dependencies":{"better-sqlite3":"^12.11.1"}}\n',
+  );
   await writeFile(stubLog, '');
   await writeStub('pnpm', PNPM_STUB);
   await writeStub('ssh', SSH_STUB);
@@ -401,7 +410,7 @@ describe('deploy.sh runtime package.json (argus#441)', () => {
       JSON.stringify({
         name: '@argus/agent-engine',
         type: 'module',
-        dependencies: { hono: '^4.6.0' },
+        dependencies: { hono: '^4.6.0', 'better-sqlite3': '^12.11.1' },
         devDependencies: { vitest: '^4.1.9', vite: '^8.0.0' },
       }),
     );
@@ -409,7 +418,44 @@ describe('deploy.sh runtime package.json (argus#441)', () => {
     await runDeploy('local');
 
     const runtimePackage = JSON.parse(await readFile(path.join(destDir, 'package.json'), 'utf8'));
-    expect(runtimePackage.dependencies).toEqual({ hono: '^4.6.0' });
+    expect(runtimePackage.dependencies).toEqual({ hono: '^4.6.0', 'better-sqlite3': '^12.11.1' });
     expect(runtimePackage.devDependencies).toBeUndefined();
+  });
+});
+
+// argus#458: the install goes into a fresh staging folder, which replaces the
+// live node_modules only once it has passed the leftover check and the binding
+// smoke test. A folder that already holds old packages (npm-era vite) comes out clean.
+describe('deploy.sh runtime node_modules (argus#458)', () => {
+  it('replaces a live node_modules that starts with leftover packages', async () => {
+    await mkdir(path.join(destDir, 'node_modules', 'vite'), { recursive: true });
+    await writeFile(path.join(destDir, 'node_modules', 'vite', 'package.json'), '{"version":"8.1.0"}\n');
+
+    await runDeploy('local');
+
+    await expect(readFile(path.join(destDir, 'node_modules', 'vite', 'package.json'), 'utf8')).rejects.toThrow(/ENOENT/);
+    expect(await readFile(path.join(destDir, 'node_modules', 'better-sqlite3', 'index.js'), 'utf8')).toContain('close()');
+  });
+
+  it('fails before the swap when the staging install holds a leftover package, and keeps the live folder', async () => {
+    await mkdir(path.join(destDir, 'node_modules', 'hono'), { recursive: true });
+    await writeFile(path.join(destDir, 'node_modules', 'hono', 'marker.txt'), 'live\n');
+
+    const result = runDeploy('local', { FAKE_LEFTOVER: '1' });
+
+    await expect(result).rejects.toMatchObject({
+      code: 1,
+      stderr: expect.stringContaining('leftover packages outside the production install: vite'),
+    });
+    expect(await readFile(path.join(destDir, 'node_modules', 'hono', 'marker.txt'), 'utf8')).toBe('live\n');
+  });
+
+  it('keeps the live node_modules when the install fails', async () => {
+    await mkdir(path.join(destDir, 'node_modules', 'hono'), { recursive: true });
+    await writeFile(path.join(destDir, 'node_modules', 'hono', 'marker.txt'), 'live\n');
+
+    await expect(runDeploy('local', { FAKE_INSTALL_FAIL: '1' })).rejects.toMatchObject({ code: 1 });
+
+    expect(await readFile(path.join(destDir, 'node_modules', 'hono', 'marker.txt'), 'utf8')).toBe('live\n');
   });
 });
