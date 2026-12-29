@@ -916,6 +916,11 @@ of several reads over issue comments and directives. A migration creates it; no 
   `re_raise_condition`, and `supersedes` (the id of the ruling it replaces). `source_link` is
   unique: recording a source already held returns the existing row with `recorded: false` and
   changes nothing. A value that looks like a credential is refused: a ruling is a summary and a link.
+- **`ruling_import`** (direction role only, issue 456) records a batch of settled rulings in one call.
+  `entries` is the rulings file, one object per line. Each entry with `action: "record"` goes through
+  the same checks and direction lease as `ruling_record`; other actions are skipped. Importing a source
+  already held changes nothing, so a second import records nothing. A refused entry is listed by its
+  index and the rest still import. Reply: `recorded`, `unchanged`, `skipped`, `refused`.
 - **`ruling_lookup`** (every role) takes `issue`, `repo` and/or `query`, and at least one. It searches
   current rulings only: an expired ruling, or one another ruling supersedes, is never returned. An
   issue also matches its repo's rulings. Each match is `exact` (scope or question hit) or `similar`
