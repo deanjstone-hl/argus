@@ -10,6 +10,7 @@ import {
   budgetRungLift,
   directivesProblems,
   ignoreWeeklyBudgetLive,
+  labelHoldsRefusing,
   laneHoldsLive,
   leaseFailoverAllowedLive,
   maxSlotsOverrideLive,
@@ -1929,6 +1930,18 @@ export function openStore(options: StoreOptions) {
     return row === undefined ? [] : budgetExemptIssues(JSON.parse(String(row.record)))
   }
 
+  /**
+   * config#3189: the refusal for an issue under a live label hold, or null. The caller passes the issue's labels;
+   * with none passed no label hold applies. `ancestors` are the issue's maps, when the caller names one.
+   */
+  function labelHoldRefusal(issue: string, labels: string[] | undefined, ancestors: string[]): string | null {
+    if (labels === undefined || labels.length === 0) return null
+    const row = selectCurrentDirectives.get() as Row | undefined
+    if (row === undefined) return null
+    const [hold] = labelHoldsRefusing(JSON.parse(String(row.record)), issue, labels, ancestors, now())
+    return hold === undefined ? null : `${issue} is under a label hold (${hold.labels.join(', ')}): ${hold.reason}`
+  }
+
   /** The same, as keys for comparing: GitHub names are case-insensitive. */
   const listedExemptIssues = () => exemptIssuesOfDirectives().map(issueKey)
 
@@ -3069,6 +3082,7 @@ export function openStore(options: StoreOptions) {
       model?: string,
       provider?: string,
       map?: string,
+      labels?: string[],
     ): SlotWrite {
       permit(role, 'slot_start')
       requireIssue(named)
@@ -3083,6 +3097,8 @@ export function openStore(options: StoreOptions) {
         const at = now()
         if (existing?.state === 'awaiting_ci') throw new Refused(`${issue} awaits CI: it resumes only after Aquila resumes it (slot_resume_ci)`)
         if (existing?.state === 'merged') throw new Refused(`${issue} is merged: its PR has merged, so it waits only to be closed (slot_close)`)
+        const holdRefusal = labelHoldRefusal(issue, labels, normalizedMap === undefined ? [] : [normalizedMap])
+        if (holdRefusal !== null) throw new Refused(holdRefusal)
         // argus#239: the worker that holds a running slot, resumed on another provider, corrects the slot's provider.
         // It keeps its place, so no cap check runs; the event records what it was.
         if (existing?.state === 'running' && existing.thread_id === threadId && normalizedProvider !== undefined && existing.provider !== normalizedProvider) {
@@ -3262,7 +3278,7 @@ export function openStore(options: StoreOptions) {
      * to running. Only a note that says "checks green" may ask for it; a red resume does real
      * work and stays capped.
      */
-    slotResumeCi(role: Role, named: string, note?: string, reportOnly = false): { slot: Slot; resumed: boolean; reason?: string } {
+    slotResumeCi(role: Role, named: string, note?: string, reportOnly = false, labels?: string[]): { slot: Slot; resumed: boolean; reason?: string } {
       permit(role, 'slot_resume_ci')
       if (reportOnly && !GREEN_NOTE_PATTERN.test(note ?? '')) {
         throw new Refused('report_only skips the slot caps, so it needs note to say "checks green"; a red resume stays capped')
@@ -3271,6 +3287,8 @@ export function openStore(options: StoreOptions) {
         const issue = slotName(named)
         const row = slotOrRefuse(issue)
         requireState(row, 'awaiting_ci', 'resume')
+        const holdRefusal = labelHoldRefusal(issue, labels, [])
+        if (holdRefusal !== null) throw new Refused(holdRefusal)
         const status = selectStatus.get('afk') as Row | undefined
         const refusal =
           status && !reportOnly

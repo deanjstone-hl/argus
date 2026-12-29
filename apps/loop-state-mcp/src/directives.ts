@@ -1,3 +1,5 @@
+import { issueKey } from './repo-names.js'
+
 /**
  * The AFK directives record's shape. These are the rules argus-config's
  * `tests/check_directives.py` and `hooks/directives_effective.py` apply to the directives
@@ -485,6 +487,40 @@ export function laneHoldsLive(record: unknown, atMs: number): LaneHold[] {
     const until = untilMs(entry['until'])
     if (until === null || atMs >= until || laneHoldCheck(entry['value'], 'lane_holds', undefined).length > 0) return []
     return (entry['value'] as string[]).map((lane) => ({ lane, until: String(entry['until']), reason: String(entry['reason']) }))
+  })
+}
+
+/** A label hold that refuses an issue: the labels it matched on, and its reason for the refusal text. */
+export interface LabelHold {
+  labels: string[]
+  reason: string
+}
+
+const stringsOf = (value: unknown): string[] => (Array.isArray(value) ? value.map(String) : [])
+
+/**
+ * config#3189: the live `holds` entries in `record` at `atMs` that refuse `issue` carrying `labels`. A label hold
+ * refuses an issue with one of its labels, unless an `except` names the issue, one of its ancestor `ancestors`
+ * (maps), or one of its labels. No `until` means the hold stands; an `until` that has passed means it does not.
+ */
+export function labelHoldsRefusing(record: unknown, issue: string, labels: string[], ancestors: string[], atMs: number): LabelHold[] {
+  if (!isMapping(record) || !Array.isArray(record['holds'])) return []
+  const wanted = issueKey(issue)
+  const carried = new Set(labels)
+  const above = new Set(ancestors.map(issueKey))
+  return record['holds'].flatMap((entry): LabelHold[] => {
+    if (!isMapping(entry) || !Array.isArray(entry['labels'])) return []
+    const matched = stringsOf(entry['labels']).filter((label) => carried.has(label))
+    if (matched.length === 0) return []
+    if (entry['until'] !== undefined) {
+      const until = untilMs(entry['until'])
+      if (until === null || atMs > until) return []
+    }
+    const except = isMapping(entry['except']) ? entry['except'] : {}
+    if (stringsOf(except['issues']).map(issueKey).includes(wanted)) return []
+    if (stringsOf(except['maps']).map(issueKey).some((map) => above.has(map))) return []
+    if (stringsOf(except['labels']).some((label) => carried.has(label))) return []
+    return [{ labels: matched, reason: String(entry['reason']) }]
   })
 }
 

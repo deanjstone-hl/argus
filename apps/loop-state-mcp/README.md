@@ -43,6 +43,8 @@ token. A caller sees only the tools its role may call, and the store refuses the
 
 A slot is one issue (`owner/repo#number`), or a store-only ticket (`ticket:<id>`, where `<id>` matches `apps/ticket-store`'s safe id `^[a-z0-9][a-z0-9-]*$`, argus#289), with a worker thread on it. Store-only slots work through every slot tool (`slot_start`, `slot_report`, `slot_await_ci`, `slot_merged`, `slot_resume_ci`, `slot_park`, `slot_unpark`, `slot_close`, `slot_free`, `slot_list`, `slot_rebuild`) as well as `needs_owner`, `pending_approvals`, `relay_append`, `away_note`, `child_start` and `POST /wake/request`, and count against the total and host caps like any other slot (`budget_exempt: true` works the same way). Existing `owner/repo#number` slots are unchanged.
 
+A label hold (`holds` with `labels`, config#3189) refuses `slot_start` and `slot_resume_ci` for an issue carrying one of its labels, unless an `except` names it. The caller passes the issue's `labels`; omitted, no label hold applies, so older callers are unchanged. Issue-form holds are not enforced here.
+
 ```
 slot_start ─▶ running ──slot_park──▶ parked ──slot_unpark──▶ ready ──slot_start──▶ running
                  │

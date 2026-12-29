@@ -295,6 +295,10 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
             .boolean()
             .optional()
             .describe('True when the issue is labelled efficiency:orchestrator: passes no_new_slots, refused at gate_only, outside every cap, one budget-exempt slot of either kind running at a time.'),
+          labels: z
+            .array(z.string())
+            .optional()
+            .describe('The issue\'s GitHub labels. A live label hold in the directives that matches one of them refuses the start (config#3189). Omitted: no label hold applies.'),
           model: z
             .string()
             .optional()
@@ -309,7 +313,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
-      guarded((args) => store.slotStart(role, args.issue, args.thread_id, args.host, args.caller_thread_id, args.budget_exempt === true, args.model, args.provider, args.map)),
+      guarded((args) => store.slotStart(role, args.issue, args.thread_id, args.host, args.caller_thread_id, args.budget_exempt === true, args.model, args.provider, args.map, args.labels)),
     )
   }
 
@@ -426,10 +430,14 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
             .boolean()
             .optional()
             .describe('true: skip the slot caps for a green resume whose worker only reports. Needs note to start with "checks green".'),
+          labels: z
+            .array(z.string())
+            .optional()
+            .describe('The issue\'s GitHub labels. A live label hold in the directives that matches one of them refuses the resume (config#3189). Omitted: no label hold applies.'),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
-      guarded((args) => store.slotResumeCi(role, args.issue, args.note, args.report_only === true)),
+      guarded((args) => store.slotResumeCi(role, args.issue, args.note, args.report_only === true, args.labels)),
     )
   }
 
