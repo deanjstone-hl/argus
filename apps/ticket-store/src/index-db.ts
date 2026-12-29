@@ -14,6 +14,7 @@ export interface IndexRow {
   type: string
   state: string
   pinned: boolean
+  needs_owner: boolean
   score: number
   /** JSON array of {factor, points}. */
   breakdown: string
@@ -36,6 +37,7 @@ const SCHEMA = `
     type TEXT NOT NULL,
     state TEXT NOT NULL,
     pinned INTEGER NOT NULL,
+    needs_owner INTEGER NOT NULL,
     score INTEGER NOT NULL,
     breakdown TEXT NOT NULL,
     issue TEXT,
@@ -67,7 +69,7 @@ export const rebuildIndex = async (options: {
   try {
     db.exec(SCHEMA)
     const insert = db.prepare(
-      'INSERT INTO ranked (position, id, slot_key, title, repo, type, state, pinned, score, breakdown, issue, issue_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO ranked (position, id, slot_key, title, repo, type, state, pinned, needs_owner, score, breakdown, issue, issue_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     )
     ranked.forEach((entry, index) => {
       insert.run(
@@ -79,6 +81,7 @@ export const rebuildIndex = async (options: {
         entry.ticket.type,
         entry.ticket.state,
         entry.ticket.pinned ? 1 : 0,
+        entry.ticket.needs_owner === true ? 1 : 0,
         entry.score,
         JSON.stringify(entry.breakdown),
         entry.ticket.issue ?? null,
@@ -95,14 +98,17 @@ export const rebuildIndex = async (options: {
 export const openIndex = (dbPath: string): OpenIndex => {
   const db = new DatabaseSync(dbPath, { readOnly: true })
   const select = db.prepare(
-    'SELECT position, id, slot_key, title, repo, type, state, pinned, score, breakdown, issue, issue_ref FROM ranked ORDER BY position',
+    'SELECT position, id, slot_key, title, repo, type, state, pinned, needs_owner, score, breakdown, issue, issue_ref FROM ranked ORDER BY position',
   )
   return {
     rank: () =>
-      (select.all() as Array<Omit<IndexRow, 'pinned'> & { pinned: number }>).map((row) => ({
-        ...row,
-        pinned: row.pinned === 1,
-      })),
+      (select.all() as Array<Omit<IndexRow, 'pinned' | 'needs_owner'> & { pinned: number; needs_owner: number }>).map(
+        ({ needs_owner, pinned, ...row }) => ({
+          ...row,
+          pinned: pinned === 1,
+          needs_owner: needs_owner === 1,
+        }),
+      ),
     close: () => db.close(),
   }
 }

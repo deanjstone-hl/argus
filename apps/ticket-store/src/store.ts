@@ -42,6 +42,12 @@ export const readTicket = async (ticketDir: string, id: string): Promise<TicketF
   return parseTicket(text)
 }
 
+/** Sets or clears the owner-wait mark in the ticket's own file, keeping the rest of it. */
+export const setTicketNeedsOwner = async (ticketDir: string, id: string, needsOwner: boolean): Promise<void> => {
+  const file = await readTicket(ticketDir, id)
+  await writeTicket(ticketDir, { ...file, ticket: { ...file.ticket, needs_owner: needsOwner } })
+}
+
 /** Every ticket file in the folder. Any file that does not parse fails the whole read. */
 export const listTickets = async (ticketDir: string): Promise<TicketFile[]> => {
   let names: string[]

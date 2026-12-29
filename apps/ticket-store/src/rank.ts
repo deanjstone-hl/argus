@@ -27,6 +27,8 @@ export interface RankedTicketRecord {
   state: TicketState
   created: string
   pinned: boolean
+  /** True while the ticket waits on the owner. Ranked as usual: the mark tells a picker what it is waiting on. */
+  needs_owner: boolean
   score: number
   breakdown: ScoreLine[]
   issue: string | null
@@ -105,6 +107,7 @@ export const rankTicketFiles = (
       state: entry.ticket.state,
       created: entry.ticket.created,
       pinned: entry.ticket.pinned,
+      needs_owner: entry.ticket.needs_owner === true,
       score: entry.score,
       breakdown: entry.breakdown,
       issue: entry.ticket.issue ?? null,
