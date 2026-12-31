@@ -219,7 +219,7 @@ or override form). `launch-slot.sh` in argus-config reads it ([argus-config#1835
   when only the order moved, with no `before` or `after`, so a list-heavy record does not echo back). Check it
   against the owner's order before ending the turn.
 
-  `host_gates.<host>` (`wsl2` or `homelab`) takes `max_load`, `max_io_pressure`,
+  `host_gates.<host>` (`wsl2`, `homelab` or `laptop`) takes `max_load`, `max_io_pressure`,
   `max_memory_pressure`, `max_disk_percent` and `quiet_window` (argus#69, argus-config#1427).
   `quiet_window` is a string `HH:MM-HH:MM` in Sydney time: both times are valid 24-hour times,
   start and end differ, and a start after the end spans midnight (`22:00-02:00`). It is a
@@ -381,8 +381,13 @@ returns `pace_slot_bonus` (the setting, or null), `pace_slot_bonus_active` (true
 `pace_slot_bonus_suspended` and `slot_cap_reason`, a sentence naming the cap that applied and why. argus-config's
 directives check and `directives_effective.py` must accept the key before a record carrying it is written.
 
+**Hosts.** Three hosts run worker threads: `wsl2`, `homelab` and `laptop` (argus-config#481). Each host's
+T3 lists only its own threads. `homelab` is the only failover standby: `laptop` and `wsl2` owner chats
+are never registered by failover. Existing `wsl2` and `homelab` rows, caps and leases are unchanged; a
+`slot_start` with no `host` takes `caller_host` when given, else `wsl2`.
+
 **Slot caps.** A tick passes the directives' `total_cap` and `host_caps` (`{"wsl2": 2,
-"homelab": 1}`; a host left out has no cap of its own). `slot_cap` still works as the total cap
+"homelab": 1, "laptop": 1}`; a host left out has no cap of its own). The total cap counts slots on all three hosts. `slot_cap` still works as the total cap
 for a caller that has not moved to `total_cap`; if both are given `total_cap` wins. A tick that
 passes no `host_caps` records none, so a caller that does not send them is held to the total
 alone, as before. `slot_start` is refused when the AFK loop's last recorded tick left the
