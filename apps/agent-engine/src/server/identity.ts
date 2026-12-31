@@ -15,13 +15,13 @@ const IdentityFileSchema = z.object({
   schema_version: z.union([z.literal(1), z.literal(2)]),
   name: z.string().trim().min(1),
   persona: z.string().trim().min(1),
-  environment: z.enum(['wsl2', 'windows', 'homelab']),
+  environment: z.enum(['wsl2', 'windows', 'homelab', 'laptop']),
 });
 
 export interface DeploymentIdentity {
   schemaVersion: 1 | 2;
   name: string;
-  environment: 'wsl2' | 'windows' | 'homelab';
+  environment: 'wsl2' | 'windows' | 'homelab' | 'laptop';
 }
 
 export interface IdentityState {
