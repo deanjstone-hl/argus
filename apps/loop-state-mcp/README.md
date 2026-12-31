@@ -564,7 +564,7 @@ registers a successor.
   session with no header is caught only by a name. Reads stay open.
 - The registration lives in its own table (a schema version adds the `owner_threads` table; argus#70 adds its `last_turn_at` column), not on the lease row, so
   `lease_move`, `lease_release`, `lease_failover` and `lease_reclaim` leave it alone. `lease_read` shows it as
-  `owner_threads: { wsl2, homelab }` once one is set; until then the key is absent and nothing else changes: with
+  `owner_threads: { wsl2, homelab, laptop }` once one is set; until then the key is absent and nothing else changes: with
   no registration every call behaves as before.
 - Live steps for the owner: none for the server beyond promotion (the migration runs when the service starts).
   Registering the chat is a call made at cutover ([argus-config/1539](https://github.com/deanjstone-hl/argus-config/issues/1539)).
@@ -629,7 +629,7 @@ and `/wake/check` are all per role, and the thread is the same id in each. Pinne
   window, `lease_failover` is refused with the wake's reason and time, and a standby's `/wake/check`
   answers quiet `primary_starting` instead of `failover`. Once that wake has gone unanswered for 10 min
   (a dead thread behind a live poller), or when no wake followed the stall, failover is allowed as before.
-- `lease_move` takes an optional `host` (`wsl2` | `homelab`), the host of the thread taking the lease,
+- `lease_move` takes an optional `host` (`wsl2` | `homelab` | `laptop`), the host of the thread taking the lease,
   and records it as the lease's `primary_host` (null when omitted); `lease_read` shows it
   ([#1046](https://github.com/deanjstone/argus/issues/1046)). `lease_reclaim` takes the same optional
   `host`: a thread other than the recorded primary succeeds when its `host` equals `primary_host`, and
