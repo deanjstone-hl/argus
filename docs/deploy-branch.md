@@ -42,7 +42,10 @@ pins the rules and `scripts/deploy-branch.test.ts` pins the lists.
 ### WSL2 targets
 
 The four WSL2 workflows run on the `wsl2-deploy` self-hosted runner, a `systemd --user` unit on the
-owner's laptop (argus-config `docs/runbooks/wsl2-deploy-runner.md`, argus#1025). Each moves the
+owner's laptop (argus-config `docs/runbooks/wsl2-deploy-runner.md`, argus#1025). The three workflows
+that pick their runner by the repo variable `DEPLOY_HOST` (argus#482) run on `[self-hosted, laptop-deploy]`
+when it is `laptop`, and on `wsl2-deploy` when it is unset or `wsl2`. Setting the variable and registering
+the laptop runner are owner steps. Each moves the
 deploy copy `~/repos/argus` to `origin/deploy`, installs the target's dependencies there and runs
 the target's own `deploy.sh`; the copy is where the units run from, and it rests detached at `origin/deploy` afterwards (see *Gotchas*). Rules:
 

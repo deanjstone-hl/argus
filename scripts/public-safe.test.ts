@@ -178,6 +178,21 @@ describe("the workflow checker itself: each rule fails on a planted breach", () 
     expect(checkWorkflows(planted({ "bad.yml": text })).join("\n")).toContain("does not refuse");
   });
 
+  it("accepts the DEPLOY_HOST runner expression in a deploy-only workflow that refuses other refs", () => {
+    const expression = "${{ vars.DEPLOY_HOST == 'laptop' && fromJSON('[\"self-hosted\",\"laptop-deploy\"]') || fromJSON('[\"self-hosted\",\"wsl2-deploy\"]') }}";
+    const text = `${header}on:\n  push:\n    branches: [deploy]\n  workflow_dispatch:\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: ${expression}\n`;
+    expect(checkWorkflows(planted({ "ok.yml": text }))).toEqual([]);
+  });
+
+  it("rejects a DEPLOY_HOST-style expression that names another runner or skips the ref refusal", () => {
+    const other = "${{ vars.DEPLOY_HOST == 'laptop' && fromJSON('[\"self-hosted\",\"homelab\"]') || fromJSON('[\"self-hosted\",\"wsl2-deploy\"]') }}";
+    const otherText = `${header}on:\n  push:\n    branches: [deploy]\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: ${other}\n`;
+    expect(checkWorkflows(planted({ "bad.yml": otherText })).join("\n")).toContain("runs-on");
+    const expression = "${{ vars.DEPLOY_HOST == 'laptop' && fromJSON('[\"self-hosted\",\"laptop-deploy\"]') || fromJSON('[\"self-hosted\",\"wsl2-deploy\"]') }}";
+    const unrefused = `${header}on:\n  push:\n    branches: [deploy]\njobs:\n  a:\n    runs-on: ${expression}\n`;
+    expect(checkWorkflows(planted({ "bad.yml": unrefused })).join("\n")).toContain("does not refuse");
+  });
+
   it("accepts a self-hosted deploy job that only a push to deploy or a dispatch starts", () => {
     const text = `${header}on:\n  push:\n    branches: [deploy]\n  workflow_dispatch:\njobs:\n  a:\n    if: github.ref == 'refs/heads/deploy'\n    runs-on: [self-hosted, homelab, deploy]\n`;
     expect(checkWorkflows(planted({ "ok.yml": text }))).toEqual([]);

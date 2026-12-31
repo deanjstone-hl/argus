@@ -44,7 +44,12 @@ const isWorkflowFile = (name: string): boolean => /\.ya?ml$/.test(name);
 
 const smActionPin = /uses:\s*bitwarden\/sm-action@[0-9a-f]{40}(?:\s+#.*)?$/;
 
-const allowedSelfHosted = ["[self-hosted, homelab, deploy]", "[self-hosted, wsl2-deploy]"];
+// The WSL2 deploy workflows pick their runner by the repo variable DEPLOY_HOST (argus#482): `laptop`
+// selects the laptop-deploy label, anything else the wsl2-deploy label. Only this exact expression is
+// a self-hosted runner; any other expression fails the runs-on rule below.
+export const deployHostRunsOn = "${{ vars.DEPLOY_HOST == 'laptop' && fromJSON('[\"self-hosted\",\"laptop-deploy\"]') || fromJSON('[\"self-hosted\",\"wsl2-deploy\"]') }}";
+
+const allowedSelfHosted = ["[self-hosted, homelab, deploy]", "[self-hosted, wsl2-deploy]", deployHostRunsOn];
 
 // The file without comment lines, so a comment may name what a workflow avoids.
 export const code = (text: string): string =>
@@ -125,7 +130,7 @@ function pushBranches(text: string): string {
 function selfHostedJobsRefuseOtherRefs(text: string): boolean {
   const blocks = code(text).split(/\n {2}(?=[A-Za-z0-9_-]+:\n)/);
   return blocks
-    .filter((block) => /runs-on: \[self-hosted/.test(block))
+    .filter((block) => block.includes("runs-on: [self-hosted") || block.includes(`runs-on: ${deployHostRunsOn}`))
     .every((block) => /\n {4}if: .*github\.ref == 'refs\/heads\/deploy'/.test(`\n${block}`));
 }
 
