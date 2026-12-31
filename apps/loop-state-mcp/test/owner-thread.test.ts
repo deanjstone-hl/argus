@@ -26,9 +26,9 @@ async function registered() {
 describe('owner_thread_set', () => {
   it('registers a thread for a host, and lease_read shows it per host', async () => {
     const { aquila } = await registered()
-    expect((await aquila.ok('lease_read')).owner_threads).toEqual({ wsl2: OWNER, homelab: null })
+    expect((await aquila.ok('lease_read')).owner_threads).toEqual({ wsl2: OWNER, homelab: null, laptop: null })
     await aquila.ok('owner_thread_set', { host: 'homelab', thread_id: OWNER_HOMELAB, caller_thread_id: AQUILA_THREAD })
-    expect((await aquila.ok('lease_read')).owner_threads).toEqual({ wsl2: OWNER, homelab: OWNER_HOMELAB })
+    expect((await aquila.ok('lease_read')).owner_threads).toEqual({ wsl2: OWNER, homelab: OWNER_HOMELAB, laptop: null })
   })
 
   it('replaces the thread already registered for that host', async () => {
@@ -230,7 +230,7 @@ describe('the lease tools leave owner_thread_id alone', () => {
     await aquila.ok('lease_move', { role: 'direction', to_thread_id: 'thread-tick-2', from_thread_id: AQUILA_THREAD, old_schedule_task_deleted: true })
     const read = await aquila.ok('lease_read')
     expect(read.leases.direction.thread_id).toBe('thread-tick-2')
-    expect(read.owner_threads).toEqual({ wsl2: OWNER, homelab: null })
+    expect(read.owner_threads).toEqual({ wsl2: OWNER, homelab: null, laptop: null })
   })
 
   it('lease_release keeps it, and the next lease_move still finds it', async () => {
