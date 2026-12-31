@@ -19,7 +19,7 @@ overrides:
   handlebars: "^4.7.10"
   hono: "^4.13.16"
   "ip-address": "^10.7.4"
-  "js-yaml": "^4.3.2"
+  "js-yaml": "^4.3.3"
   "minimatch@>=7 <11": "^11.0.1"
   postcss: "^8.5.23"
   # GHSA-67xj-gfww-g738: quadratic selector parsing (fixed in 7.1.8).
