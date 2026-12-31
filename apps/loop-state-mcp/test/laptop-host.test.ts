@@ -52,8 +52,9 @@ describe('laptop host', () => {
   it('migrates a db with existing slots, leases and owner chats unchanged, then takes laptop', async () => {
     const path = tempDbPath()
     const before = new DatabaseSync(path)
-    for (const step of MIGRATIONS.slice(0, -1)) before.exec(step as string)
-    before.exec(`PRAGMA user_version = ${MIGRATIONS.length - 1}`)
+    const laptopMigration = MIGRATIONS.findIndex((step) => step.includes('CREATE TABLE owner_threads_v2'))
+    for (const step of MIGRATIONS.slice(0, laptopMigration)) before.exec(step as string)
+    before.exec(`PRAGMA user_version = ${laptopMigration}`)
     before.prepare("INSERT INTO slots (issue, thread_id, state, host, started_at, updated_at, ci_refs) VALUES ('deanjstone/argus#701', 'worker-1', 'running', 'homelab', 1, 1, '[\"x\"]')").run()
     before.prepare("INSERT INTO leases (role, thread_id, moved_at, primary_thread_id, primary_host) VALUES ('afk', ?, 1, ?, 'homelab')").run(AFK_THREAD, AFK_THREAD)
     before.prepare("INSERT INTO owner_threads (host, thread_id, set_at, last_turn_at) VALUES ('homelab', 'owner-h', 2, 3)").run()
