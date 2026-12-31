@@ -410,7 +410,7 @@ describe('POST /wake/check: auth and validation', () => {
 
   it.each([
     ['an unknown field', { extra: 1 }],
-    ['an unknown host', { host: 'laptop' }],
+    ['an unknown host', { host: 'mars' }],
     ['a blank thread_id', { thread_id: ' ' }],
     ['needs_owner that is not issues', { needs_owner: ['not an issue'] }],
     ['a percentage over 100', { window_used_percent: 101 }],

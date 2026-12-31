@@ -290,6 +290,6 @@ describe('schema migration for the weekly and budget columns', { timeout: MIGRAT
     const afk = await as('afk')
     const { pressure, slots } = await afk.ok('status_read')
     expect(pressure).toMatchObject({ weekly_used_percent: 55, weekly_pace: 1.2, burn_per_day: null, budget_rung: 'normal', effective_slot_cap: 2 })
-    expect(slots.hosts).toEqual({ wsl2: { used: 0, cap: null }, homelab: { used: 0, cap: null } })
+    expect(slots.hosts).toEqual({ wsl2: { used: 0, cap: null }, homelab: { used: 0, cap: null }, laptop: { used: 0, cap: null } })
   })
 })
