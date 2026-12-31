@@ -23,7 +23,7 @@ describe('owner_thread_set by the failover script (argus#228)', () => {
     clock.advance(21 * MINUTE)
     const result = await script.ok('owner_thread_set', register())
 
-    expect(result.owner_threads).toEqual({ wsl2: null, homelab: CHAT })
+    expect(result.owner_threads).toEqual({ wsl2: null, homelab: CHAT, laptop: null })
     // And the chat it registered can take over presence at once.
     const chat = await as('direction', CHAT)
     await chat.ok('owner_turn', { caller_thread_id: CHAT })

@@ -408,7 +408,7 @@ describe('ladder: slot starts', () => {
   it('reports a null host cap when the caller sent none', async () => {
     const { afk, tick } = await ladderWorld()
     await afk.ok('status_tick', tick(0))
-    expect((await afk.ok('status_read')).slots.hosts).toEqual({ homelab: { used: 0, cap: null }, wsl2: { used: 0, cap: null } })
+    expect((await afk.ok('status_read')).slots.hosts).toEqual({ homelab: { used: 0, cap: null }, wsl2: { used: 0, cap: null }, laptop: { used: 0, cap: null } })
   })
 
   it.each([

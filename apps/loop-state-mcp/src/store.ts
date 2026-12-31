@@ -447,7 +447,7 @@ export interface Lease {
 }
 
 /** Where a slot's worker thread runs: each host's T3 lists only its own threads. */
-export const HOSTS = ['wsl2', 'homelab'] as const
+export const HOSTS = ['wsl2', 'homelab', 'laptop'] as const
 export type Host = (typeof HOSTS)[number]
 
 export interface LeaseHandoverInput {
@@ -875,6 +875,57 @@ export const MIGRATIONS = [
   // so a reader of ci_ref keeps working; a row with no ci_refs reads as [ci_ref].
   `
   ALTER TABLE slots ADD COLUMN ci_refs TEXT;
+  `,
+  // argus-config#481: the laptop host. Every host CHECK (slots, leases, owner_threads) lists it, and a CHECK cannot be
+  // altered, so the three tables are rebuilt with the wider list. Every existing row keeps its columns and values.
+  `
+  CREATE TABLE slots_v4 (
+    issue             TEXT PRIMARY KEY,
+    thread_id         TEXT NOT NULL,
+    state             TEXT NOT NULL CHECK (state IN ('running', 'parked', 'ready', 'awaiting_ci', 'merged')),
+    started_at        INTEGER NOT NULL,
+    updated_at        INTEGER NOT NULL,
+    note              TEXT,
+    report_outcome    TEXT CHECK (report_outcome IN ('complete', 'needs_owner', 'failed')),
+    report_note       TEXT,
+    report_pr         TEXT,
+    reported_at       INTEGER,
+    host              TEXT NOT NULL DEFAULT 'wsl2' CHECK (host IN ('wsl2', 'homelab', 'laptop')),
+    pending_approvals INTEGER NOT NULL DEFAULT 0 CHECK (pending_approvals >= 0),
+    budget_exempt     INTEGER NOT NULL DEFAULT 0 CHECK (budget_exempt IN (0, 1)),
+    ci_ref            TEXT,
+    holds_place       INTEGER NOT NULL DEFAULT 0 CHECK (holds_place IN (0, 1)),
+    provider          TEXT,
+    merge_on_green    INTEGER NOT NULL DEFAULT 0 CHECK (merge_on_green IN (0, 1)),
+    ci_refs           TEXT
+  );
+  INSERT INTO slots_v4 (issue, thread_id, state, started_at, updated_at, note, report_outcome, report_note, report_pr, reported_at,
+                        host, pending_approvals, budget_exempt, ci_ref, holds_place, provider, merge_on_green, ci_refs)
+    SELECT issue, thread_id, state, started_at, updated_at, note, report_outcome, report_note, report_pr, reported_at,
+           host, pending_approvals, budget_exempt, ci_ref, holds_place, provider, merge_on_green, ci_refs FROM slots;
+  DROP TABLE slots;
+  ALTER TABLE slots_v4 RENAME TO slots;
+  CREATE TABLE leases_v2 (
+    role              TEXT PRIMARY KEY CHECK (role IN ('afk', 'direction')),
+    thread_id         TEXT NOT NULL,
+    moved_at          INTEGER NOT NULL,
+    primary_thread_id TEXT,
+    primary_host      TEXT CHECK (primary_host IN ('wsl2', 'homelab', 'laptop'))
+  );
+  INSERT INTO leases_v2 (role, thread_id, moved_at, primary_thread_id, primary_host)
+    SELECT role, thread_id, moved_at, primary_thread_id, primary_host FROM leases;
+  DROP TABLE leases;
+  ALTER TABLE leases_v2 RENAME TO leases;
+  CREATE TABLE owner_threads_v2 (
+    host         TEXT PRIMARY KEY CHECK (host IN ('wsl2', 'homelab', 'laptop')),
+    thread_id    TEXT NOT NULL,
+    set_at       INTEGER NOT NULL,
+    last_turn_at INTEGER
+  );
+  INSERT INTO owner_threads_v2 (host, thread_id, set_at, last_turn_at)
+    SELECT host, thread_id, set_at, last_turn_at FROM owner_threads;
+  DROP TABLE owner_threads;
+  ALTER TABLE owner_threads_v2 RENAME TO owner_threads;
   `,
 ]
 
@@ -2747,13 +2798,16 @@ export function openStore(options: StoreOptions) {
 
   /** Slots holding a place per host, 0 for a host with none: the capped ones, or every one with `countExempt`. */
   function placedByHost(exemptions: Exemptions, countExempt = false): Record<Host, number> {
-    const counts: Record<Host, number> = { wsl2: 0, homelab: 0 }
+    const counts = Object.fromEntries(HOSTS.map((host) => [host, 0])) as Record<Host, number>
     for (const slot of placedSlots(exemptions)) {
       if (!countExempt && !slot.standing.capped) continue
       if (slot.host in counts) counts[slot.host as Host] += 1
     }
     return counts
   }
+
+  /** Slots holding a place across every host: the total the slot caps count (argus-config#481). */
+  const totalPlaced = (perHost: Record<Host, number>) => HOSTS.reduce((sum, host) => sum + perHost[host], 0)
 
   const budgetExemptRunning = (exemptions: Exemptions = exemptionsNow()) => placedSlots(exemptions).filter((slot) => slot.standing.budgetExempt).length
 
@@ -2789,9 +2843,10 @@ export function openStore(options: StoreOptions) {
     // The poll does not know which repo the takeable work is in: while any repo is exempt, count room against the uncut total.
     const cap = exemptions.repos.length > 0 ? bonusCapOf(totalCap, weekly) : effectiveCapOf(totalCap, weekly, budgetRung)
     const perHost = placedByHost(exemptions)
-    const running = perHost.wsl2 + perHost.homelab
+    const running = totalPlaced(perHost)
     if (cap !== null && running >= cap) return false
     const hostCaps = hostCapsOf(status)
+    // A wsl2 holder also fills free homelab slots (argus#58); a laptop or homelab holder starts only on its own host.
     const startHosts: readonly Host[] = host === 'wsl2' ? ['wsl2', 'homelab'] : [host]
     return startHosts.some((candidate) => hostCaps?.[candidate] === undefined || perHost[candidate] < (hostCaps[candidate] as number))
   }
@@ -3055,7 +3110,7 @@ export function openStore(options: StoreOptions) {
    */
   function requireFailoverRegistration(host: string, callerThreadId: string | undefined): void {
     if (host !== 'homelab') {
-      throw new Refused(`failover registration is for the homelab owner chat only (the host is ${host}): the wsl2 owner chat is registered by the direction holder with the owner present, as before`)
+      throw new Refused(`failover registration is for the homelab owner chat only: homelab is the only failover standby (the host is ${host}). The ${host} owner chat is registered by the direction holder with the owner present, as before`)
     }
     if (callerThreadId === undefined || callerThreadId === '') {
       throw new Refused(`owner_thread_set with failover must name your own thread as caller_thread_id`)
@@ -3123,7 +3178,7 @@ export function openStore(options: StoreOptions) {
       role: Role,
       named: string,
       threadId: string,
-      host: Host = 'wsl2',
+      requestedHost: Host | undefined,
       callerThreadId?: string,
       budgetExempt = false,
       model?: string,
@@ -3134,6 +3189,8 @@ export function openStore(options: StoreOptions) {
       permit(role, 'slot_start')
       requireIssue(named)
       requireText(threadId, 'thread_id')
+      // argus-config#481: the caller's own host is the default (mcp.ts passes `caller_host`); wsl2 only when neither is given.
+      const host: Host = requestedHost ?? 'wsl2'
       requireHost(host)
       const normalizedProvider = provider === undefined ? undefined : requireProvider(provider)
       const normalizedMap = map === undefined ? undefined : requireIssue(map)
@@ -3731,7 +3788,7 @@ export function openStore(options: StoreOptions) {
         const row = selectLease.get(of) as Row | undefined
         return row ? leaseOf(row) : null
       }
-      const ownerThreads: Record<Host, string | null> = { wsl2: null, homelab: null }
+      const ownerThreads: Record<Host, string | null> = { wsl2: null, homelab: null, laptop: null }
       const registered = selectOwnerThreads.all() as Row[]
       for (const row of registered) ownerThreads[String(row.host) as Host] = String(row.thread_id)
       // Shown only once one is registered (argus#54), so the result is what it was before for a db that has none.
@@ -3858,7 +3915,7 @@ export function openStore(options: StoreOptions) {
       const counts = Object.fromEntries((countSlots.all() as Row[]).map((count) => [String(count.state), Number(count.n)]))
       const perHost = placedByHost(exemptionsNow(), true)
       // argus-config#1688: a slot parked on an approval prompt still holds its place, so it counts as used.
-      const used = perHost.wsl2 + perHost.homelab
+      const used = totalPlaced(perHost)
       const cap = row?.slot_cap === null || row?.slot_cap === undefined ? null : Number(row.slot_cap)
       const pending_approvals = Object.fromEntries((selectApprovals.all() as Row[]).map((slot) => [String(slot.issue), Number(slot.pending_approvals)]))
       const hostCaps = hostCapsOf(row)

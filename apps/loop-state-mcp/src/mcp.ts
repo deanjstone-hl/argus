@@ -131,7 +131,7 @@ const tickInput = {
   slot_cap: z.number().int().min(0).optional().describe('The total slot cap from the directives file (the name before ladder v2; total_cap is the same field and wins if both are given).'),
   total_cap: z.number().int().min(0).optional().describe('The total slot cap from the directives file: the sum of the host caps. Quota rungs lower it to 1.'),
   host_caps: z
-    .object({ wsl2: z.number().int().min(0).optional(), homelab: z.number().int().min(0).optional() })
+    .object({ wsl2: z.number().int().min(0).optional(), homelab: z.number().int().min(0).optional(), laptop: z.number().int().min(0).optional() })
     .strict()
     .optional()
     .describe('Per-host slot caps from the directives file. slot_start is refused past the starting host\'s cap as well as the total. A host left out has no cap of its own; a status_tick that omits this records none.'),
@@ -290,7 +290,8 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         inputSchema: {
           issue,
           thread_id: threadId.describe('The worker thread taking the issue.'),
-          host: hostField.optional().describe("The host whose T3 runs the worker: your own. Default wsl2; a homelab standby passes homelab."),
+          host: hostField.optional().describe("The host whose T3 runs the worker: your own. Default: caller_host when given, else wsl2."),
+          caller_host: hostField.optional().describe('The host of the calling thread (wsl2, homelab or laptop). The worker starts there when host is omitted, so a laptop thread needs no host argument.'),
           caller_thread_id: callerThreadId,
           budget_exempt: z
             .boolean()
@@ -314,7 +315,7 @@ export function createMcpServer(store: Store, role: Role, threadHeader?: string)
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
       },
-      guarded((args) => store.slotStart(role, args.issue, args.thread_id, args.host, args.caller_thread_id, args.budget_exempt === true, args.model, args.provider, args.map, args.labels)),
+      guarded((args) => store.slotStart(role, args.issue, args.thread_id, args.host ?? args.caller_host, args.caller_thread_id, args.budget_exempt === true, args.model, args.provider, args.map, args.labels)),
     )
   }
 
