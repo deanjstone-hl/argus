@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { deployHostRunsOn } from "./public-safe-rules.ts";
 
 // The deploy-branch model for argus (argus-config#504, #600): production deploys only
 // from the `deploy` branch, which scripts/promote.sh fast-forwards, and every manual
@@ -463,8 +464,10 @@ describe("the wiring", () => {
           );
         });
 
-        it("runs only on the wsl2-deploy runner and takes no pull request", () => {
-          expect(workflow()).toContain("runs-on: [self-hosted, wsl2-deploy]");
+        it("runs only on the wsl2-deploy runner, or the laptop-deploy runner when DEPLOY_HOST is laptop (argus#482), and takes no pull request", () => {
+          expect(workflow()).toContain(`runs-on: ${deployHostRunsOn}`);
+          expect(workflow()).toContain(`fromJSON('["self-hosted","wsl2-deploy"]')`);
+          expect(workflow()).toContain(`fromJSON('["self-hosted","laptop-deploy"]')`);
           // The deploy job is the only self-hosted one; the scope job decides on a hosted runner (argus#351).
           expect(workflow().match(/runs-on:/g)).toHaveLength(2);
           expect(workflow()).toContain("runs-on: ubuntu-latest");

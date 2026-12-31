@@ -139,7 +139,7 @@ Workers and Pages, and `deploy.sh` on the homelab or WSL2 deploy runner).
 This repository is public, so CI is hosted-first: every job in `ci.yml` and
 `ecosystem-release.yml` runs on `ubuntu-latest` and reads no secret but the read-only `GITHUB_TOKEN`
 in any workflow a pull request starts. The only jobs on the owner's hosts (`[self-hosted,
-homelab, deploy]` and `[self-hosted, wsl2-deploy]`) are in workflows that only a push to
+homelab, deploy]`, `[self-hosted, wsl2-deploy]`, or `[self-hosted, laptop-deploy]` when the repo variable `DEPLOY_HOST` is `laptop`) are in workflows that only a push to
 `deploy` (or a dispatch, which needs write access) starts. `scripts/public-safe.test.ts` pins
 this. The rules live in `scripts/public-safe-rules.ts`, which any public repository can run on its
 own workflow directory (every `.yml` and `.yaml` file in it) with no dependency beyond Node 22: `node scripts/public-safe-rules.ts

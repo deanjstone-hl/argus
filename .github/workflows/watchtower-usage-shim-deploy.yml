@@ -58,7 +58,10 @@ jobs:
     # filter by branch, so this line is the filter.
     needs: scope
     if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/deploy' && needs.scope.outputs.deploy == 'true'
-    runs-on: [self-hosted, wsl2-deploy]
+    # The repo variable DEPLOY_HOST picks the runner: `laptop` for the laptop-deploy label, anything
+    # else (unset included) for the wsl2-deploy label as before. The expression is pinned by
+    # scripts/public-safe-rules.ts (deployHostRunsOn).
+    runs-on: ${{ vars.DEPLOY_HOST == 'laptop' && fromJSON('["self-hosted","laptop-deploy"]') || fromJSON('["self-hosted","wsl2-deploy"]') }}
     timeout-minutes: 30
     steps:
       # The runner is a `systemd --user` unit with an explicit PATH (fnm's alias bin, then
