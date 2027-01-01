@@ -39,7 +39,7 @@ overrides:
   # (fixed in 14.0.6; every 7.x-14.0.5 is affected). Crosses majors from the 7.x line
   # that rimraf@3 (via del@6 -> tempy@1 -> semantic-release-monorepo, a release-tooling
   # dev dep) pulls in. Safe there: del passes glob: false, so rimraf never calls glob.
-  "glob@<14.0.6": "^14.0.6"
+  "glob@<14.0.6": "^15.0.0"
 
 allowBuilds:
   better-sqlite3: true
