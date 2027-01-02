@@ -16,7 +16,7 @@
   "dependencies": {
     "@argus/bearer-auth": "workspace:*",
     "@argus/watchtower-contract": "workspace:*",
-    "ccusage": "20.1.4"
+    "ccusage": "20.1.7"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",
