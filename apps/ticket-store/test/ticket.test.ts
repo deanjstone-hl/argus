@@ -114,4 +114,33 @@ describe('serializeTicket', () => {
       'issue: https://github.com/deanjstone-hl/argus/issues/297',
     ])
   })
+
+  it('round-trips edge-case YAML values, nested extra data, commas in lists and special keys', () => {
+    const input = {
+      ticket: {
+        id: 'edge-cases-a1b2c3',
+        title: '0x1A',
+        repo: 'deanjstone-hl/argus',
+        type: 'bug' as const,
+        state: 'open' as const,
+        created: '2026-12-30',
+        pinned: false,
+        held: false,
+        unblocks: ['a, b', 'c]d'],
+        blocked_by: [],
+      },
+      body: 'Body.\n',
+      extra: {
+        nested_lists: [[1, 2], [3]],
+        nested_objects: [{ a: { x: 1 } }],
+        'a: b': 'special key value',
+      },
+    }
+
+    const text = serializeTicket(input)
+    const reparsed = parseTicket(text)
+    expect(reparsed.ticket).toEqual(input.ticket)
+    expect(reparsed.extra).toEqual(input.extra)
+    expect(serializeTicket(reparsed)).toBe(text)
+  })
 })
