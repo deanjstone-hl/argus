@@ -67,4 +67,51 @@ describe('serializeTicket', () => {
     const huge = 'x'.repeat(MAX_RECORD_BYTES + 1)
     expect(() => serializeTicket({ ticket, body: huge, extra: {} })).toThrow(/256 KB/)
   })
+
+  it('writes a fixed-format header that round-trips byte-for-byte without wrapping or block-list drift (argus#297)', () => {
+    const longTitle =
+      'fix: a long ticket title that exceeds eighty characters so yaml stringify would otherwise wrap it across two lines'
+    const input = {
+      ticket: {
+        id: 'long-title-a1b2c3',
+        title: longTitle,
+        repo: 'deanjstone-hl/argus',
+        type: 'bug' as const,
+        state: 'open' as const,
+        created: '2026-12-30',
+        pinned: false,
+        held: false,
+        unblocks: ['other-a1b2c3', 'third-d4e5f6'],
+        blocked_by: ['dep-112233'],
+      },
+      body: 'Body text.\n',
+      extra: {},
+    }
+
+    const first = serializeTicket(input)
+    expect(first).toContain(`title: "${longTitle}"\n`)
+    expect(first).toContain('unblocks: [other-a1b2c3, third-d4e5f6]\n')
+    expect(first).toContain('blocked_by: [dep-112233]\n')
+
+    const reparsed = parseTicket(first)
+    expect(reparsed.ticket).toEqual(input.ticket)
+    expect(serializeTicket(reparsed)).toBe(first)
+
+    const filed = serializeTicket({
+      ...reparsed,
+      ticket: {
+        ...reparsed.ticket,
+        state: 'filed',
+        issue: 'https://github.com/deanjstone-hl/argus/issues/297',
+      },
+    })
+    expect(serializeTicket(parseTicket(filed))).toBe(filed)
+    // Only state changed and issue was added; every other header line is unchanged.
+    const firstHeader = first.split('\n---\n')[0]!.split('\n')
+    const filedHeader = filed.split('\n---\n')[0]!.split('\n')
+    expect(filedHeader).toEqual([
+      ...firstHeader.map((line) => (line === 'state: open' ? 'state: filed' : line)),
+      'issue: https://github.com/deanjstone-hl/argus/issues/297',
+    ])
+  })
 })

@@ -1,4 +1,4 @@
-import { parse, stringify } from 'yaml'
+import { parse } from 'yaml'
 
 /**
  * The record limit for one ticket file. The owner raised it so a ticket with its full
@@ -190,8 +190,64 @@ const ticketFields = (ticket: Ticket): Record<string, unknown> => {
   return fields
 }
 
+const YAML_RESERVED = /^(true|false|yes|no|on|off|null|~|[+-]?(\d+(\.\d*)?|\.\d+)([eE][+-]?\d+)?)$/i
+const YAML_NEEDS_QUOTE = /^[\s-?:,[\]{}#&*!|>'"%@`]|[\r\n\t]|:\s|\s#|:$|[\s,[\]{}]$/
+
+const formatScalar = (value: unknown): string => {
+  if (value === null || value === undefined) return 'null'
+  if (typeof value === 'boolean') return value ? 'true' : 'false'
+  if (typeof value === 'number') return String(value)
+  const text = String(value)
+  if (text === '' || YAML_RESERVED.test(text) || YAML_NEEDS_QUOTE.test(text) || /[\r\n]/.test(text)) {
+    return JSON.stringify(text)
+  }
+  return text
+}
+
+const isPrimitive = (value: unknown): boolean =>
+  value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
+
+const formatEntry = (key: string, value: unknown, indent = ''): string[] => {
+  if (Array.isArray(value)) {
+    if (value.length === 0) return [`${indent}${key}: []`]
+    if (value.every(isPrimitive)) {
+      return [`${indent}${key}: [${value.map(formatScalar).join(', ')}]`]
+    }
+    return [
+      `${indent}${key}:`,
+      ...value.flatMap((item) => {
+        if (typeof item === 'object' && item !== null && !Array.isArray(item)) {
+          const entries = Object.entries(item as Record<string, unknown>).filter(([, v]) => v !== undefined)
+          if (entries.length === 0) return [`${indent}  - {}`]
+          const [first, ...rest] = entries
+          return [
+            `${indent}  - ${first![0]}: ${formatScalar(first![1])}`,
+            ...rest.flatMap(([k, v]) => formatEntry(k, v, `${indent}    `)),
+          ]
+        }
+        return [`${indent}  - ${formatScalar(item)}`]
+      }),
+    ]
+  }
+  if (typeof value === 'object' && value !== null) {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, v]) => v !== undefined)
+    if (entries.length === 0) return [`${indent}${key}: {}`]
+    return [`${indent}${key}:`, ...entries.flatMap(([k, v]) => formatEntry(k, v, `${indent}  `))]
+  }
+  return [`${indent}${key}: ${formatScalar(value)}`]
+}
+
+const formatFrontMatter = (fields: Record<string, unknown>): string => {
+  const lines: string[] = []
+  for (const [key, value] of Object.entries(fields)) {
+    if (value === undefined) continue
+    lines.push(...formatEntry(key, value))
+  }
+  return `${lines.join('\n')}\n`
+}
+
 export const serializeTicket = (file: TicketFile): string => {
-  const frontMatter = stringify({ ...ticketFields(file.ticket), ...file.extra })
+  const frontMatter = formatFrontMatter({ ...ticketFields(file.ticket), ...file.extra })
   const text = `---\n${frontMatter}---\n${file.body.replace(/^\n+/, '\n')}`
   const bytes = Buffer.byteLength(text, 'utf8')
   if (bytes > MAX_RECORD_BYTES) {
