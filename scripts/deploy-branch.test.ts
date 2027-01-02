@@ -81,6 +81,21 @@ describe("scripts/require-deploy-checkout.sh", () => {
     expect(result.output).toContain("scripts/promote.sh");
   });
 
+  it("isolates fixture commits from a host-global core.hooksPath (argus#245)", () => {
+    const hooksDir = join(work, "global-hooks");
+    mkdirSync(hooksDir, { recursive: true });
+    writeFileSync(join(hooksDir, "pre-commit"), "#!/usr/bin/env bash\necho 'host-global hook ran' >&2\nexit 1\n", {
+      mode: 0o755,
+    });
+    const globalConfig = join(work, "global.gitconfig");
+    writeFileSync(globalConfig, `[core]\n\thooksPath = ${hooksDir}\n`);
+    const result = spawnSync("git", ["-C", repo, "commit", "-q", "--allow-empty", "-m", "unpromoted"], {
+      encoding: "utf8",
+      env: { ...process.env, ...identity, GIT_CONFIG_GLOBAL: globalConfig },
+    });
+    expect(result.status, `${result.stdout}${result.stderr}`).toBe(0);
+  });
+
   it("refuses a checkout behind deploy: it asks origin, not a stale local ref", () => {
     git(repo, "commit", "-q", "--allow-empty", "-m", "promoted");
     git(repo, "push", "-q", "origin", "HEAD:deploy");
@@ -113,6 +128,7 @@ describe("scripts/promote.sh", () => {
     execFileSync("git", ["init", "-q", "--bare", "-b", "main", join(work, "origin.git")]);
     execFileSync("git", ["clone", "-q", join(work, "origin.git"), join(work, "repo")], { stdio: "ignore" });
     repo = join(work, "repo");
+    git(repo, "config", "core.hooksPath", "/dev/null");
     git(repo, "commit", "-q", "--allow-empty", "-m", "one");
     git(repo, "commit", "-q", "--allow-empty", "-m", "two");
     git(repo, "push", "-q", "origin", "HEAD:main");
