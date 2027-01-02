@@ -188,7 +188,7 @@ overrides:
   axios: ^1.20.0
   body-parser: ^2.4.0
   brace-expansion@<5: ^1.1.21
-  brace-expansion@>=5 <6: ^5.0.12
+  brace-expansion@>=5 <6: ^5.1.6
   cross-spawn: ^7.1.0
   follow-redirects: ^1.16.2
   fast-uri: ^3.1.9
@@ -196,7 +196,7 @@ overrides:
   hono: ^4.13.16
   ip-address: ^10.7.4
   js-yaml: ^4.3.3
-  minimatch@>=7 <11: ^11.0.1
+  minimatch@>=7 <11.0.25: ^11.0.25
   postcss: ^8.5.23
   postcss-selector-parser: ^7.1.8
   proxy-addr: ^2.0.8
@@ -209,7 +209,7 @@ overrides:
   vite: ^6.4.5
   vitest: ^4.1.12
   ws: ^8.23.0
-  glob@<14.0.6: ^15.0.0
+  glob@<15.0.14: ^15.0.14
 
 importers:
 
@@ -1533,9 +1533,6 @@ packages:
     cpu: [x64]
     os: [win32]
 
-  '@isaacs/nonrecursive-glob-match@1.1.0':
-    resolution: {integrity: sha512-GPm/Dbvk5RLmhRnxXIa7nTpK0xtl4E0wj0MslsuNiJ1FIROU+2+9lgUC/dgF7Ey4QCWhfEsgxilMRMCdHPfDfw==}
-
   '@isaacs/nonrecursive-glob-match@1.1.14':
     resolution: {integrity: sha512-eqjzNmPw1AyLqUOgS+CPLPCYk05vmZ1yXZeUg+Mv0Fg2YTCtPWVT87/Mf9Ybmhdvp4MSpUQofsme45w6pj+p9Q==}
 
@@ -2436,8 +2433,8 @@ packages:
   bottleneck@2.19.5:
     resolution: {integrity: sha512-VHiNCbI1lKdl44tGrhNfU3lup0Tj/ZBMJB5/2ZbNXRCPuRCO7ed2mgcK4r17y+KB2EfuYuRaVlwNbAeaWGSpbw==}
 
-  brace-expansion@5.1.2:
-    resolution: {integrity: sha512-ELhY3JEerIBbhgW+rh0/8glkZAaMqn1x3BAvp3yTULSEGozMK/5PT6WTdBgsdvJqwwmv7MAQNOydfYbvK1Vgfw==}
+  brace-expansion@5.1.6:
+    resolution: {integrity: sha512-5lEFQ+l0ycwynRkc7f9Cny32Pe2tmBvE2G7qtlXR+bFo270j9N0v5pUDuJQDzbzFPwVjEEijs70FMeAnv4bsSw==}
     engines: {node: 20 || >=22}
 
   braces@3.0.3:
@@ -3694,10 +3691,6 @@ packages:
     peerDependenciesMeta:
       kerberos:
         optional: true
-
-  minimatch@11.0.10:
-    resolution: {integrity: sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==}
-    engines: {node: 20 || >=22}
 
   minimatch@11.0.31:
     resolution: {integrity: sha512-0VVQGntbs5RFfnaw6ANgBB/l2Vxwxah4TK+yhXnTkpSpnQiBksd+msHqiZj3qhn3iTwZpFWTXZPfnOQCMTtcfA==}
@@ -5690,8 +5683,6 @@ snapshots:
   '@img/sharp-win32-x64@0.35.5':
     optional: true
 
-  '@isaacs/nonrecursive-glob-match@1.1.0': {}
-
   '@isaacs/nonrecursive-glob-match@1.1.14': {}
 
   '@jridgewell/gen-mapping@0.3.13':
@@ -6323,7 +6314,7 @@ snapshots:
 
   '@ts-morph/common@0.29.1':
     dependencies:
-      minimatch: 11.0.10
+      minimatch: 11.0.31
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
 
@@ -6582,7 +6573,7 @@ snapshots:
 
   bottleneck@2.19.5: {}
 
-  brace-expansion@5.1.2:
+  brace-expansion@5.1.6:
     dependencies:
       balanced-match: 4.0.4
 
@@ -7817,15 +7808,10 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  minimatch@11.0.10:
-    dependencies:
-      '@isaacs/nonrecursive-glob-match': 1.1.0
-      brace-expansion: 5.1.2
-
   minimatch@11.0.31:
     dependencies:
       '@isaacs/nonrecursive-glob-match': 1.1.14
-      brace-expansion: 5.1.2
+      brace-expansion: 5.1.6
 
   minimist@1.2.8: {}
 
