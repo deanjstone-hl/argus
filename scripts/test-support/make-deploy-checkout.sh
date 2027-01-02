@@ -21,6 +21,9 @@ export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 
 mkdir -p "$repo/scripts"
 git init -q -b main "$repo"
+# Keep later commits in the fixture repo independent of the host's global core.hooksPath
+# (for example, a pre-commit guard that blocks commits on main — argus#245).
+git -C "$repo" config core.hooksPath /dev/null
 cp "$here/../require-deploy-checkout.sh" "$repo/scripts/require-deploy-checkout.sh"
 git -C "$repo" add scripts
 git -C "$repo" commit -q -m "deploy guard"
